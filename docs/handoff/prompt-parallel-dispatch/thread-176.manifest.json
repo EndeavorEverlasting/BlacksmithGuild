@@ -1,0 +1,51 @@
+{
+  "schema_version": "prompt-parallel-dispatch/v1",
+  "run_id": "TBG-THREAD-176-P04-20261226",
+  "graph_width": 1,
+  "parallel_disposition": "NOT_APPLICABLE",
+  "autonomy_gap": null,
+  "lanes": [
+    {
+      "lane_id": "TRADE-P07-177",
+      "mission": "Bounded P07 sprint for issue #177: inspect reflected buy/sell signatures on Bannerlord v1.5.7.125802, repair the trade probe/selector and affordable first-buy fallback for the pack-animal mission, add/update tests, and report whether a real gold-down/inventory-up iteration can be proven via the disposable trade cert entry point or give the exact API blocker.",
+      "dependencies": [],
+      "owned_mutation_surfaces": [
+        "src/BlacksmithGuild (trade probe/selector and reserve policy only)",
+        "scripts and tests that cover trade probe/selector/reserve policy",
+        "docs for trade automation if behavior contract changes"
+      ],
+      "forbidden_surfaces": [
+        "live Bannerlord launch/restart/stop",
+        "working game save data",
+        "MoonWake checkout",
+        "focus continuity files owned by #176",
+        "PR creation (direct main push only after verification)"
+      ],
+      "adapter": {
+        "kind": "native_subagent",
+        "launch_modes": ["runtime_tool"]
+      },
+      "launch": {
+        "mode": "runtime_tool",
+        "tool": "freebuff_projects_subagent",
+        "operation": "start",
+        "arguments": {
+          "brief": "P07 bounded sprint for TBG issue #177; owned scope trade probe/selector/reserve policy and tests only; no live game restart; commit/push verified change to main; report exact API blocker if buy path cannot be proven offline."
+        }
+      },
+      "expected_artifacts": [
+        "issue #177 contribution comment with commit SHA or exact API blocker",
+        "offline probe/selector tests and updated disposable trade cert readiness"
+      ],
+      "validation": [
+        "dotnet build Debug and Release",
+        "scripts/test-autonomous-assist-session.ps1",
+        "related trade contract validators/verifiers",
+        "git diff --check",
+        "live trade cert remains NOT_RUN until Bannerlord reload/restart gate opens"
+      ],
+      "convergence_owner": "TBG thread convergence agent (issues #176/#177)",
+      "status": "PLANNED"
+    }
+  ]
+}
