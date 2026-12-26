@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using BlacksmithGuild.DevTools.QuickStart;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.Core;
 using TaleWorlds.Library;
 
 namespace BlacksmithGuild.DevTools.AutoCharacterBuild
@@ -27,6 +28,8 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
         private static string _lastSignature;
         private static string _failure;
         private static float _pickDwell;
+        private static float _stageDwell;
+        private static string _stageDwellKey;
         private static bool _saveRequested;
         private static bool _saveWritten;
         private static bool _saveFailed;
@@ -41,6 +44,8 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
             _lastSignature = null;
             _failure = null;
             _pickDwell = 0f;
+            _stageDwell = 0f;
+            _stageDwellKey = null;
             _saveRequested = false;
             _saveWritten = false;
             _saveFailed = false;
@@ -82,21 +87,30 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
                 return;
             }
 
-            if (Campaign.Current != null)
+            // The campaign object exists while the character creation state is still on top of it,
+            // so creation wins and the campaign counts as running only after that state is gone.
+            var stateType = CharacterCreationReflection.StateType;
+            var activeState = stateType == null ? null : GameStateManager.Current?.ActiveState;
+            if (activeState == null || activeState.GetType() != stateType)
             {
-                if (!_campaignSeen)
+                if (Campaign.Current != null)
                 {
-                    _campaignSeen = true;
-                    GuildLog.Info("[TBG ATTACH] character creation finished; the campaign is running.", showInGame: false);
+                    if (!_campaignSeen)
+                    {
+                        _campaignSeen = true;
+                        GuildLog.Info("[TBG ATTACH] character creation finished; the campaign is running.", showInGame: false);
+                    }
+
+                    TrySaveNamedGame(config);
                 }
 
-                TrySaveNamedGame(config);
                 return;
             }
 
             var manager = CharacterCreationReflection.GetActiveCharacterCreationManager();
             if (manager == null || !CharacterCreationReflection.HasNarrativeMenu(manager))
             {
+                AdvanceCreation(config, activeState, manager);
                 return;
             }
 
@@ -180,6 +194,108 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
                     LogOnce(_failure, $"[TBG ATTACH] {_failure}");
                 }
             }
+
+            if (pickOption == null)
+            {
+                AdvanceCreation(config, activeState, manager);
+            }
+        }
+
+        /// <summary>Culture, the end of the narrative stage, and the plain Next stages after the route is complete.</summary>
+        private static void AdvanceCreation(CharacterBuildVariantConfig config, object activeState, object manager)
+        {
+            if (activeState == null)
+            {
+                return;
+            }
+
+            var stage = CharacterCreationReflection.GetCurrentStageName(activeState);
+            if (string.Equals(stage, "CharacterCreationCultureStage", StringComparison.Ordinal))
+            {
+                if (!WaitForStageDwell(stage))
+                {
+                    return;
+                }
+
+                _stageDwellKey = null;
+                var skipped = CharacterCreationReflection.TrySkipCultureStage(activeState);
+                LogOnce("culture:" + skipped, $"[TBG ATTACH] culture stage skip={skipped} at {stage}.");
+                return;
+            }
+
+            if (string.Equals(stage, "CharacterCreationNarrativeStage", StringComparison.Ordinal)
+                || string.Equals(stage, "CharacterCreationGenericStage", StringComparison.Ordinal))
+            {
+                if (manager == null || !IsRouteComplete(config, manager) || !WaitForStageDwell(stage))
+                {
+                    return;
+                }
+
+                _stageDwellKey = null;
+                var advanced = CharacterCreationReflection.TryAdvanceNarrativeMenu(activeState);
+                LogOnce("narrative-end:" + advanced, $"[TBG ATTACH] narrative route complete; advance to next stage={advanced}.");
+                return;
+            }
+
+            if (stage == "CharacterCreationFaceGeneratorStage"
+                || stage == "CharacterCreationReviewStage"
+                || stage == "CharacterCreationOptionsStage"
+                || stage == "CharacterCreationBannerEditorStage"
+                || stage == "CharacterCreationClanNamingStage")
+            {
+                if (!WaitForStageDwell(stage))
+                {
+                    return;
+                }
+
+                _stageDwellKey = null;
+                var next = CharacterCreationReflection.TryNextStage(activeState);
+                LogOnce("stage:" + stage + ":" + next, $"[TBG ATTACH] advanced stage {stage} next={next}.");
+            }
+        }
+
+        private static bool WaitForStageDwell(string key)
+        {
+            if (!string.Equals(_stageDwellKey, key, StringComparison.Ordinal))
+            {
+                _stageDwellKey = key;
+                _stageDwell = 0f;
+            }
+
+            _stageDwell += 0.5f;
+            return _stageDwell >= 1f;
+        }
+
+        private static bool IsRouteComplete(CharacterBuildVariantConfig config, object manager)
+        {
+            if (config == null || config.Route == null || config.Route.Count == 0)
+            {
+                return false;
+            }
+
+            var selected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var pick in CharacterCreationReflection.GetNarrativeSelections(manager))
+            {
+                if (!string.IsNullOrWhiteSpace(pick.Key))
+                {
+                    selected.Add(pick.Key);
+                }
+            }
+
+            foreach (var step in config.Route)
+            {
+                if (step == null || string.IsNullOrWhiteSpace(step.MenuId))
+                {
+                    continue;
+                }
+
+                if (!selected.Contains(step.MenuId))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>Saves the finished character on the map under the configured name, once the map is ready.</summary>

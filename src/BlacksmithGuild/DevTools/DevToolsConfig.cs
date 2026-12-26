@@ -41,6 +41,9 @@ namespace BlacksmithGuild.DevTools
         }
         public const bool AutoRunGoldTestOnDailyTick = false;
         public static bool AutoSkipCharacterCreation = true;
+
+        /// <summary>Attach mode only: skip the SandBox campaign intro cutscene while creation advance stays off.</summary>
+        public static bool SkipCampaignIntroInAttachMode = false;
         public static bool AutoLaunchFromMainMenu = true;
         public static bool AutoLoadDevSave = true;
         public static bool AutoLoadDevSaveOnStartNewGame = false;

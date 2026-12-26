@@ -57,6 +57,8 @@ $attach.families = @()
 Check 'attach rules are accepted without families' (-not (Test-Throws { Assert-TbgCharacterRules $attach } 'families'))
 $order = @(Get-TbgMenuOrderFrom -Rules $attach -MenuId 'youth' | ForEach-Object { $_.id }) -join ','
 Check 'attach menu order starts at the current menu' ($order -eq 'youth,adult,age')
+$flat = @(Get-TbgMenuOrderFrom -Rules $attach -MenuId 'youth')
+Check 'attach menu order is a flat list' ($flat.Count -eq 3 -and $flat[0].id -eq 'youth' -and $flat[2].id -eq 'age')
 $plan = @(Get-TbgAttachRoutePlan -Rules $attach -Goal $goal -Picked @('fam_rural') -CurrentMenuId 'youth' -Offered @('y_horses', 'y_people', 'y_staff'))
 Check 'attach plan keeps the picks already made' ($plan[0].route[0] -eq 'fam_rural')
 Check 'attach plan recommends an offered option' (@('y_horses', 'y_people', 'y_staff') -contains $plan[0].nextPick)

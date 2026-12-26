@@ -320,7 +320,7 @@ function Get-TbgMenuOrderFrom {
         if (-not $next) { $next = $byInput[[string]$current.id] }
         $current = $next
     }
-    return , $ordered
+    return $ordered
 }
 
 # Best remaining picks for a character creation that is already under way.
@@ -349,7 +349,7 @@ function Get-TbgAttachRoutePlan {
         }
     }
 
-    $menus = Get-TbgMenuOrderFrom -Rules $Rules -MenuId $CurrentMenuId
+    $menus = @(Get-TbgMenuOrderFrom -Rules $Rules -MenuId $CurrentMenuId)
     $optionIndex = @{}
     foreach ($menu in @($Rules.menus)) { foreach ($option in @($menu.options)) { $optionIndex[[string]$option.id] = $option } }
     $picked = @($Picked | Where-Object { $_ })
@@ -442,7 +442,7 @@ function New-TbgAttachReport {
 
     $options = @{}
     foreach ($menu in @($Rules.menus)) { foreach ($option in @($menu.options)) { $options[[string]$option.id] = $option } }
-    $lines = @("# $($Goal.selectedCandidateId) (attach)", '', "Game $($Rules.gameVersion). Rules were read from the live character creation at menu `$($Live.menuId)`.", '')
+    $lines = @("# $($Goal.selectedCandidateId) (attach)", '', "Game $($Rules.gameVersion). Rules were read from the live character creation at menu $($Live.menuId).", '')
     $lines += "Picks already made: $(@($Live.picked | ForEach-Object { $_.optionId }) -join ', ')"
     $lines += ''
     if (@($Plan).Count -gt 0) {

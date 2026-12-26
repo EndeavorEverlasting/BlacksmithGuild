@@ -121,6 +121,23 @@ function Write-RouteConfig {
     Move-Item -LiteralPath $temporary -Destination $ConfigPath
 }
 
+function Get-AttachRemainingSteps {
+    param([object]$Rules, [string]$MenuId, [object]$Plan, [string[]]$Picked)
+    $menus = @(Get-TbgMenuOrderFrom -Rules $Rules -MenuId $MenuId)
+    $steps = @()
+    for ($i = $Picked.Count; $i -lt @($Plan.route).Count; $i++) {
+        $menu = $menus[$i - $Picked.Count]
+        if (-not $menu) { Stop-Blocked 'NO_ROUTE_MENU' "No menu for route step $i from $MenuId." }
+        $steps += [ordered]@{
+            stage       = ([string]$menu.id -replace '^narrative_', '' -replace '_menu$', '')
+            menuId      = [string]$menu.id
+            optionId    = [string]$Plan.route[$i]
+            optionIndex = -1
+        }
+    }
+    return $steps
+}
+
 function Publish-Evidence {
     $branch = (Invoke-Git branch --show-current).text
     if (-not $branch -or $branch -in @('main', 'master')) { Stop-Blocked 'PUBLISH_BRANCH' 'Publish from a work branch, not the default branch.' }
@@ -170,7 +187,8 @@ try {
 
     $startUtc = (Get-Date).ToUniversalTime()
     if ($ManualLaunch) {
-        Write-Host 'Start Bannerlord through Steam Play, then press Play in the launcher (the mod is already selected). Do not click anything in the game; the mod owns the main menu and character creation. See docs/conventions/execution-entry-points.md.' -ForegroundColor Yellow
+        & (Join-Path $repoRoot 'scripts/write-launch-intent.ps1') -LaunchIntent play -BannerlordRoot $script:gameRoot | Out-Null
+        Write-Host 'Start Bannerlord through Steam Play, then press Play in the launcher (the mod is already selected). Do not click anything in the game; the mod auto-starts the new Sandbox creation and owns the character creation. See docs/conventions/execution-entry-points.md.' -ForegroundColor Yellow
     } else {
         & (Join-Path $repoRoot 'forge.ps1') -Launch -LaunchIntent play -SkipInstall -SkipSaveBackup -KeepCharacterConfig | Out-Host
     }
@@ -203,12 +221,8 @@ try {
     $plan = @(Get-TbgAttachRoutePlan -Rules $rules -Goal $goal -Picked $picked -CurrentMenuId ([string]$live.menuId) -Offered $offered)
     $best = $plan[0]
 
-    $menus = @(Get-TbgMenuOrderFrom -Rules $rules -MenuId ([string]$live.menuId))
-    $remaining = @()
-    for ($i = $picked.Count; $i -lt @($best.route).Count; $i++) {
-        $menu = $menus[$i - $picked.Count]
-        $remaining += [ordered]@{ stage = ([string]$menu.id -replace '^narrative_', '' -replace '_menu$', ''); menuId = [string]$menu.id; optionId = [string]$best.route[$i]; optionIndex = -1 }
-    }
+    $remaining = @(Get-AttachRemainingSteps -Rules $rules -MenuId ([string]$live.menuId) -Plan $best -Picked $picked)
+    $plannedRoute = @($picked) + @($remaining | ForEach-Object { [string]$_.optionId })
 
     [IO.File]::WriteAllText($reportPath, (New-TbgAttachReport -Rules $rules -Goal $goal -Live $live -Plan $plan), $utf8)
     foreach ($step in $remaining) {
@@ -223,13 +237,37 @@ try {
     }
 
     Write-RouteConfig -Build $goal -Steps $remaining -ConfigPath $configPath -SaveName $SaveName
-    Write-Host 'Remaining picks written to the launch config. Make no click unless the game asks; the mod picks each remaining option and moves on.' -ForegroundColor Yellow
+    Write-Host 'Remaining picks written to the launch config. In the game: pick Default Start and Start Game, and press Done on the final skills screen when it asks. The mod picks each remaining option and moves on.' -ForegroundColor Yellow
 
+    # Later menus can offer fewer options than the captured rules list. If the mod reports that a
+    # planned pick is not on screen, plan again from the options the game shows at that menu.
     $observed = $null
+    $handledFailure = ''
     while ((Get-Date) -lt $deadline) {
         $observed = Get-LiveFile -Name 'BlacksmithGuild_CharacterObserved.json' -SinceUtc $startUtc -Schema 'tbg.character-observed.v1'
         if ($observed) { break }
-        Start-Sleep -Seconds 3
+        $liveNow = Get-LiveFile -Name 'BlacksmithGuild_CharacterLive.json' -SinceUtc $startUtc -Schema 'tbg.character-attach.v1'
+        if ($liveNow -and -not [string]::IsNullOrWhiteSpace([string]$liveNow.failure)) {
+            $failureSignature = "$($liveNow.menuId)|$($liveNow.failure)"
+            if ($failureSignature -ne $handledFailure) {
+                $pickedNow = @($liveNow.picked | ForEach-Object { [string]$_.optionId })
+                $offeredNow = @($liveNow.offered | ForEach-Object { [string]$_.id })
+                $planNow = @(Get-TbgAttachRoutePlan -Rules $rules -Goal $goal -Picked $pickedNow -CurrentMenuId ([string]$liveNow.menuId) -Offered $offeredNow)
+                $plan = $planNow
+                $best = $planNow[0]
+                $remaining = @(Get-AttachRemainingSteps -Rules $rules -MenuId ([string]$liveNow.menuId) -Plan $best -Picked $pickedNow)
+                $plannedRoute = @($pickedNow) + @($remaining | ForEach-Object { [string]$_.optionId })
+                Write-RouteConfig -Build $goal -Steps $remaining -ConfigPath $configPath -SaveName $SaveName
+                [IO.File]::WriteAllText($reportPath, (New-TbgAttachReport -Rules $rules -Goal $goal -Live $liveNow -Plan $plan), $utf8)
+                $handledFailure = $failureSignature
+                Write-Host "The game did not offer the planned pick at $($liveNow.menuId). Planned again for the options on screen:" -ForegroundColor Yellow
+                foreach ($step in $remaining) {
+                    $option = @($rules.menus | ForEach-Object { $_.options } | Where-Object { $_.id -eq $step.optionId }) | Select-Object -First 1
+                    Write-Host ("  {0}: {1} ({2})" -f $step.menuId, $option.text, $step.optionId) -ForegroundColor Green
+                }
+            }
+        }
+        Start-Sleep -Seconds 2
     }
     if (-not $observed) { Stop-Blocked 'NO_CHARACTER' "Character creation did not finish within $TimeoutSec seconds. See BlacksmithGuild_Phase1.log." }
     Write-JsonFile $captureEvidence $observed
@@ -253,7 +291,7 @@ try {
         Write-Host 'The character reached the map, but the new save was not confirmed in time. Check BlacksmithGuild_Phase1.log.' -ForegroundColor Yellow
     }
 
-    $wanted = @($picked) + @($remaining | ForEach-Object { $_.optionId })
+    $wanted = @($plannedRoute)
     $played = @($observed.route | ForEach-Object { $_.optionId })
     $followed = ((@($wanted) -join '>') -eq (@($played) -join '>'))
     $result = [ordered]@{

@@ -1,0 +1,160 @@
+{
+  "schema": "tbg.character-build-certification.v1",
+  "status": "analyzed",
+  "attach": true,
+  "build": "aserai_trade_smith_commander_v1",
+  "gameVersion": "v1.5.7.125802",
+  "moduleVersionId": "1ffe52f1-cf7f-4d12-b65c-4235fcd4e1a5",
+  "sourceCommit": "8d708fc73b78e5be9363d2957d42e7f9fb088a17",
+  "attachedAtMenu": "narrative_parent_menu",
+  "picksBeforeAttach": [],
+  "plannedRoute": [
+    "aserai_physician_option",
+    "childhood_leader_option",
+    "education_marketer_option",
+    "youth_envoys_guard_second_option",
+    "adulthood_workshop_option",
+    "age_selection_adult_option"
+  ],
+  "playedRoute": [
+    "aserai_physician_option",
+    "childhood_leader_option",
+    "education_marketer_option",
+    "youth_envoys_guard_second_option",
+    "adulthood_workshop_option",
+    "age_selection_adult_option"
+  ],
+  "planFollowed": true,
+  "levelsAfterCreation": 14,
+  "pointsNeeded": 23,
+  "best": [
+    {
+      "levelsAfterCreation": 14,
+      "pointsNeeded": 23,
+      "route": [
+        "aserai_physician_option",
+        "childhood_leader_option",
+        "education_marketer_option",
+        "youth_envoys_guard_second_option",
+        "adulthood_workshop_option",
+        "age_selection_adult_option"
+      ],
+      "finalAttributes": {
+        "endurance": 6,
+        "intelligence": 5,
+        "social": 5
+      },
+      "finalFocus": {
+        "Charm": 4,
+        "Crafting": 5,
+        "Leadership": 5,
+        "Medicine": 3,
+        "Steward": 5,
+        "Trade": 5
+      }
+    },
+    {
+      "levelsAfterCreation": 16,
+      "pointsNeeded": 24,
+      "route": [
+        "aserai_physician_option",
+        "childhood_leader_option",
+        "education_marketer_option",
+        "youth_envoys_guard_second_option",
+        "adulthood_caravan_leader_option",
+        "age_selection_adult_option"
+      ],
+      "finalAttributes": {
+        "endurance": 6,
+        "intelligence": 5,
+        "social": 5
+      },
+      "finalFocus": {
+        "Charm": 4,
+        "Crafting": 5,
+        "Leadership": 5,
+        "Medicine": 3,
+        "Steward": 5,
+        "Trade": 5
+      }
+    },
+    {
+      "levelsAfterCreation": 16,
+      "pointsNeeded": 25,
+      "route": [
+        "aserai_physician_option",
+        "childhood_leader_option",
+        "education_marketer_option",
+        "youth_envoys_guard_second_option",
+        "adulthood_nice_person_option",
+        "age_selection_adult_option"
+      ],
+      "finalAttributes": {
+        "endurance": 6,
+        "intelligence": 5,
+        "social": 6
+      },
+      "finalFocus": {
+        "Charm": 5,
+        "Crafting": 5,
+        "Leadership": 5,
+        "Medicine": 3,
+        "Steward": 5,
+        "Trade": 5
+      }
+    },
+    {
+      "levelsAfterCreation": 16,
+      "pointsNeeded": 25,
+      "route": [
+        "aserai_physician_option",
+        "childhood_leader_option",
+        "education_marketer_option",
+        "youth_envoys_guard_second_option",
+        "adulthood_escapade_low_register_option",
+        "age_selection_adult_option"
+      ],
+      "finalAttributes": {
+        "endurance": 6,
+        "intelligence": 5,
+        "social": 5
+      },
+      "finalFocus": {
+        "Charm": 4,
+        "Crafting": 5,
+        "Leadership": 5,
+        "Medicine": 3,
+        "Steward": 5,
+        "Trade": 5
+      }
+    },
+    {
+      "levelsAfterCreation": 16,
+      "pointsNeeded": 26,
+      "route": [
+        "aserai_physician_option",
+        "childhood_leader_option",
+        "education_marketer_option",
+        "youth_envoys_guard_second_option",
+        "adulthood_defeated_enemy_option",
+        "age_selection_adult_option"
+      ],
+      "finalAttributes": {
+        "endurance": 6,
+        "intelligence": 5,
+        "social": 5
+      },
+      "finalFocus": {
+        "Charm": 4,
+        "Crafting": 5,
+        "Leadership": 5,
+        "Medicine": 3,
+        "Steward": 5,
+        "Trade": 5
+      }
+    }
+  ],
+  "savedAs": "TBG aserai-trade-smith-commander attach 2026-12-26 1604",
+  "savedFile": "C:\\Users\\CheeksMcClappeth\\Documents\\Mount and Blade II Bannerlord\\Game Saves\\TBG aserai-trade-smith-commander attach 2026-12-26 1604.sav",
+  "note": "Attach reads the rules from a character creation the player already started. It is not a replay, so it does not certify the build."
+}

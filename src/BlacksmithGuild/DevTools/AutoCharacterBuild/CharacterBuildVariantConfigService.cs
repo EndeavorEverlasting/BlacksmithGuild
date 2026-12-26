@@ -135,15 +135,17 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
             }
 
             _appliedRuntimeFlags = true;
+            DevToolsConfig.SkipCampaignIntroInAttachMode = false;
             DevToolsConfig.LegitimacyMode = CharacterLegitimacyMode.VanillaLegit;
             DevToolsConfig.AutoApplyCharacterBuild = false;
 
             if (_activeConfig.AttachMode || string.Equals(_activeConfig.Mode, "attach", StringComparison.OrdinalIgnoreCase))
             {
-                // Attach never starts a campaign or auto-advances: the player is already in character creation.
+                // Attach does not auto-advance creation; the attach service owns the picks. The intro cutscene skip
+                // stays on through the dedicated flag so it does not depend on AutoSkipCharacterCreation.
                 DevToolsConfig.AutoSkipCharacterCreation = false;
                 DevToolsConfig.AutoLoadDevSave = false;
-                DevToolsConfig.AutoLaunchFromMainMenu = false;
+                DevToolsConfig.SkipCampaignIntroInAttachMode = true;
                 DevToolsConfig.CharacterBuildCatalogMode = false;
                 DevToolsConfig.CharacterCreationVisibleMode = false;
                 return;

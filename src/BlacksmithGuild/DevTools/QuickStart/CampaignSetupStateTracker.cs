@@ -100,6 +100,13 @@ namespace BlacksmithGuild.DevTools.QuickStart
         public static bool IsTracking =>
             DevToolsConfig.AutoSkipCharacterCreation && !_setupComplete && (_bootstrapArmed || _bootstrapUsed);
 
+        /// <summary>
+        /// Attach mode follows the setup phases so the map readiness gate opens, but it never advances
+        /// character creation; the attach service owns the stages and picks.
+        /// </summary>
+        public static bool IsAttachTracking =>
+            DevToolsConfig.SkipCampaignIntroInAttachMode && !DevToolsConfig.AutoSkipCharacterCreation && !_setupComplete;
+
         public static bool BootstrapUsed => _bootstrapUsed;
 
         public static bool DevSaveLoadUsed => _devSaveLoadUsed;
@@ -302,7 +309,7 @@ namespace BlacksmithGuild.DevTools.QuickStart
 
             TryDetectGameLoadingStall(activeStateName, dt);
 
-            if (!IsTracking)
+            if (!IsTracking && !IsAttachTracking)
             {
                 return;
             }
@@ -338,7 +345,7 @@ namespace BlacksmithGuild.DevTools.QuickStart
             {
                 LogWaitingOnce("cutscene/video");
             }
-            else if (_phase == SetupPhase.CharacterCreation)
+            else if (_phase == SetupPhase.CharacterCreation && IsTracking)
             {
                 TryAdvanceCurrentCreationStage(dt);
             }

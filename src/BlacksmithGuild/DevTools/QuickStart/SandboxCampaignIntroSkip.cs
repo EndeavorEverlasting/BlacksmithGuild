@@ -23,7 +23,7 @@ namespace BlacksmithGuild.DevTools.QuickStart
 
         public static bool TryApply(Harmony harmony)
         {
-            if (!DevToolsConfig.AutoSkipCharacterCreation || !AutoCharacterCreationConfig.SkipSandboxCampaignIntro)
+            if (!IsIntroSkipConfigured())
             {
                 return false;
             }
@@ -344,7 +344,7 @@ namespace BlacksmithGuild.DevTools.QuickStart
 
         private static bool ShouldSkipIntroVideo(SandBoxGameManager instance, string hook, string stateType)
         {
-            if (!DevToolsConfig.AutoSkipCharacterCreation || !AutoCharacterCreationConfig.SkipSandboxCampaignIntro)
+            if (!IsIntroSkipConfigured())
             {
                 LogIntroBlock(hook, stateType, "config disabled");
                 return false;
@@ -356,7 +356,8 @@ namespace BlacksmithGuild.DevTools.QuickStart
                 return false;
             }
 
-            if (!CampaignSetupStateTracker.IsBootstrapArmed || CampaignSetupStateTracker.DevSaveLoadUsed)
+            if ((!CampaignSetupStateTracker.IsBootstrapArmed && !DevToolsConfig.SkipCampaignIntroInAttachMode)
+                || CampaignSetupStateTracker.DevSaveLoadUsed)
             {
                 LogIntroBlock(hook, stateType, "bootstrap not armed or dev save load");
                 return false;
@@ -407,6 +408,12 @@ namespace BlacksmithGuild.DevTools.QuickStart
             return true;
         }
 
+        private static bool IsIntroSkipConfigured()
+        {
+            return (DevToolsConfig.AutoSkipCharacterCreation || DevToolsConfig.SkipCampaignIntroInAttachMode)
+                && AutoCharacterCreationConfig.SkipSandboxCampaignIntro;
+        }
+
         private static void LogIntroBlock(string hook, string stateType, string reason)
         {
             if (string.IsNullOrEmpty(hook))
@@ -447,7 +454,8 @@ namespace BlacksmithGuild.DevTools.QuickStart
             {
             }
 
-            return CampaignSetupStateTracker.IsBootstrapArmed && !CampaignSetupStateTracker.BootstrapUsed;
+            return (CampaignSetupStateTracker.IsBootstrapArmed || DevToolsConfig.SkipCampaignIntroInAttachMode)
+                && !CampaignSetupStateTracker.BootstrapUsed;
         }
 
         private static void SkipCampaignIntroVideo(object videoState, string source)

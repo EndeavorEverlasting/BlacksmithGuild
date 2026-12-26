@@ -1,4 +1,6 @@
 using BlacksmithGuild.DevTools.QuickStart;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.Core;
 
 namespace BlacksmithGuild.DevTools.Reporting
 {
@@ -101,7 +103,14 @@ namespace BlacksmithGuild.DevTools.Reporting
 
             if (path == LaunchPathKind.Play)
             {
-                return phase != SetupPhase.MapReady && phase != SetupPhase.Complete;
+                if (phase == SetupPhase.MapReady || phase == SetupPhase.Complete)
+                {
+                    return false;
+                }
+
+                // A Play launch records its intent for the whole session, so the setup phase alone
+                // cannot tell that setup is over. The map on screen with the main hero does.
+                return !IsCampaignMapOnScreen();
             }
 
             if (path == LaunchPathKind.Unknown)
@@ -113,6 +122,25 @@ namespace BlacksmithGuild.DevTools.Reporting
             }
 
             return false;
+        }
+
+        private static bool IsCampaignMapOnScreen()
+        {
+            try
+            {
+                var active = GameStateManager.Current?.ActiveState;
+                if (active == null
+                    || !string.Equals(active.GetType().Name, "MapState", System.StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                return Campaign.Current != null && Hero.MainHero != null;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         public static bool AreAutonomousDriversBlocked(

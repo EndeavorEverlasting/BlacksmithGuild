@@ -1,0 +1,37 @@
+{
+  "schema": "tbg.character-attach.v1",
+  "writtenUtc": "2026-12-26T21:07:21.5937111Z",
+  "gameVersion": "v1.5.7.125802",
+  "moduleVersionId": "1ffe52f1-cf7f-4d12-b65c-4235fcd4e1a5",
+  "menuId": "narrative_parent_menu",
+  "offered": [
+    {
+      "id": "aserai_kinsfolk_option",
+      "text": "Kinsfolk of an emir | 0 unspent Focus Point\n0 unspent Attribute Point"
+    },
+    {
+      "id": "aserai_slave_option",
+      "text": "Warrior-slaves | 0 unspent Focus Point\n0 unspent Attribute Point"
+    },
+    {
+      "id": "aserai_physician_option",
+      "text": "Physician | 0 unspent Focus Point\n0 unspent Attribute Point"
+    },
+    {
+      "id": "aserai_farmer_option",
+      "text": "Oasis farmers | 0 unspent Focus Point\n0 unspent Attribute Point"
+    },
+    {
+      "id": "aserai_herder_option",
+      "text": "Bedouin | 0 unspent Focus Point\n0 unspent Attribute Point"
+    },
+    {
+      "id": "aserai_artisan_option",
+      "text": "Urban back-alley thugs | 0 unspent Focus Point\n0 unspent Attribute Point"
+    }
+  ],
+  "picked": [],
+  "routeStep": null,
+  "routeStepCount": 0,
+  "failure": null
+}

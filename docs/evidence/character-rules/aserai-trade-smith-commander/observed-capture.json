@@ -1,0 +1,154 @@
+{
+  "schema": "tbg.character-observed.v1",
+  "capturedUtc": "2026-12-26T21:07:48.6613628Z",
+  "gameVersion": "v1.5.7.125802",
+  "moduleVersionId": "1ffe52f1-cf7f-4d12-b65c-4235fcd4e1a5",
+  "mode": "attach",
+  "candidateId": "aserai_trade_smith_commander_v1",
+  "culture": "aserai",
+  "hero": {
+    "level": 0,
+    "attributes": {
+      "vigor": 2,
+      "control": 2,
+      "endurance": 2,
+      "cunning": 2,
+      "social": 5,
+      "intelligence": 4
+    },
+    "focus": {
+      "OneHanded": 0,
+      "TwoHanded": 0,
+      "Polearm": 0,
+      "Bow": 0,
+      "Crossbow": 0,
+      "Throwing": 0,
+      "Riding": 0,
+      "Athletics": 0,
+      "Crafting": 1,
+      "Tactics": 0,
+      "Scouting": 1,
+      "Roguery": 0,
+      "Charm": 4,
+      "Trade": 2,
+      "Leadership": 1,
+      "Steward": 0,
+      "Medicine": 1,
+      "Engineering": 0
+    },
+    "skills": {
+      "OneHanded": 0,
+      "TwoHanded": 0,
+      "Polearm": 0,
+      "Bow": 0,
+      "Crossbow": 0,
+      "Throwing": 0,
+      "Riding": 0,
+      "Athletics": 0,
+      "Crafting": 10,
+      "Tactics": 0,
+      "Scouting": 10,
+      "Roguery": 0,
+      "Charm": 40,
+      "Trade": 20,
+      "Leadership": 10,
+      "Steward": 0,
+      "Medicine": 10,
+      "Engineering": 0
+    },
+    "unspentFocus": 4,
+    "unspentAttributes": 2
+  },
+  "route": [
+    {
+      "menuId": "narrative_parent_menu",
+      "optionId": "aserai_physician_option"
+    },
+    {
+      "menuId": "narrative_childhood_menu",
+      "optionId": "childhood_leader_option"
+    },
+    {
+      "menuId": "narrative_education_menu",
+      "optionId": "education_marketer_option"
+    },
+    {
+      "menuId": "narrative_youth_menu",
+      "optionId": "youth_envoys_guard_second_option"
+    },
+    {
+      "menuId": "narrative_adulthood_menu",
+      "optionId": "adulthood_workshop_option"
+    },
+    {
+      "menuId": "narrative_age_selection_menu",
+      "optionId": "age_selection_adult_option"
+    }
+  ],
+  "visits": [
+    {
+      "menuId": "narrative_parent_menu",
+      "offered": [
+        "aserai_kinsfolk_option",
+        "aserai_slave_option",
+        "aserai_physician_option",
+        "aserai_farmer_option",
+        "aserai_herder_option",
+        "aserai_artisan_option"
+      ]
+    },
+    {
+      "menuId": "narrative_childhood_menu",
+      "offered": [
+        "childhood_leadership_option",
+        "childhood_brawn_option",
+        "childhood_detail_option",
+        "childhood_smart_option",
+        "childhood_leader_option",
+        "childhood_horse_option"
+      ]
+    },
+    {
+      "menuId": "narrative_education_menu",
+      "offered": [
+        "education_watcher_option",
+        "education_ganger_option",
+        "education_docker_option",
+        "education_marketer_option",
+        "education_tutor_option",
+        "education_horser_option"
+      ]
+    },
+    {
+      "menuId": "narrative_youth_menu",
+      "offered": [
+        "youth_staff_second_option",
+        "youth_guard_garrisons_register_option",
+        "youth_rider_low_register_option",
+        "youth_infantry_option",
+        "youth_skirmisher_option",
+        "youth_envoys_guard_second_option"
+      ]
+    },
+    {
+      "menuId": "narrative_adulthood_menu",
+      "offered": [
+        "adulthood_defeated_enemy_option",
+        "adulthood_caravan_leader_option",
+        "adulthood_workshop_option",
+        "adulthood_siege_survivor_option",
+        "adulthood_escapade_low_register_option",
+        "adulthood_nice_person_option"
+      ]
+    },
+    {
+      "menuId": "narrative_age_selection_menu",
+      "offered": [
+        "age_selection_young_adult_option",
+        "age_selection_adult_option",
+        "age_selection_middle_age_option",
+        "age_selection_elder_option"
+      ]
+    }
+  ]
+}

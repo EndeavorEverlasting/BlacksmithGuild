@@ -16,7 +16,9 @@ namespace BlacksmithGuild.DevTools.QuickStart
 
         public static bool TryApply()
         {
-            if (!DevToolsConfig.AutoSkipCharacterCreation && !DevToolsConfig.AutoLoadDevSave)
+            if (!DevToolsConfig.AutoSkipCharacterCreation
+                && !DevToolsConfig.AutoLoadDevSave
+                && !DevToolsConfig.SkipCampaignIntroInAttachMode)
             {
                 return false;
             }
