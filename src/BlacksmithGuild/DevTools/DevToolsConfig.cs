@@ -49,6 +49,9 @@ namespace BlacksmithGuild.DevTools
         public static bool AutoLoadDevSaveOnStartNewGame = false;
         public static CharacterLegitimacyMode LegitimacyMode = CharacterLegitimacyMode.VanillaLegit;
         public static bool AssistiveMode = true;
+        // Hold Bannerlord's native "Stop Game on Focus Lost" option off so the campaign and the
+        // autonomous loop keep running while the operator uses Chrome, FreeBuff, or other apps.
+        public static bool KeepGameRunningWhenUnfocused = true;
         public static bool CharacterCreationVisibleMode = true;
         public static int CharacterCreationDecisionPauseMs = 750;
         public static bool AutoApplyCharacterBuild = false;

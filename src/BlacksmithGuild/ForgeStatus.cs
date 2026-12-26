@@ -459,6 +459,7 @@ namespace BlacksmithGuild
             builder.AppendLine($"    \"subStage\": \"{Escape(CampaignSetupStateTracker.SubStage ?? "")}\",");
             builder.AppendLine($"    \"activeState\": \"{Escape(CampaignSetupStateTracker.ActiveStateName ?? "")}\"");
             builder.AppendLine("  },");
+            builder.Append(FocusContinuityService.BuildStatusJsonBlock());
 
             builder.AppendLine("  \"tests\": {");
             var first = true;
@@ -534,6 +535,7 @@ namespace BlacksmithGuild
                 builder.AppendLine($"    \"subStage\": \"{Escape(CampaignSetupStateTracker.SubStage ?? "")}\",");
                 builder.AppendLine($"    \"activeState\": \"{Escape(CampaignSetupStateTracker.ActiveStateName ?? "")}\"");
                 builder.AppendLine("  },");
+                builder.Append(FocusContinuityService.BuildStatusJsonBlock());
 
                 builder.AppendLine("  \"certification\": {");
                 builder.AppendLine($"    \"sprint\": \"{CertificationTracker.SprintId}\",");

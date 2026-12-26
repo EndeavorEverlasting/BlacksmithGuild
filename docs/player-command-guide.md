@@ -303,6 +303,10 @@ JSON: `BlacksmithGuild_AutonomousGuildLoop.json` — check `capabilities` block 
 
 Note: `RunGuildLoopNow` (Ctrl+Alt+G) remains **advisory-only** (market + forge rank). Do not confuse with `RunAutonomousGuildLoopNow`.
 
+### Background operation
+
+The mod holds Bannerlord's native **Stop Game on Focus Lost** option off (`BannerlordConfig.StopGameOnFocusLost = false`) while TBG automation is enabled. You can use Chrome, FreeBuff, or other apps without the game opening its pause menu; `BlacksmithGuild_Status.json` shows `focusContinuity.active: true`. When starting the assist runner while you use other apps, add `-AllowBackgroundOperator` so expected foreground loss does not stop the loop (default behavior still stops on foreground loss). See [automation-playbook.md](automation-playbook.md#background-operation-operator-uses-chrome--freebuff).
+
 ### Stop automation (safe exit)
 
 On the **open campaign map** (close panels first if hotkey is swallowed):

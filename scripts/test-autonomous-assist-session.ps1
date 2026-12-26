@@ -525,6 +525,19 @@ foreach ($needle in @(
         throw "run-autonomous-assist-session.ps1 missing: $needle"
     }
 }
+if ($runnerText -notmatch 'AllowBackgroundOperator') {
+    throw 'run-autonomous-assist-session.ps1 must expose opt-in background operator mode'
+}
+if ($runnerText -notmatch 'Test-TbgFocusContinuityActive') {
+    throw 'background operator mode must require mod focus continuity active before skipping the foreground stop'
+}
+$focusContinuitySource = Get-Content -LiteralPath (Join-Path $repoRoot 'src/BlacksmithGuild/DevTools/FocusContinuityService.cs') -Raw
+if ($focusContinuitySource -notmatch 'BannerlordConfig\.StopGameOnFocusLost') {
+    throw 'FocusContinuityService must hold the native StopGameOnFocusLost option'
+}
+if ($focusContinuitySource -notmatch 'KeepGameRunningWhenUnfocused') {
+    throw 'FocusContinuityService must respect the KeepGameRunningWhenUnfocused switch'
+}
 if ($runnerText -match [regex]::Escape('-CertTarget')) {
     throw 'autonomous assist runner must not force launcher-auto-nav into continue cert mode'
 }

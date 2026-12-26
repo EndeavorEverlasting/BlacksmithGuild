@@ -37,6 +37,8 @@ namespace BlacksmithGuild.DevTools
             }
 
             DevToolsConfig.AgentAutoLoop = ReadBool(json, "autoLoop", DevToolsConfig.AgentAutoLoop);
+            DevToolsConfig.KeepGameRunningWhenUnfocused =
+                ReadBool(json, "keepGameRunningWhenUnfocused", DevToolsConfig.KeepGameRunningWhenUnfocused);
             DevToolsConfig.TavernHeroVisibleMode = ReadBool(json, "visibleMode", DevToolsConfig.TavernHeroVisibleMode);
             DevToolsConfig.TavernHeroDecisionPauseMs = ReadInt(json, "decisionPauseMs", DevToolsConfig.TavernHeroDecisionPauseMs);
             DevToolsConfig.TavernHeroSafeGoldReserve = ReadInt(json, "tavernHeroSafeGoldReserve", DevToolsConfig.TavernHeroSafeGoldReserve);

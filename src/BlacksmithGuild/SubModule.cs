@@ -29,6 +29,7 @@ namespace BlacksmithGuild
             ForgeStatus.SetStep("module_load", "PASS");
             DevToolsConfig.TryLoadMapReadyBisectFromEnvironment();
             PendingReloadWatcher.OnModuleLoad();
+            FocusContinuityService.OnModuleLoad();
             CharacterBuildVariantConfigService.TryLoadAtStartup();
             AgentIterationConfigService.TryLoadAtStartup();
             HotkeyTraceService.LogVersionAtStartup();
@@ -49,6 +50,7 @@ namespace BlacksmithGuild
             base.OnApplicationTick(dt);
 
             PendingReloadWatcher.Poll(dt);
+            FocusContinuityService.Poll(dt);
             CampaignSetupStateTracker.Poll(dt);
             CampaignMapReadyOrchestrator.OnApplicationTick(dt);
             CharacterCreationAttachService.OnApplicationTick(dt);

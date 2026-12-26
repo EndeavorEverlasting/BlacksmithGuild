@@ -28,7 +28,11 @@ param(
     [switch]$WhatIf,
     # Focus policy: by default this runner respects the user's foreground window so the operator can
     # keep using the machine. Pass -AllowFocusSteal to permit aggressive foreground-click escalation.
-    [switch]$AllowFocusSteal
+    [switch]$AllowFocusSteal,
+    # Background operation: when the mod reports focus continuity active (native StopGameOnFocusLost
+    # held false), sustained operator foreground loss (Chrome, FreeBuff) is expected and must not stop
+    # the loop. Without this switch, sustained foreground loss still stops the session.
+    [switch]$AllowBackgroundOperator
 )
 
 $ErrorActionPreference = 'Stop'
@@ -71,6 +75,17 @@ function Write-SessionLog {
         Add-Content -LiteralPath $certLogPath -Value $line -Encoding UTF8
     }
     Write-Host $line
+}
+
+function Test-TbgFocusContinuityActive {
+    param([string]$StatusPath)
+    try {
+        if (-not (Test-Path -LiteralPath $StatusPath)) { return $false }
+        $status = Get-Content -LiteralPath $StatusPath -Raw | ConvertFrom-Json
+        return [bool]($status.focusContinuity -and $status.focusContinuity.active -eq $true)
+    } catch {
+        return $false
+    }
 }
 
 function Read-AutonomousAssistJsonArtifact {
@@ -627,6 +642,7 @@ $lastSafeIdleClass = $null
 $consecutiveSafeIdleCycles = 0
 $maxConsecutiveSafeIdleObserved = 0
 $foregroundLossSinceUtc = $null
+$backgroundFocusAllowedLogged = $false
 
 $null = Start-TbgWaitSegment -WaitReason 'autonomous_assist_loop' -TimeoutSec ($MaxRuntimeMinutes * 60) -PollIntervalMs ($PollIntervalSec * 1000)
 
@@ -775,21 +791,38 @@ while ((Get-Date) -lt $loopDeadline) {
 		}
 		$foregroundLossSeconds = [int][Math]::Floor(((Get-Date).ToUniversalTime() - $foregroundLossSinceUtc).TotalSeconds)
 		if ($foregroundLossSeconds -ge $ForegroundLossStopSec) {
-			$stopReason = 'operator_interruption_foreground_lost'
-			Write-SessionLog "Foreground lost to process=$($foregroundStatus.foreground.processName) title=$($foregroundStatus.foreground.title) for ${foregroundLossSeconds}s — stopping assist loop cleanly"
-			Add-AssistSessionJsonl -List $evidence.safetyDecisions -Event ([ordered]@{
-				atUtc = (Get-Date).ToUniversalTime().ToString('o')
-				iteration = $iteration
-				reason = $stopReason
-				foregroundProcessName = $foregroundStatus.foreground.processName
-				foregroundTitle = $foregroundStatus.foreground.title
-				foregroundLossSeconds = $foregroundLossSeconds
-			})
-			Flush-AutonomousAssistInterimEvidence -Evidence $evidence
-			break
+			$focusContinuityActive = $AllowBackgroundOperator -and (Test-TbgFocusContinuityActive -StatusPath $statusPath)
+			if ($focusContinuityActive) {
+				if (-not $backgroundFocusAllowedLogged) {
+					$backgroundFocusAllowedLogged = $true
+					Write-SessionLog "Foreground is with process=$($foregroundStatus.foreground.processName) title=$($foregroundStatus.foreground.title) for ${foregroundLossSeconds}s; focus continuity active (StopGameOnFocusLost=false) — keeping assist loop running in background"
+					Add-AssistSessionJsonl -List $evidence.safetyDecisions -Event ([ordered]@{
+						atUtc = (Get-Date).ToUniversalTime().ToString('o')
+						iteration = $iteration
+						reason = 'background_operator_allowed_focus_continuity'
+						foregroundProcessName = $foregroundStatus.foreground.processName
+						foregroundTitle = $foregroundStatus.foreground.title
+						foregroundLossSeconds = $foregroundLossSeconds
+					})
+				}
+			} else {
+				$stopReason = 'operator_interruption_foreground_lost'
+				Write-SessionLog "Foreground lost to process=$($foregroundStatus.foreground.processName) title=$($foregroundStatus.foreground.title) for ${foregroundLossSeconds}s — stopping assist loop cleanly"
+				Add-AssistSessionJsonl -List $evidence.safetyDecisions -Event ([ordered]@{
+					atUtc = (Get-Date).ToUniversalTime().ToString('o')
+					iteration = $iteration
+					reason = $stopReason
+					foregroundProcessName = $foregroundStatus.foreground.processName
+					foregroundTitle = $foregroundStatus.foreground.title
+					foregroundLossSeconds = $foregroundLossSeconds
+				})
+				Flush-AutonomousAssistInterimEvidence -Evidence $evidence
+				break
+			}
 		}
 	} else {
 		$foregroundLossSinceUtc = $null
+		$backgroundFocusAllowedLogged = $false
 	}
     $decision = Get-AutonomousAssistIterationDecision -Readiness $ready -AssistProfile $AssistProfile `
 		-TargetSettlement $targetResolution.target -StopOnUnsafeState:$StopOnUnsafeState `
