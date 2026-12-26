@@ -1,0 +1,50 @@
+{
+  "id": "desktop-window-admission",
+  "schema": "tbg.desktop-window-admission.contract/v1",
+  "schemaVersion": "TbgWorkflowContract.v1",
+  "status": "implementation_active",
+  "contextBanner": "[TBG | desktop-window-admission | lane: interoperability-enforcement | per-primitive admission]",
+  "lane": "interoperability-enforcement",
+  "authority": "docs/conventions/interoperability-enforcement.md",
+  "upstreamEquivalent": {
+    "repository": "EndeavorEverlasting/Moonwake",
+    "contract": "harness/contracts/desktop-window-admission.v1.json",
+    "schema": "moonwake.desktop-window-admission-contract/v1",
+    "expectedCommit": "5996f21deda2fd9c0e1d885858b44d046c4e1049"
+  },
+  "surfaces": [
+    { "id": "launcher", "processNames": ["TaleWorlds.MountAndBlade.Launcher"], "allowlisted": true },
+    { "id": "bannerlord", "processNames": ["Bannerlord", "TaleWorlds.MountAndBlade"], "allowlisted": true }
+  ],
+  "allowedWindowProcesses": ["Bannerlord", "TaleWorlds.MountAndBlade.Launcher", "TaleWorlds.MountAndBlade", "MountAndBlade"],
+  "admission": {
+    "perPrimitive": true,
+    "recheckAfterEveryStep": true,
+    "requirements": [
+      "foreground PID equals the intended target PID",
+      "foreground HWND equals the intended target HWND when several windows exist",
+      "process name is on the allowlist",
+      "the lifecycle is a desktop lifecycle registered in the interoperability lifecycle table",
+      "the active goal set authorizes computer use in that lifecycle",
+      "operator-idle interop returns RESUME_CANDIDATE with a fresh probe (<=500 ms), a 3000 ms idle threshold, and a 200 ms second-sample double check under the shared lock"
+    ],
+    "anyHumanInputOrFocusChangeStops": "YIELD_OR_RECHECK or YIELD_OPERATOR_INPUT; the effect does not run",
+    "targetStates": { "HOLD_TARGET_UNOBSERVED": "no target identity supplied", "HOLD_TARGET_NOT_ALLOWED": "process is not allowlisted", "HOLD_TARGET_MISMATCH": "foreground PID/HWND differs from intended target" }
+  },
+  "hardDeniedPrimitives": [
+    "CLOSE_WINDOW", "CLOSE_GAME", "CLOSE_LAUNCHER", "QUIT_GAME", "QUIT_LAUNCHER", "QUIT_BROWSER",
+    "KILL_PROCESS", "ALT_F4", "CLICK_EXIT", "EXIT_GAME", "DELETE_SAVE", "DELETE_FILE",
+    "FORCE_KILL", "TASKKILL", "STOP_PROCESS", "ARCHIVE_CHAT", "DELETE_CHAT"
+  ],
+  "closingSemantics": "Driving a lane to closeout never means closing, opening, moving, quitting, or killing game windows or processes: CLOSE_WINDOW, QUIT_GAME, KILL_PROCESS, ALT_F4, CLICK_EXIT, DELETE_SAVE are hard-denied.",
+  "existingWindowsRule": "Use the existing Bannerlord or launcher window; never open a new game window while one exists and never start a second game.",
+  "notProvenByAdmission": ["operator authorship of the goal set", "save completion", "provider readback", "game mode or campaign state", "independent live certification"],
+  "implementation": {
+    "policy": "scripts/tbg/TbgInterop.ps1",
+    "functions": ["Get-TbgWindowAdmissionDecision", "Get-TbgInteropGateDecision"],
+    "gate": "scripts/tbg/Invoke-TbgInteropGate.ps1",
+    "validator": "scripts/tbg/Test-TbgInteropEnforcement.ps1"
+  },
+  "proofCeiling": "SOURCE_AND_SYNTHETIC_POLICY_TESTS_NOT_LIVE_INPUT_CERTIFICATION",
+  "proofBoundary": "Window admission is a deterministic policy check over host-supplied identity and samples. It does not enumerate windows or certify a live session."
+}

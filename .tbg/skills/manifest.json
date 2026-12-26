@@ -1185,6 +1185,83 @@
       "providerRefs": [
         "provider:moonwake-contract-adapters"
       ]
+    },
+    {
+      "id": "interoperability-enforcement",
+      "path": ".tbg/skills/interoperability-enforcement/SKILL.md",
+      "distribution": "repo_internal",
+      "lane": "interoperability-enforcement",
+      "match": {
+        "intents": [
+          "enforce interoperability",
+          "interoperability gate",
+          "operator idle interop",
+          "closeout refusal",
+          "check lifecycle gate",
+          "interoperability contracts"
+        ],
+        "paths": [
+          "docs/conventions/interoperability-enforcement.md",
+          ".tbg/workflows/interoperability-enforcement.contract.json",
+          ".tbg/workflows/operator-idle-interop.contract.json",
+          ".tbg/workflows/host-effect-boundary.contract.json",
+          ".tbg/workflows/desktop-window-admission.contract.json",
+          ".tbg/workflows/parent-objective-continuity.contract.json",
+          "artifacts/latest/interoperability/**"
+        ],
+        "commands": [
+          "Invoke-InteropGate.cmd"
+        ],
+        "artifacts": [
+          "interoperability-enforcement.result.json"
+        ]
+      },
+      "requiresSkills": [],
+      "composesWith": [
+        "launcher-lifecycle",
+        "moonwake-contract-adapters",
+        "implementation-completion"
+      ],
+      "exclusiveWith": [],
+      "entryContract": ".tbg/workflows/interoperability-enforcement.contract.json",
+      "primaryAuthorities": [
+        "AGENTS.md",
+        "docs/conventions/interoperability-enforcement.md",
+        "Invoke-InteropGate.cmd",
+        ".tbg/workflows/interoperability-enforcement.contract.json"
+      ],
+      "validators": [
+        "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgInteropEnforcement.ps1"
+      ],
+      "expectedArtifacts": [
+        "artifacts/latest/interoperability/interoperability-enforcement.result.json"
+      ],
+      "proofCeiling": "contract",
+      "riskClass": "static",
+      "freshnessSource": "artifacts/latest/interoperability/interoperability-enforcement.result.json",
+      "ownedPaths": [
+        ".tbg/workflows/interoperability-enforcement.contract.json",
+        ".tbg/workflows/operator-idle-interop.contract.json",
+        ".tbg/workflows/host-effect-boundary.contract.json",
+        ".tbg/workflows/desktop-window-admission.contract.json",
+        ".tbg/workflows/parent-objective-continuity.contract.json",
+        ".tbg/skills/interoperability-enforcement/**",
+        "docs/conventions/interoperability-enforcement.md",
+        "scripts/tbg/TbgInterop.ps1",
+        "scripts/tbg/Invoke-TbgInteropGate.ps1",
+        "scripts/tbg/Test-TbgInteropEnforcement.ps1",
+        "Invoke-InteropGate.cmd",
+        "artifacts/latest/interoperability/**"
+      ],
+      "forbiddenPaths": [
+        "src/**",
+        "Module/**",
+        "docs/evidence/**",
+        "../MoonWake/**"
+      ],
+      "providerRefs": [
+        "provider:interoperability-enforcement"
+      ]
     }
   ]
 }

@@ -1,0 +1,48 @@
+{
+  "id": "host-effect-boundary",
+  "schema": "tbg.host-effect-boundary/v1",
+  "schemaVersion": "TbgWorkflowContract.v1",
+  "status": "implementation_active",
+  "contextBanner": "[TBG | host-effect-boundary | lane: interoperability-enforcement | host effects]",
+  "lane": "interoperability-enforcement",
+  "authority": "docs/conventions/interoperability-enforcement.md",
+  "upstreamEquivalent": {
+    "repository": "EndeavorEverlasting/Moonwake",
+    "contract": "harness/contracts/host-effect-boundary.v1.json",
+    "schema": "moonwake.host-effect-boundary/v1",
+    "expectedCommit": "5996f21deda2fd9c0e1d885858b44d046c4e1049"
+  },
+  "principle": "CAPABILITY_AND_EFFECT_BASED_NOT_OS_DENYLIST",
+  "protectedEffects": ["operator input and focus", "persistent storage and save files", "game process and window lifecycle", "upstream MoonWake checkout"],
+  "routing": [
+    { "operation": "input", "target": "active-desktop", "disposition": "REQUIRES_SCREEN_ADMISSION", "owner": ".tbg/workflows/desktop-window-admission.contract.json" },
+    { "operation": "observe", "target": "agent-output", "disposition": "EVIDENCE_ONLY", "owner": ".tbg/workflows/host-effect-boundary.contract.json" },
+    { "operation": "launch", "target": "game-session", "disposition": "REQUIRES_REGISTERED_ENTRYPOINT", "owner": ".tbg/workflows/execution-entry-points.contract.json" },
+    { "operation": "input", "target": "active-desktop", "disposition": "REQUIRES_SCREEN_ADMISSION", "owner": ".tbg/workflows/desktop-window-admission.contract.json" },
+    { "operation": "close", "target": "game-or-launcher-window", "disposition": "HARD_DENIED_TO_AGENTS", "owner": ".tbg/workflows/desktop-window-admission.contract.json" },
+    { "operation": "stop", "target": "game-session", "disposition": "FORGE_STOP_ENTRYPOINT_ONLY", "owner": "ForgeStop.cmd" },
+    { "operation": "restart", "target": "game-session", "disposition": "REQUIRES_RESTART_GATE_AND_FORGE_STOP", "owner": ".tbg/workflows/live-game-computer-use.contract.json" },
+    { "operation": "delete", "target": "save-file", "disposition": "OPERATOR_ONLY", "owner": ".tbg/workflows/host-effect-boundary.contract.json" },
+    { "operation": "read", "target": "upstream-moonwake", "disposition": "READ_ONLY_UPSTREAM", "owner": ".tbg/workflows/moonwake-contract-adapters.contract.json" },
+    { "operation": "commit", "target": "git-mainline", "disposition": "ISOLATED_BACKGROUND", "owner": ".tbg/workflows/implementation-completion-clean-branches.contract.json" }
+  ],
+  "hardDeniedPrimitives": [
+    "CLOSE_WINDOW", "CLOSE_GAME", "CLOSE_LAUNCHER", "QUIT_GAME", "QUIT_LAUNCHER", "QUIT_BROWSER",
+    "KILL_PROCESS", "ALT_F4", "CLICK_EXIT", "EXIT_GAME", "DELETE_SAVE", "DELETE_FILE",
+    "FORCE_KILL", "TASKKILL", "STOP_PROCESS", "ARCHIVE_CHAT", "DELETE_CHAT"
+  ],
+  "hardDeniedDisposition": "HOLD_DESTRUCTIVE_PRIMITIVE_DENIED",
+  "hardDeniedRule": "Hard-denied primitives are refused in every lifecycle and every operator state, including when the operator is idle and the goal set authorizes computer use.",
+  "registeredLaunchEntries": ["Forge.cmd", "ForgeContinue.cmd", "RunCharacterBuildAttach.cmd"],
+  "stopEntryPoint": "ForgeStop.cmd",
+  "forceStopEntryPoint": "ForgeStop.cmd force",
+  "restartRule": "RESTART_GAME and RELOAD_MODS return HOLD_RESTART_NOT_AUTHORIZED unless operator has saved, operator is idle, and the goal set includes restart; the restart entry must be ForgeStop.cmd or a registered launch entry.",
+  "closingSemantics": "Closing out work means driving each lane to a proven closeout. It never means closing, quitting, or killing the game, launcher, window, or process. Closing the game is never completion.",
+  "implementation": {
+    "policy": "scripts/tbg/TbgInterop.ps1",
+    "functions": ["Get-TbgHostEffectDecision", "Get-TbgInteropGateDecision"],
+    "gate": "scripts/tbg/Invoke-TbgInteropGate.ps1",
+    "validator": "scripts/tbg/Test-TbgInteropEnforcement.ps1"
+  },
+  "proofBoundary": "Policy-level routing and hard-deny truth tables. A hard-deny decision is a refusal; an allow decision still requires the owning entry point, lease and provider readback."
+}

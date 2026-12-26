@@ -6,7 +6,7 @@
 
 Machine-readable contract: `.tbg/workflows/live-game-computer-use.contract.json`, checked by `scripts/tbg/Test-TbgLiveGameComputerUse.ps1`.
 
-Related: [`execution-entry-points.md`](execution-entry-points.md) · [`launcher-foreground-doctrine.md`](launcher-foreground-doctrine.md) · [`moonwake-contract-adapters.md`](moonwake-contract-adapters.md) · `.tbg/skills/launcher-lifecycle/SKILL.md` · `.tbg/skills/moonwake-contract-adapters/SKILL.md`
+Related: [`interoperability-enforcement.md`](interoperability-enforcement.md) · [`execution-entry-points.md`](execution-entry-points.md) · [`launcher-foreground-doctrine.md`](launcher-foreground-doctrine.md) · [`moonwake-contract-adapters.md`](moonwake-contract-adapters.md) · `.tbg/skills/launcher-lifecycle/SKILL.md` · `.tbg/skills/moonwake-contract-adapters/SKILL.md`
 
 ---
 
@@ -15,7 +15,7 @@ Related: [`execution-entry-points.md`](execution-entry-points.md) · [`launcher-
 - **Existing session:** one Bannerlord process (or its launcher) is already open. Computer use means screen observation plus mouse and keyboard input (move, click, key, type, scroll).
 - **Grant:** the active goal set (build goal JSON + operator instruction + task workflow) names the game work. Inside that session the agent may use computer use across **all life cycles** listed below. When a registered entry point or mod automation owns an action, the entry still owns it and the agent waits on `BlacksmithGuild_*` artifacts instead of racing it on screen.
 - **Record:** every computer-use action records the surface, the choice or result, the timestamp and the goal-set reference in the task run log or handoff.
-- **Still forbidden:** starting or restarting a game with computer use outside the registered entry points; starting a second game; pressing Alt+F4, killing the process, or clicking Exit/Quit to leave a session; force-enabling the mod in `LauncherData.xml`.
+- **Still forbidden:** starting or restarting a game with computer use outside the registered entry points; starting a second game; pressing Alt+F4, killing the process, or clicking Exit/Quit to leave a session; force-enabling the mod in `LauncherData.xml`. Close and destructive primitives (`CLOSE_WINDOW`, `CLOSE_GAME`, `QUIT_GAME`, `KILL_PROCESS`, `ALT_F4`, `CLICK_EXIT`, `DELETE_SAVE`) are hard-denied in every lifecycle with `HOLD_DESTRUCTIVE_PRIMITIVE_DENIED`, even when the operator is idle and the goal set authorizes computer use.
 
 | Life cycle | Surfaces | What computer use may do inside the existing session |
 |---|---|---|
@@ -52,6 +52,16 @@ When the gate holds: do not close the game, do not restart it, do not reload mod
 6. Relaunch through the registered entry point that matches the goal set (`Forge.cmd`, `ForgeContinue.cmd`, or `RunCharacterBuildAttach.cmd`); one game at a time.
 7. Record the gate decision, the unmet-precondition result if held, the stop audit line, and the new launch intent.
 
-## 3. Proof boundary
+## 3. Interoperability enforcement (all lifecycles)
+
+Every computer-use action in every life cycle above first passes the interoperability gate: `Invoke-InteropGate.cmd` (`scripts/tbg/Invoke-TbgInteropGate.ps1`) under [`interoperability-enforcement.md`](interoperability-enforcement.md) and `.tbg/workflows/interoperability-enforcement.contract.json`. The gate applies operator-first 3000 ms idle arbitration (500 ms freshness, 200 ms double check, input-epoch yield), per-primitive window admission (foreground PID/HWND, allowlist, target binding), and the host-effect boundary.
+
+- A **yield** (`WAIT_FOR_3000MS_IDLE`, `YIELD_OPERATOR_INPUT`, `YIELD_OR_RECHECK`, `PAUSED_WAITING_IDLE`) is a checkpoint, not a failure: no effect runs and the host re-polls.
+- A **hold** (`HOLD_*`) is a host, session, or authority gate: never sidestep it by choosing another interface.
+- `RESUME_CANDIDATE` carries `can_execute_effect=false`; a trusted host adapter still owns one bounded effect.
+- An unknown effect (`UNKNOWN_EFFECT_NO_RETRY`) requires readback before another input; never replay.
+- Closing the game is never completion; a `PAUSE`/`DONE` closeout with an eligible lane returns `REJECTED_PREMATURE_TERMINATION` (exit 3).
+
+## 4. Proof boundary
 
 This convention governs authority for computer use and restart; it grants no gameplay, save, or certification authority by itself. Validation is static plus a truth table over the three restart preconditions. No game session is started, stopped, or restarted by the validator.

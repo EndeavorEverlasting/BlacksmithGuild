@@ -1,0 +1,588 @@
+﻿# TBG interoperability policy library (pure decisions; no host side effects).
+# Aligned with MoonWake interoperability contracts (operator-idle-interop, host-effect-boundary,
+# desktop-window-admission, parent-objective-continuity, computer-use-affordance ontology).
+# Binding a contract never fuses authority; idle presence never grants authority.
+
+$script:TbgInteropSchema = 'tbg.operator-idle-interop/v1'
+$script:TbgInteropGateSchema = 'tbg.interop-gate.decision/v1'
+$script:TbgInteropIdleMs = 3000
+$script:TbgInteropFreshMs = 500
+$script:TbgInteropConfirmMs = 200
+
+$script:TbgInteropYieldDispositions = @('WAIT_FOR_3000MS_IDLE', 'YIELD_OPERATOR_INPUT', 'YIELD_OR_RECHECK', 'PAUSED_WAITING_IDLE')
+$script:TbgInteropHoldDispositions = @(
+    'HOLD_OPERATOR_STOP', 'HOLD_SESSION_UNAVAILABLE', 'HOLD_SESSION_CHANGED', 'HOLD_WORK_OR_AUTHORITY',
+    'HOLD_STALE_OR_INVALID_PROBE', 'HOLD_SCOPE_OR_SESSION', 'HOLD_UNOBSERVED', 'HOLD_PRIOR_EPOCH_INVALID',
+    'HOLD_TRUSTED_HOST_ADAPTER_REQUIRED', 'HOLD_HOST_OBSERVER_OR_LOCK_FAILURE', 'HOLD_UNVERIFIED_EFFECT',
+    'HOLD_UNKNOWN_EFFECT_OR_CHECKPOINT', 'HOLD_SOURCE_UNCERTAIN', 'HOLD_INVALID_SEQUENCE',
+    'HOLD_DESTRUCTIVE_PRIMITIVE_DENIED', 'HOLD_LIFECYCLE_UNKNOWN', 'HOLD_INVALID_REQUEST',
+    'HOLD_RESTART_NOT_AUTHORIZED', 'HOLD_RESTART_ENTRYPOINT_REQUIRED', 'HOLD_STOP_ENTRYPOINT_REQUIRED',
+    'HOLD_FORCE_STOP_REQUIRES_EMERGENCY_AUTHORITY', 'HOLD_GAME_RUNNING', 'HOLD_LAUNCH_ENTRYPOINT_REQUIRED',
+    'HOLD_TARGET_NOT_ALLOWED', 'HOLD_TARGET_MISMATCH', 'HOLD_TARGET_UNOBSERVED',
+    'HOLD_GOAL_SET_DOES_NOT_AUTHORIZE_COMPUTER_USE', 'HOLD_UNCLASSIFIED_PRIMITIVE',
+    'HOLD_UNKNOWN_CONTRACT_OR_CONTEXT'
+)
+
+$script:TbgInteropHardDeniedPrimitives = @(
+    'CLOSE_WINDOW', 'CLOSE_GAME', 'CLOSE_LAUNCHER', 'QUIT_GAME', 'QUIT_LAUNCHER', 'QUIT_BROWSER',
+    'KILL_PROCESS', 'ALT_F4', 'CLICK_EXIT', 'EXIT_GAME', 'DELETE_SAVE', 'DELETE_FILE',
+    'FORCE_KILL', 'TASKKILL', 'STOP_PROCESS', 'ARCHIVE_CHAT', 'DELETE_CHAT'
+)
+$script:TbgInteropDesktopEffectPrimitives = @(
+    'CLICK', 'DOUBLE_CLICK', 'RIGHT_CLICK', 'KEY', 'HOTKEY', 'TYPE', 'PASTE', 'MOVE', 'SCROLL', 'DRAG', 'SEND_KEYS'
+)
+$script:TbgInteropAllowedWindowProcesses = @('Bannerlord', 'TaleWorlds.MountAndBlade.Launcher', 'TaleWorlds.MountAndBlade', 'MountAndBlade')
+$script:TbgInteropRegisteredLaunchEntries = @('Forge.cmd', 'ForgeContinue.cmd', 'RunCharacterBuildAttach.cmd')
+
+# Lifecycle table: every TBG lifecycle consults the same gate.
+$script:TbgInteropLifecycleTable = [ordered]@{
+    'launcher-start' = @{ kind = 'host-entry'; ownerDoc = 'docs/conventions/execution-entry-points.md'; interop = @('host-effect-boundary', 'desktop-window-admission', 'parent-objective-continuity') }
+    'launcher-dialogs' = @{ kind = 'desktop'; ownerDoc = 'docs/conventions/live-game-computer-use.md'; interop = @('operator-idle-interop', 'host-effect-boundary', 'desktop-window-admission', 'parent-objective-continuity') }
+    'main-menu-new-campaign' = @{ kind = 'desktop'; ownerDoc = 'docs/conventions/live-game-computer-use.md'; interop = @('operator-idle-interop', 'host-effect-boundary', 'desktop-window-admission', 'parent-objective-continuity') }
+    'character-creation' = @{ kind = 'desktop'; ownerDoc = 'docs/conventions/live-game-computer-use.md'; interop = @('operator-idle-interop', 'host-effect-boundary', 'desktop-window-admission', 'parent-objective-continuity') }
+    'campaign-map' = @{ kind = 'desktop'; ownerDoc = 'docs/conventions/live-game-computer-use.md'; interop = @('operator-idle-interop', 'host-effect-boundary', 'desktop-window-admission', 'parent-objective-continuity') }
+    'menus-dialogs' = @{ kind = 'desktop'; ownerDoc = 'docs/conventions/live-game-computer-use.md'; interop = @('operator-idle-interop', 'host-effect-boundary', 'desktop-window-admission', 'parent-objective-continuity') }
+    'session-stop' = @{ kind = 'host-entry'; ownerDoc = 'docs/conventions/execution-entry-points.md'; interop = @('host-effect-boundary', 'parent-objective-continuity') }
+    'restart-reload' = @{ kind = 'host-entry'; ownerDoc = 'docs/conventions/live-game-computer-use.md'; interop = @('operator-idle-interop', 'host-effect-boundary', 'desktop-window-admission', 'parent-objective-continuity') }
+    'upstream-contract-walk' = @{ kind = 'isolated'; ownerDoc = 'docs/conventions/moonwake-contract-adapters.md'; interop = @('host-effect-boundary', 'parent-objective-continuity') }
+    'git-evidence-commit-push' = @{ kind = 'isolated'; ownerDoc = 'docs/conventions/interoperability-enforcement.md'; interop = @('host-effect-boundary', 'parent-objective-continuity') }
+    'closeout-report' = @{ kind = 'closeout'; ownerDoc = 'docs/conventions/interoperability-enforcement.md'; interop = @('parent-objective-continuity') }
+}
+
+function Test-TbgInteropInt {
+    param($Value)
+    if ($null -eq $Value -or $Value -is [bool]) { return $false }
+    if (-not ($Value -is [int] -or $Value -is [long] -or $Value -is [int16] -or $Value -is [byte] -or $Value -is [uint32] -or $Value -is [uint64])) { return $false }
+    return ([long]$Value -ge 0)
+}
+
+function Get-TbgInteropField {
+    param($Object, [string]$Name)
+    if ($null -eq $Object) { return $null }
+    if ($Object -is [System.Collections.IDictionary]) {
+        if ($Object.Contains($Name)) { return $Object[$Name] }
+        return $null
+    }
+    $prop = $Object.PSObject.Properties[$Name]
+    if ($null -eq $prop) { return $null }
+    return $prop.Value
+}
+
+function ConvertTo-TbgInteropObservation {
+    param($InputObject)
+    if ($null -eq $InputObject) { return $null }
+    $sessionRef = Get-TbgInteropField $InputObject 'session_ref'
+    $sampledMs = Get-TbgInteropField $InputObject 'sampled_ms'
+    $inputEpoch = Get-TbgInteropField $InputObject 'input_epoch'
+    $idleMs = Get-TbgInteropField $InputObject 'idle_ms'
+    $sessionState = Get-TbgInteropField $InputObject 'session_state'
+    $operatorHold = Get-TbgInteropField $InputObject 'operator_hold'
+    if ($null -eq $sessionState) { $sessionState = 'ACTIVE' }
+    if ($null -eq $operatorHold) { $operatorHold = $false }
+    return [pscustomobject]@{
+        session_ref   = $sessionRef
+        sampled_ms    = $sampledMs
+        input_epoch   = $inputEpoch
+        idle_ms       = $idleMs
+        session_state = $sessionState
+        operator_hold = $operatorHold
+    }
+}
+
+function Get-TbgInteropIdleDecision {
+    param(
+        $Observation,
+        [string]$SessionRef = '',
+        $NowMs = $null,
+        $PriorInputEpoch = $null,
+        [string]$Scope = 'SHARED_SESSION'
+    )
+    $result = [ordered]@{
+        schema             = $script:TbgInteropSchema
+        state              = ''
+        can_execute_effect = $false
+        idle_threshold_ms  = $script:TbgInteropIdleMs
+        source_verified    = $false
+    }
+    if ($Scope -eq 'ISOLATED_BACKGROUND') { $result.state = 'NOT_APPLICABLE_ISOLATED'; return $result }
+    if ($Scope -ne 'SHARED_SESSION' -or [string]::IsNullOrWhiteSpace($SessionRef)) { $result.state = 'HOLD_SCOPE_OR_SESSION'; return $result }
+    if (-not (Test-TbgInteropInt $NowMs) -or $null -eq $Observation) { $result.state = 'HOLD_UNOBSERVED'; return $result }
+    $obs = ConvertTo-TbgInteropObservation $Observation
+    if ([string]$obs.session_ref -ne $SessionRef) { $result.state = 'HOLD_SESSION_CHANGED'; return $result }
+    if ([string]$obs.session_state -ne 'ACTIVE') { $result.state = 'HOLD_SESSION_UNAVAILABLE'; return $result }
+    if ($obs.operator_hold -is [bool] -and $obs.operator_hold -eq $true) { $result.state = 'HOLD_OPERATOR_STOP'; return $result }
+    $valid = ($obs.operator_hold -is [bool]) -and (Test-TbgInteropInt $obs.sampled_ms) -and (Test-TbgInteropInt $obs.input_epoch) -and (Test-TbgInteropInt $obs.idle_ms)
+    if ($valid) {
+        $age = [long]$NowMs - [long]$obs.sampled_ms
+        if ($age -lt 0 -or $age -gt $script:TbgInteropFreshMs) { $valid = $false }
+    }
+    if (-not $valid) { $result.state = 'HOLD_STALE_OR_INVALID_PROBE'; return $result }
+    if ($null -ne $PriorInputEpoch) {
+        if (-not (Test-TbgInteropInt $PriorInputEpoch)) { $result.state = 'HOLD_PRIOR_EPOCH_INVALID'; return $result }
+        if ([long]$PriorInputEpoch -ne [long]$obs.input_epoch) {
+            $result.state = 'YIELD_OPERATOR_INPUT'
+            $result.input_epoch = [long]$obs.input_epoch
+            return $result
+        }
+    }
+    if ([long]$obs.idle_ms -lt $script:TbgInteropIdleMs) {
+        $result.state = 'WAIT_FOR_3000MS_IDLE'
+        $result.input_epoch = [long]$obs.input_epoch
+        return $result
+    }
+    $result.state = 'RESUME_CANDIDATE'
+    $result.input_epoch = [long]$obs.input_epoch
+    return $result
+}
+
+function New-TbgInteropEffectResult {
+    param([string]$State, $Epoch = $null)
+    return [ordered]@{
+        schema             = $script:TbgInteropSchema
+        state              = $State
+        effect_verified    = $false
+        input_epoch        = $Epoch
+        idle_threshold_ms  = $script:TbgInteropIdleMs
+    }
+}
+
+function Invoke-TbgInteropEffectBoundary {
+    param(
+        [scriptblock]$Probe,
+        [string]$SessionRef = '',
+        [scriptblock]$WorkCurrent,
+        [scriptblock]$AuthorityCurrent,
+        [scriptblock]$EnterLock,
+        [scriptblock]$ExitLock,
+        [scriptblock]$Effect,
+        $ConfirmMs = 200,
+        [scriptblock]$NowProvider,
+        [scriptblock]$Sleep,
+        $PriorInputEpoch = $null
+    )
+    try {
+        if ($null -eq $Probe -or $null -eq $WorkCurrent -or $null -eq $AuthorityCurrent -or $null -eq $EnterLock -or $null -eq $ExitLock -or $null -eq $Effect -or $null -eq $NowProvider -or $null -eq $Sleep) {
+            return (New-TbgInteropEffectResult 'HOLD_TRUSTED_HOST_ADAPTER_REQUIRED')
+        }
+        if (-not ((& $WorkCurrent) -eq $true) -or -not ((& $AuthorityCurrent) -eq $true)) {
+            return (New-TbgInteropEffectResult 'HOLD_WORK_OR_AUTHORITY')
+        }
+        $first = & $Probe
+        $firstObs = ConvertTo-TbgInteropObservation $first
+        $d = Get-TbgInteropIdleDecision -Observation $first -SessionRef $SessionRef -NowMs (& $NowProvider) -PriorInputEpoch $PriorInputEpoch
+        if ($d.state -ne 'RESUME_CANDIDATE') {
+            $epoch = if ($d.Contains('input_epoch')) { $d.input_epoch } else { $null }
+            return (New-TbgInteropEffectResult $d.state $epoch)
+        }
+        $null = & $Sleep ([int]$ConfirmMs)
+        $null = & $EnterLock
+        try {
+            if (-not ((& $WorkCurrent) -eq $true) -or -not ((& $AuthorityCurrent) -eq $true)) {
+                return (New-TbgInteropEffectResult 'HOLD_WORK_OR_AUTHORITY')
+            }
+            $second = & $Probe
+            $secondObs = ConvertTo-TbgInteropObservation $second
+            $d2 = Get-TbgInteropIdleDecision -Observation $second -SessionRef $SessionRef -NowMs (& $NowProvider) -PriorInputEpoch $firstObs.input_epoch
+            $yieldEpoch = if ($d2.Contains('input_epoch')) { $d2.input_epoch } else { $null }
+            $stable = (Test-TbgInteropInt $firstObs.sampled_ms) -and (Test-TbgInteropInt $secondObs.sampled_ms) -and (([long]$secondObs.sampled_ms - [long]$firstObs.sampled_ms) -ge [int]$ConfirmMs)
+            $sameEpoch = (Test-TbgInteropInt $firstObs.input_epoch) -and (Test-TbgInteropInt $secondObs.input_epoch) -and ([long]$firstObs.input_epoch -eq [long]$secondObs.input_epoch)
+            if ($d2.state -ne 'RESUME_CANDIDATE' -or -not $stable -or -not $sameEpoch) {
+                return (New-TbgInteropEffectResult 'YIELD_OR_RECHECK' $yieldEpoch)
+            }
+            try {
+                $null = & $Effect
+            }
+            catch {
+                return (New-TbgInteropEffectResult 'UNKNOWN_EFFECT_NO_RETRY' $secondObs.input_epoch)
+            }
+            return (New-TbgInteropEffectResult 'EFFECT_CALLBACK_RETURNED' $secondObs.input_epoch)
+        }
+        finally {
+            $null = & $ExitLock
+        }
+    }
+    catch {
+        return (New-TbgInteropEffectResult 'HOLD_HOST_OBSERVER_OR_LOCK_FAILURE')
+    }
+}
+
+function Invoke-TbgInteropCooperativeSteps {
+    param(
+        [object[]]$Steps,
+        [scriptblock]$Probe,
+        [string]$SessionRef = '',
+        [scriptblock]$WorkCurrent,
+        [scriptblock]$AuthorityCurrent,
+        [scriptblock]$EnterLock,
+        [scriptblock]$ExitLock,
+        [scriptblock]$VerifyEffect,
+        [scriptblock]$PersistCheckpoint,
+        [scriptblock]$NowProvider,
+        [scriptblock]$Sleep,
+        $PollMs = 200,
+        $MaxPollsPerStep = 30,
+        $PriorInputEpoch = $null,
+        $StartIndex = 0
+    )
+    $base = [ordered]@{
+        schema              = $script:TbgInteropSchema
+        state               = ''
+        effect_verified     = $false
+        idle_threshold_ms   = $script:TbgInteropIdleMs
+        completed_in_call   = 0
+        next_step           = $null
+    }
+    $stepsValid = ($null -ne $Steps)
+    if ($stepsValid) {
+        foreach ($s in @($Steps)) { if ($s -isnot [scriptblock]) { $stepsValid = $false } }
+    }
+    $callbacksValid = ($null -ne $Probe) -and ($null -ne $WorkCurrent) -and ($null -ne $AuthorityCurrent) -and ($null -ne $EnterLock) -and ($null -ne $ExitLock) -and ($null -ne $VerifyEffect) -and ($null -ne $PersistCheckpoint) -and ($null -ne $NowProvider) -and ($null -ne $Sleep)
+    $numbersValid = (Test-TbgInteropInt $PollMs) -and ([int]$PollMs -ge 50) -and ([int]$PollMs -le 1000) -and (Test-TbgInteropInt $MaxPollsPerStep) -and ([int]$MaxPollsPerStep -ge 1) -and ([int]$MaxPollsPerStep -le 1000) -and (Test-TbgInteropInt $StartIndex) -and ([int]$StartIndex -ge 0)
+    if (-not $stepsValid -or -not $callbacksValid -or -not $numbersValid) {
+        $base.state = 'HOLD_INVALID_SEQUENCE'
+        $base.next_step = $StartIndex
+        return $base
+    }
+    $stepCount = @($Steps).Count
+    if ([int]$StartIndex -gt $stepCount) {
+        $base.state = 'HOLD_INVALID_SEQUENCE'
+        $base.next_step = $StartIndex
+        return $base
+    }
+    $completed = 0
+    $epoch = $PriorInputEpoch
+    for ($index = [int]$StartIndex; $index -lt $stepCount; $index++) {
+        $step = @($Steps)[$index]
+        for ($attempt = 0; $attempt -lt [int]$MaxPollsPerStep; $attempt++) {
+            $decision = Invoke-TbgInteropEffectBoundary -Probe $Probe -SessionRef $SessionRef -WorkCurrent $WorkCurrent -AuthorityCurrent $AuthorityCurrent -EnterLock $EnterLock -ExitLock $ExitLock -Effect $step -NowProvider $NowProvider -Sleep $Sleep -PriorInputEpoch $epoch
+            $state = [string]$decision.state
+            if ($state -eq 'EFFECT_CALLBACK_RETURNED') {
+                try {
+                    $decisionMap = [ordered]@{}
+                    foreach ($k in $decision.Keys) { $decisionMap[$k] = $decision[$k] }
+                    $null = & $PersistCheckpoint $index $decisionMap
+                    $verified = & $VerifyEffect $index
+                    if (-not ($verified -is [bool] -and $verified -eq $true)) {
+                        $base.state = 'HOLD_UNVERIFIED_EFFECT'
+                        $base.next_step = $null
+                        $base.uncertain_effect_step = $index
+                        $base.completed_in_call = $completed
+                        return $base
+                    }
+                }
+                catch {
+                    $base.state = 'HOLD_UNKNOWN_EFFECT_OR_CHECKPOINT'
+                    $base.next_step = $null
+                    $base.uncertain_effect_step = $index
+                    $base.completed_in_call = $completed
+                    return $base
+                }
+                $completed++
+                $epoch = $decision.input_epoch
+                break
+            }
+            if ($state -in @('WAIT_FOR_3000MS_IDLE', 'YIELD_OPERATOR_INPUT', 'YIELD_OR_RECHECK')) {
+                if ($null -eq $decision.input_epoch) {
+                    $base.state = 'HOLD_SOURCE_UNCERTAIN'
+                    $base.next_step = $index
+                    $base.completed_in_call = $completed
+                    return $base
+                }
+                $epoch = $decision.input_epoch
+                if ($attempt + 1 -eq [int]$MaxPollsPerStep) {
+                    $base.state = 'PAUSED_WAITING_IDLE'
+                    $base.next_step = $index
+                    $base.input_epoch = $epoch
+                    $base.completed_in_call = $completed
+                    return $base
+                }
+                $null = & $Sleep ([int]$PollMs)
+                continue
+            }
+            $base.state = $state
+            $base.next_step = if ($state.StartsWith('UNKNOWN_EFFECT')) { $null } else { $index }
+            $base.uncertain_effect_step = if ($state.StartsWith('UNKNOWN_EFFECT')) { $index } else { $null }
+            $base.completed_in_call = $completed
+            return $base
+        }
+    }
+    $base.state = 'ALL_CHECKPOINTS_VERIFIED'
+    $base.next_step = $stepCount
+    $base.completed_in_call = $completed
+    return $base
+}
+
+function Get-TbgHostEffectDecision {
+    param(
+        [string]$Lifecycle = '',
+        [string]$Primitive = '',
+        [bool]$OperatorSaved = $false,
+        [bool]$OperatorIdle = $false,
+        [bool]$GoalIncludesRestart = $false,
+        [string]$EntryPoint = '',
+        [bool]$EmergencyAuthority = $false,
+        [bool]$GameRunning = $false
+    )
+    $prim = $Primitive.Trim().ToUpperInvariant()
+    $entry = $EntryPoint.Trim()
+    $decision = [ordered]@{
+        schema       = 'tbg.host-effect.decision/v1'
+        lifecycle    = $Lifecycle
+        primitive    = $prim
+        entryPoint   = $entry
+        classified   = $true
+        state        = ''
+        allowed      = $false
+        exitCode     = 2
+    }
+    if ([string]::IsNullOrWhiteSpace($prim)) { $decision.state = 'HOLD_INVALID_REQUEST'; $decision.exitCode = 1; return $decision }
+    if ($script:TbgInteropHardDeniedPrimitives -contains $prim) {
+        $decision.state = 'HOLD_DESTRUCTIVE_PRIMITIVE_DENIED'
+        return $decision
+    }
+    switch ($prim) {
+        'FORGE_STOP' {
+            if ($entry -ne 'ForgeStop.cmd') { $decision.state = 'HOLD_STOP_ENTRYPOINT_REQUIRED'; return $decision }
+            $decision.state = 'ALLOW_OPERATOR_STOP'; $decision.allowed = $true; $decision.exitCode = 0; return $decision
+        }
+        'FORGE_STOP_FORCE' {
+            if ($entry -ne 'ForgeStop.cmd force') { $decision.state = 'HOLD_FORCE_STOP_REQUIRES_EMERGENCY_AUTHORITY'; return $decision }
+            if (-not $EmergencyAuthority) { $decision.state = 'HOLD_FORCE_STOP_REQUIRES_EMERGENCY_AUTHORITY'; return $decision }
+            $decision.state = 'ALLOW_OPERATOR_FORCE_STOP'; $decision.allowed = $true; $decision.exitCode = 0; return $decision
+        }
+        'LAUNCH_GAME' {
+            if ($script:TbgInteropRegisteredLaunchEntries -notcontains $entry) { $decision.state = 'HOLD_LAUNCH_ENTRYPOINT_REQUIRED'; return $decision }
+            if ($GameRunning) { $decision.state = 'HOLD_GAME_RUNNING'; return $decision }
+            $decision.state = 'ALLOW_LAUNCH_ENTRYPOINT'; $decision.allowed = $true; $decision.exitCode = 0; return $decision
+        }
+        'RESTART_GAME' {
+            if (-not ($OperatorSaved -and $OperatorIdle -and $GoalIncludesRestart)) {
+                $decision.state = 'HOLD_RESTART_NOT_AUTHORIZED'; return $decision
+            }
+            $restartEntries = @('ForgeStop.cmd') + $script:TbgInteropRegisteredLaunchEntries
+            if ($restartEntries -notcontains $entry) { $decision.state = 'HOLD_RESTART_ENTRYPOINT_REQUIRED'; return $decision }
+            $decision.state = 'ALLOW_RESTART_LOAD_LATEST_MODS'; $decision.allowed = $true; $decision.exitCode = 0; return $decision
+        }
+        'RELOAD_MODS' {
+            if (-not ($OperatorSaved -and $OperatorIdle -and $GoalIncludesRestart)) { $decision.state = 'HOLD_RESTART_NOT_AUTHORIZED'; return $decision }
+            $decision.state = 'ALLOW_RESTART_LOAD_LATEST_MODS'; $decision.allowed = $true; $decision.exitCode = 0; return $decision
+        }
+        'OBSERVE' { $decision.state = 'ALLOW_READ_ONLY'; $decision.allowed = $true; $decision.exitCode = 0; return $decision }
+        'READ_ONLY' { $decision.state = 'ALLOW_READ_ONLY'; $decision.allowed = $true; $decision.exitCode = 0; return $decision }
+        default {
+            $decision.classified = $false
+            $decision.state = 'HOLD_UNCLASSIFIED_PRIMITIVE'
+            return $decision
+        }
+    }
+}
+
+function Get-TbgWindowAdmissionDecision {
+    param($Target, [string]$Primitive = '', [string]$Lifecycle = '')
+    $decision = [ordered]@{
+        schema       = 'tbg.desktop-window-admission.decision/v1'
+        lifecycle    = $Lifecycle
+        primitive    = $Primitive.ToUpperInvariant()
+        state        = ''
+        allowed      = $false
+        exitCode     = 2
+        checks       = @()
+    }
+    if ($null -eq $Target) { $decision.state = 'HOLD_TARGET_UNOBSERVED'; return $decision }
+    $processName = [string](Get-TbgInteropField $Target 'processName')
+    $foregroundPid = Get-TbgInteropField $Target 'foregroundPid'
+    $intendedPid = Get-TbgInteropField $Target 'intendedPid'
+    $foregroundHwnd = Get-TbgInteropField $Target 'foregroundHwnd'
+    $intendedHwnd = Get-TbgInteropField $Target 'intendedHwnd'
+    if ($script:TbgInteropAllowedWindowProcesses -notcontains $processName) { $decision.state = 'HOLD_TARGET_NOT_ALLOWED'; return $decision }
+    $decision.checks += 'allowlisted-process'
+    if (-not (Test-TbgInteropInt $foregroundPid) -or -not (Test-TbgInteropInt $intendedPid) -or ([long]$foregroundPid -ne [long]$intendedPid)) { $decision.state = 'HOLD_TARGET_MISMATCH'; return $decision }
+    $decision.checks += 'pid-match'
+    if ($null -ne $intendedHwnd -or $null -ne $foregroundHwnd) {
+        if ($null -eq $intendedHwnd -or $null -eq $foregroundHwnd -or [string]$foregroundHwnd -ne [string]$intendedHwnd) { $decision.state = 'HOLD_TARGET_MISMATCH'; return $decision }
+        $decision.checks += 'hwnd-match'
+    }
+    $decision.state = 'ADMISSION_TARGET_BOUND'
+    $decision.allowed = $true
+    $decision.exitCode = 0
+    return $decision
+}
+
+function Get-TbgParentObjectiveCloseout {
+    param(
+        [object[]]$Lanes,
+        [string]$RequestedDisposition = '',
+        [bool]$CoverageComplete = $false
+    )
+    $result = [ordered]@{
+        schema               = 'tbg.parent-objective-continuity.closeout/v1'
+        requestedDisposition = $RequestedDisposition
+        verdict              = ''
+        continuation         = ''
+        nextLane             = $null
+        exitCode             = 0
+        completionClaimed    = $false
+        reasons              = @()
+    }
+    $disp = $RequestedDisposition.Trim().ToUpperInvariant()
+    if ($disp -notin @('PAUSE', 'DONE')) {
+        $result.verdict = 'NO_CLOSEOUT_REQUESTED'
+        $result.reasons = @('requestedDisposition must be PAUSE or DONE')
+        return $result
+    }
+    $laneList = @()
+    if ($null -ne $Lanes) { $laneList = @($Lanes) }
+    $eligibleStates = @('NOT_STARTED', 'RECOVERY_REQUIRED', 'ELIGIBILITY_RESEARCH')
+    $unknownEffectLane = $null
+    $eligibleLane = $null
+    $eligibleContinuation = ''
+    $verifiedCount = 0
+    $unresolvedCount = 0
+    foreach ($lane in $laneList) {
+        $id = [string](Get-TbgInteropField $lane 'id')
+        $decision = ([string](Get-TbgInteropField $lane 'decision')).ToUpperInvariant()
+        $execution = ([string](Get-TbgInteropField $lane 'execution')).ToUpperInvariant()
+        if ($execution -eq 'UNKNOWN_EFFECT') {
+            if ($null -eq $unknownEffectLane) { $unknownEffectLane = $id }
+            continue
+        }
+        if ($decision -eq 'AUTHORIZED' -and ($eligibleStates -contains $execution -or $execution -eq '')) {
+            if ($null -eq $eligibleLane) {
+                $eligibleLane = $id
+                $eligibleContinuation = if ($execution -eq 'RECOVERY_REQUIRED' -or $execution -eq 'ELIGIBILITY_RESEARCH') { 'RECOVER' } else { 'CONTINUE' }
+            }
+            continue
+        }
+        if ($execution -eq 'VERIFIED_DONE') { $verifiedCount++ } else { $unresolvedCount++ }
+    }
+    if ($null -ne $unknownEffectLane) {
+        $result.verdict = 'HOLD_RECONCILE_UNKNOWN_EFFECT'
+        $result.continuation = 'RECOVER'
+        $result.nextLane = $unknownEffectLane
+        $result.exitCode = 2
+        $result.reasons = @('unknown effect requires same-target readback before another input; never replay blindly')
+        return $result
+    }
+    if ($null -ne $eligibleLane) {
+        $result.verdict = 'REJECTED_PREMATURE_TERMINATION'
+        $result.continuation = $eligibleContinuation
+        $result.nextLane = $eligibleLane
+        $result.exitCode = 3
+        $result.reasons = @('an independently authorized eligible work lane remains; requested PAUSE/DONE is refused')
+        return $result
+    }
+    if ($laneList.Count -gt 0 -and $verifiedCount -eq $laneList.Count -and $CoverageComplete) {
+        $result.verdict = 'REQUIRES_PROVIDER_FINAL_VERIFICATION'
+        $result.continuation = 'CANDIDATE_COMPLETE'
+        $result.reasons = @('all lanes verified locally; independent provider verification is still required before any completion claim')
+        return $result
+    }
+    $result.verdict = 'REQUIRES_EXTERNAL_GATE_REVIEW'
+    $result.continuation = 'PARTIAL'
+    $result.reasons = @('no eligible lane remains, but lanes are unresolved, coverage is incomplete, or verification is not done; closing the game or task is not completion')
+    return $result
+}
+
+function New-TbgInteropGateDecision {
+    param([string]$Lifecycle, [string]$Primitive, [string]$State, [int]$ExitCode, $Allowed = $false, [string[]]$Reasons = @(), [hashtable]$Extra = @{})
+    $yield = $script:TbgInteropYieldDispositions -contains $State
+    $hold = $state.StartsWith('HOLD_') -or $State -eq 'REJECTED_PREMATURE_TERMINATION'
+    $decision = [ordered]@{
+        schema             = $script:TbgInteropGateSchema
+        lifecycle          = $Lifecycle
+        primitive          = $Primitive.Trim().ToUpperInvariant()
+        state              = $State
+        allowed            = [bool]$Allowed
+        yield              = $yield
+        hold               = [bool]$hold
+        exitCode           = $ExitCode
+        can_execute_effect = $false
+    }
+    foreach ($k in $Extra.Keys) { $decision[$k] = $Extra[$k] }
+    if ($Reasons.Count -gt 0) { $decision['reasons'] = @($Reasons) }
+    return $decision
+}
+
+function Get-TbgInteropGateDecision {
+    param($Request)
+    if ($null -eq $Request) { return (New-TbgInteropGateDecision '' '' 'HOLD_INVALID_REQUEST' 1 '' @('request is missing')) }
+    $schema = [string](Get-TbgInteropField $Request 'schema')
+    $lifecycle = ([string](Get-TbgInteropField $Request 'lifecycle')).Trim().ToLowerInvariant()
+    $primitive = ([string](Get-TbgInteropField $Request 'primitive')).Trim().ToUpperInvariant()
+    if ($schema -ne 'tbg.interop-gate.request/v1' -or [string]::IsNullOrWhiteSpace($lifecycle) -or [string]::IsNullOrWhiteSpace($primitive)) {
+        return (New-TbgInteropGateDecision $lifecycle $primitive 'HOLD_INVALID_REQUEST' 1 '' @('schema must be tbg.interop-gate.request/v1 and lifecycle and primitive must be non-empty'))
+    }
+    if (-not $script:TbgInteropLifecycleTable.Contains($lifecycle)) {
+        return (New-TbgInteropGateDecision $lifecycle $primitive 'HOLD_LIFECYCLE_UNKNOWN' 2 '' @("lifecycle '$lifecycle' is not registered in the interoperability lifecycle table"))
+    }
+    $config = $script:TbgInteropLifecycleTable[$lifecycle]
+    $goalSet = Get-TbgInteropField $Request 'goalSet'
+    $saved = ((Get-TbgInteropField $goalSet 'operatorSaved') -eq $true)
+    $idle = ((Get-TbgInteropField $goalSet 'operatorIdle') -eq $true)
+    $restartGoal = ((Get-TbgInteropField $goalSet 'restartWithLatestMods') -eq $true)
+    $entryPoint = [string](Get-TbgInteropField $Request 'entryPoint')
+    $emergency = ((Get-TbgInteropField $Request 'emergencyAuthority') -eq $true)
+    $gameRunning = ((Get-TbgInteropField $Request 'gameRunning') -eq $true)
+    $extra = @{ lifecycleKind = [string]$config.kind; interopContracts = @($config.interop) }
+
+    $hostDecision = Get-TbgHostEffectDecision -Lifecycle $lifecycle -Primitive $primitive -OperatorSaved $saved -OperatorIdle $idle -GoalIncludesRestart $restartGoal -EntryPoint $entryPoint -EmergencyAuthority $emergency -GameRunning $gameRunning
+    if ($hostDecision.classified) {
+        $reasons = @()
+        if (-not $hostDecision.allowed) { $reasons += "primitive $primitive is gated by the host-effect boundary ($($hostDecision.state))" }
+        return (New-TbgInteropGateDecision $lifecycle $primitive $hostDecision.state $hostDecision.exitCode $hostDecision.allowed $reasons $extra)
+    }
+
+    if ($config.kind -eq 'closeout') {
+        $lanes = Get-TbgInteropField $Request 'lanes'
+        $requested = [string](Get-TbgInteropField $Request 'requestedDisposition')
+        $coverage = ((Get-TbgInteropField $Request 'coverageComplete') -eq $true)
+        $closeout = Get-TbgParentObjectiveCloseout -Lanes @($lanes) -RequestedDisposition $requested -CoverageComplete $coverage
+        $extra['continuation'] = [string]$closeout.continuation
+        $extra['nextLane'] = $closeout.nextLane
+        $extra['completionClaimed'] = $false
+        return (New-TbgInteropGateDecision $lifecycle $primitive $closeout.verdict $closeout.exitCode $false @($closeout.reasons) $extra)
+    }
+
+    if ($config.kind -eq 'isolated') {
+        if ($primitive -in @('CONTRACT_WALK', 'UPSTREAM_CONTRACT_WALK', 'GIT_COMMIT', 'GIT_PUSH', 'READ', 'READ_ONLY', 'OBSERVE', 'VALIDATE')) {
+            return (New-TbgInteropGateDecision $lifecycle $primitive 'ALLOW_ISOLATED_BACKGROUND' 0 $true @('isolated background work has no shared-session desktop contention') $extra)
+        }
+        return (New-TbgInteropGateDecision $lifecycle $primitive 'HOLD_UNCLASSIFIED_PRIMITIVE' 2 '' @("primitive $primitive is not allowed in isolated lifecycle $lifecycle") $extra)
+    }
+
+    if ($config.kind -eq 'desktop') {
+        if ($primitive -in @('READ', 'READ_ONLY', 'OBSERVE', 'SCREENSHOT_OBSERVE')) {
+            return (New-TbgInteropGateDecision $lifecycle $primitive 'ALLOW_READ_ONLY' 0 $true @('read-only observation changes no desktop state') $extra)
+        }
+        if ($script:TbgInteropDesktopEffectPrimitives -notcontains $primitive) {
+            return (New-TbgInteropGateDecision $lifecycle $primitive 'HOLD_UNCLASSIFIED_PRIMITIVE' 2 '' @("primitive $primitive is not a known desktop effect primitive") $extra)
+        }
+        if (-not ((Get-TbgInteropField $goalSet 'authorizesComputerUse') -eq $true)) {
+            return (New-TbgInteropGateDecision $lifecycle $primitive 'HOLD_GOAL_SET_DOES_NOT_AUTHORIZE_COMPUTER_USE' 2 '' @('the active goal set must authorize computer use in this lifecycle') $extra)
+        }
+        $targetDecision = Get-TbgWindowAdmissionDecision -Target (Get-TbgInteropField $Request 'target') -Primitive $primitive -Lifecycle $lifecycle
+        if (-not $targetDecision.allowed) {
+            return (New-TbgInteropGateDecision $lifecycle $primitive $targetDecision.state 2 '' @("window admission: $($targetDecision.state)") $extra)
+        }
+        $extra['admission'] = 'HOST_ADAPTER_OWNS_ONE_BOUNDED_EFFECT'
+        $scope = [string](Get-TbgInteropField $Request 'scope')
+        if ([string]::IsNullOrWhiteSpace($scope)) { $scope = 'SHARED_SESSION' }
+        $idleDecision = Get-TbgInteropIdleDecision -Observation (Get-TbgInteropField $Request 'observation') -SessionRef ([string](Get-TbgInteropField $Request 'sessionRef')) -NowMs (Get-TbgInteropField $Request 'nowMs') -PriorInputEpoch (Get-TbgInteropField $Request 'priorInputEpoch') -Scope $scope
+        if ($idleDecision.Contains('input_epoch')) { $extra['input_epoch'] = $idleDecision.input_epoch }
+        $state = [string]$idleDecision.state
+        if ($state -eq 'RESUME_CANDIDATE') {
+            $extra['admission'] = 'RESUME_CANDIDATE_ONE_BOUNDED_EFFECT_AFTER_DOUBLE_CHECK'
+            return (New-TbgInteropGateDecision $lifecycle $primitive $state 0 $false @('operator idle and target bound; host adapter still owns the single bounded effect with a 200 ms double check and lock') $extra)
+        }
+        if ($script:TbgInteropYieldDispositions -contains $state) {
+            return (New-TbgInteropGateDecision $lifecycle $primitive $state 0 $false @('yield checkpoint: operator activity or idle wait; no effect, re-poll') $extra)
+        }
+        return (New-TbgInteropGateDecision $lifecycle $primitive $state 2 $false @("operator-idle interop: $state") $extra)
+    }
+
+    # host-entry lifecycles without a classified host primitive
+    if ($primitive -in @('READ', 'READ_ONLY', 'OBSERVE', 'VALIDATE')) {
+        return (New-TbgInteropGateDecision $lifecycle $primitive 'ALLOW_ENTRYPOINT_OBSERVATION' 0 $true @('read-only check') $extra)
+    }
+    return (New-TbgInteropGateDecision $lifecycle $primitive 'HOLD_UNCLASSIFIED_PRIMITIVE' 2 '' @("primitive $primitive is not classified for host-entry lifecycle $lifecycle") $extra)
+}

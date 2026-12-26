@@ -86,6 +86,13 @@
     "executionEntryPointsValidator": "scripts/tbg/Test-TbgExecutionEntryPoints.ps1",
     "attachContract": ".tbg/workflows/character-build-attach.contract.json"
   },
+  "interoperabilityEnforcement": {
+    "contract": ".tbg/workflows/interoperability-enforcement.contract.json",
+    "gate": "scripts/tbg/Invoke-TbgInteropGate.ps1",
+    "operatorEntry": "Invoke-InteropGate.cmd",
+    "hardDeniedPrimitives": ["CLOSE_WINDOW", "CLOSE_GAME", "CLOSE_LAUNCHER", "QUIT_GAME", "KILL_PROCESS", "ALT_F4", "CLICK_EXIT", "DELETE_SAVE"],
+    "rule": "Every computer-use action in every lifecycle passes the interoperability gate first. A HOLD is never sidestepped; a yield is a checkpoint, not a failure; closing the game is never completion."
+  },
   "requiredArtifacts": [
     "docs/conventions/live-game-computer-use.md",
     ".tbg/workflows/live-game-computer-use.contract.json",

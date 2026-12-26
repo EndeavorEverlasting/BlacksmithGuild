@@ -1,0 +1,114 @@
+{
+  "id": "interoperability-enforcement",
+  "schema": "tbg.interoperability-enforcement.contract.v1",
+  "schemaVersion": "TbgWorkflowContract.v1",
+  "status": "implementation_active",
+  "contextBanner": "[TBG | interoperability-enforcement | lane: interoperability-enforcement | all lifecycles]",
+  "lane": "interoperability-enforcement",
+  "authority": "docs/conventions/interoperability-enforcement.md",
+  "validator": "scripts/tbg/Test-TbgInteropEnforcement.ps1",
+  "operatorEntry": "Invoke-InteropGate.cmd",
+  "gateScript": "scripts/tbg/Invoke-TbgInteropGate.ps1",
+  "policyLibrary": "scripts/tbg/TbgInterop.ps1",
+  "purpose": "Enforce the MoonWake interoperability standard across every TBG lifecycle: operator-first cooperative idle arbitration, host-effect boundary, per-primitive window admission, hard-denied close/destructive primitives, parent-objective continuity, and closeout refusal. One deterministic gate decides; no lifecycle invents its own rule.",
+  "upstreamStandard": {
+    "repository": "EndeavorEverlasting/Moonwake",
+    "commit": "5996f21deda2fd9c0e1d885858b44d046c4e1049",
+    "readOnly": true,
+    "contracts": [
+      { "upstreamPath": "harness/contracts/operator-idle-interop.v1.json", "upstreamSchema": "moonwake.operator-idle-interop/v1", "localContract": ".tbg/workflows/operator-idle-interop.contract.json", "localSchema": "tbg.operator-idle-interop/v1" },
+      { "upstreamPath": "harness/contracts/host-effect-boundary.v1.json", "upstreamSchema": "moonwake.host-effect-boundary/v1", "localContract": ".tbg/workflows/host-effect-boundary.contract.json", "localSchema": "tbg.host-effect-boundary/v1" },
+      { "upstreamPath": "harness/contracts/desktop-window-admission.v1.json", "upstreamSchema": "moonwake.desktop-window-admission-contract/v1", "localContract": ".tbg/workflows/desktop-window-admission.contract.json", "localSchema": "tbg.desktop-window-admission.contract/v1" },
+      { "upstreamPath": "harness/contracts/parent-objective-continuity.v1.json", "upstreamSchema": "moonwake.parent-objective-continuity/v1", "localContract": ".tbg/workflows/parent-objective-continuity.contract.json", "localSchema": "tbg.parent-objective-continuity/v1" },
+      { "upstreamPath": "harness/contracts/harness-surface-registry.v1.json", "upstreamSchema": "moonwake.harness-surface-registry/v1", "localBinding": "identityAndSurfaces", "rule": "unknown capability holds; never inferred from another surface or provider" },
+      { "upstreamPath": "harness/contracts/harness-environment-identity.v1.json", "upstreamSchema": "moonwake.harness-environment-identity/v1", "localBinding": "identityAndSurfaces", "rule": "a title, tab, screenshot or window location is never identity" },
+      { "upstreamPath": "harness/contracts/computer-use-affordance.v1.json", "upstreamSchema": "moonwake.computer-use-affordance/v1", "localBinding": "ontology" }
+    ],
+    "ontology": {
+      "canonical": "harness/contracts/moonwake-ontology.v1.json",
+      "layers": ["work", "context", "evidence", "host-effects"],
+      "terms": [
+        { "id": "desktop-idle-signal", "layer": "host-effects", "meaning": "scoped input age and epoch in the active desktop session; presence evidence only, never authority" },
+        { "id": "desktop-action-admission", "layer": "host-effects", "meaning": "per-action decision using operator state, exclusive shared lock, fresh presence and target readback" },
+        { "id": "host-effect-observation", "layer": "host-effects", "meaning": "evidence of an admission, refusal or applied effect tied to the exact target, adapter and outcome" },
+        { "id": "parent-objective", "layer": "context", "meaning": "authorized work outcome; never replaced by a tool milestone" },
+        { "id": "work-lane", "layer": "work", "meaning": "independent item with separate decision and execution state" },
+        { "id": "unknown-effect", "layer": "evidence", "meaning": "an effect may have occurred; fresh same-target readback first, never blind retry" },
+        { "id": "recovery-avenue", "layer": "work", "meaning": "bounded path to the existing parent objective" },
+        { "id": "proof-boundary", "layer": "evidence", "meaning": "source, local artifact, provider readback and live observation stay separate" }
+      ]
+    },
+    "rule": "Binding an upstream contract never fuses its authority into TBG or the gate. MoonWake stays read-only upstream."
+  },
+  "interopContracts": [
+    { "id": "operator-idle-interop", "path": ".tbg/workflows/operator-idle-interop.contract.json", "schema": "tbg.operator-idle-interop/v1" },
+    { "id": "host-effect-boundary", "path": ".tbg/workflows/host-effect-boundary.contract.json", "schema": "tbg.host-effect-boundary/v1" },
+    { "id": "desktop-window-admission", "path": ".tbg/workflows/desktop-window-admission.contract.json", "schema": "tbg.desktop-window-admission.contract/v1" },
+    { "id": "parent-objective-continuity", "path": ".tbg/workflows/parent-objective-continuity.contract.json", "schema": "tbg.parent-objective-continuity/v1" }
+  ],
+  "identityAndSurfaces": {
+    "rule": "Every gate request names its lifecycle and, for desktop effects, an allowlisted foreground process plus matching PID/HWND. A window title, screenshot or remembered tab is never identity.",
+    "unknownCapability": "HOLD; never inferred from another surface or provider",
+    "providerEffectAuthority": "NONE"
+  },
+  "lifecycleEnforcement": [
+    { "id": "launcher-start", "kind": "host-entry", "ownerDoc": "docs/conventions/execution-entry-points.md", "requiredInterop": ["host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"], "allowedPrimitives": ["LAUNCH_GAME", "OBSERVE", "READ_ONLY", "VALIDATE"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
+    { "id": "launcher-dialogs", "kind": "desktop", "ownerDoc": "docs/conventions/live-game-computer-use.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"], "allowedPrimitives": ["CLICK", "KEY", "HOTKEY", "OBSERVE", "READ_ONLY"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
+    { "id": "main-menu-new-campaign", "kind": "desktop", "ownerDoc": "docs/conventions/live-game-computer-use.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"], "allowedPrimitives": ["CLICK", "KEY", "HOTKEY", "OBSERVE", "READ_ONLY"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
+    { "id": "character-creation", "kind": "desktop", "ownerDoc": "docs/conventions/live-game-computer-use.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"], "allowedPrimitives": ["CLICK", "KEY", "TYPE", "SCROLL", "OBSERVE", "READ_ONLY"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
+    { "id": "campaign-map", "kind": "desktop", "ownerDoc": "docs/conventions/live-game-computer-use.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"], "allowedPrimitives": ["CLICK", "KEY", "HOTKEY", "MOVE", "OBSERVE", "READ_ONLY"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
+    { "id": "menus-dialogs", "kind": "desktop", "ownerDoc": "docs/conventions/live-game-computer-use.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"], "allowedPrimitives": ["CLICK", "KEY", "OBSERVE", "READ_ONLY"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
+    { "id": "session-stop", "kind": "host-entry", "ownerDoc": "docs/conventions/execution-entry-points.md", "requiredInterop": ["host-effect-boundary", "parent-objective-continuity"], "allowedPrimitives": ["FORGE_STOP", "FORGE_STOP_FORCE", "OBSERVE", "READ_ONLY"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
+    { "id": "restart-reload", "kind": "host-entry", "ownerDoc": "docs/conventions/live-game-computer-use.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"], "allowedPrimitives": ["RESTART_GAME", "RELOAD_MODS", "FORGE_STOP", "LAUNCH_GAME", "OBSERVE"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
+    { "id": "upstream-contract-walk", "kind": "isolated", "ownerDoc": "docs/conventions/moonwake-contract-adapters.md", "requiredInterop": ["host-effect-boundary", "parent-objective-continuity"], "allowedPrimitives": ["CONTRACT_WALK", "UPSTREAM_CONTRACT_WALK", "READ", "READ_ONLY", "OBSERVE", "VALIDATE"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
+    { "id": "git-evidence-commit-push", "kind": "isolated", "ownerDoc": "docs/conventions/interoperability-enforcement.md", "requiredInterop": ["host-effect-boundary", "parent-objective-continuity"], "allowedPrimitives": ["GIT_COMMIT", "GIT_PUSH", "READ", "READ_ONLY", "OBSERVE", "VALIDATE"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
+    { "id": "closeout-report", "kind": "closeout", "ownerDoc": "docs/conventions/interoperability-enforcement.md", "requiredInterop": ["parent-objective-continuity"], "allowedPrimitives": ["CLOSEOUT"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" }
+  ],
+  "yieldDispositions": ["WAIT_FOR_3000MS_IDLE", "YIELD_OPERATOR_INPUT", "YIELD_OR_RECHECK", "PAUSED_WAITING_IDLE"],
+  "holdDispositions": [
+    "HOLD_OPERATOR_STOP", "HOLD_SESSION_UNAVAILABLE", "HOLD_SESSION_CHANGED", "HOLD_WORK_OR_AUTHORITY",
+    "HOLD_STALE_OR_INVALID_PROBE", "HOLD_SCOPE_OR_SESSION", "HOLD_UNOBSERVED", "HOLD_PRIOR_EPOCH_INVALID",
+    "HOLD_TRUSTED_HOST_ADAPTER_REQUIRED", "HOLD_HOST_OBSERVER_OR_LOCK_FAILURE", "HOLD_UNVERIFIED_EFFECT",
+    "HOLD_UNKNOWN_EFFECT_OR_CHECKPOINT", "HOLD_SOURCE_UNCERTAIN", "HOLD_INVALID_SEQUENCE",
+    "HOLD_DESTRUCTIVE_PRIMITIVE_DENIED", "HOLD_LIFECYCLE_UNKNOWN", "HOLD_INVALID_REQUEST",
+    "HOLD_RESTART_NOT_AUTHORIZED", "HOLD_RESTART_ENTRYPOINT_REQUIRED", "HOLD_STOP_ENTRYPOINT_REQUIRED",
+    "HOLD_FORCE_STOP_REQUIRES_EMERGENCY_AUTHORITY", "HOLD_GAME_RUNNING", "HOLD_LAUNCH_ENTRYPOINT_REQUIRED",
+    "HOLD_TARGET_NOT_ALLOWED", "HOLD_TARGET_MISMATCH", "HOLD_TARGET_UNOBSERVED",
+    "HOLD_GOAL_SET_DOES_NOT_AUTHORIZE_COMPUTER_USE", "HOLD_UNCLASSIFIED_PRIMITIVE"
+  ],
+  "globalInvariants": {
+    "idlePresenceNeverGrantsAuthority": true,
+    "closeDestructiveHardDeniedEveryLifecycle": true,
+    "gateNeverExecutesEffect": true,
+    "unknownEffectNoBlindRetry": true,
+    "closeGameIsNeverCompletion": true,
+    "yieldIsCheckpointNotFailure": true,
+    "holdNeverSidestepped": true,
+    "bindingDoesNotFuseAuthority": true
+  },
+  "requiredArtifacts": [
+    "docs/conventions/interoperability-enforcement.md",
+    ".tbg/workflows/interoperability-enforcement.contract.json",
+    ".tbg/workflows/operator-idle-interop.contract.json",
+    ".tbg/workflows/host-effect-boundary.contract.json",
+    ".tbg/workflows/desktop-window-admission.contract.json",
+    ".tbg/workflows/parent-objective-continuity.contract.json",
+    "scripts/tbg/TbgInterop.ps1",
+    "scripts/tbg/Invoke-TbgInteropGate.ps1",
+    "Invoke-InteropGate.cmd",
+    "scripts/tbg/Test-TbgInteropEnforcement.ps1",
+    ".tbg/skills/interoperability-enforcement/SKILL.md"
+  ],
+  "validationCommands": [
+    "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgInteropEnforcement.ps1",
+    "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgLiveGameComputerUse.ps1",
+    "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgExecutionEntryPoints.ps1"
+  ],
+  "exitCodes": {
+    "0": "no hold: allowed decision, yield checkpoint (yield=true, allowed=false), or non-held review status",
+    "1": "HOLD_INVALID_REQUEST",
+    "2": "HOLD_* or HOLD_RECONCILE_UNKNOWN_EFFECT",
+    "3": "REJECTED_PREMATURE_TERMINATION"
+  },
+  "proofBoundary": "Source-level policy, contracts and synthetic host callbacks only. No native Windows human-input proof, no live game action, no provider readback. The gate decides; a trusted host adapter still owns every effect."
+}

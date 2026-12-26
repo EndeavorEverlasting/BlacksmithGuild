@@ -1,0 +1,78 @@
+{
+  "id": "operator-idle-interop",
+  "schema": "tbg.operator-idle-interop/v1",
+  "schemaVersion": "TbgWorkflowContract.v1",
+  "status": "implementation_active",
+  "contextBanner": "[TBG | operator-idle-interop | lane: interoperability-enforcement | shared session]",
+  "lane": "interoperability-enforcement",
+  "authority": "docs/conventions/interoperability-enforcement.md",
+  "upstreamEquivalent": {
+    "repository": "EndeavorEverlasting/Moonwake",
+    "contract": "harness/contracts/operator-idle-interop.v1.json",
+    "schema": "moonwake.operator-idle-interop/v1",
+    "policy": "tooling/runtime/operator_idle_interop.py",
+    "expectedCommit": "5996f21deda2fd9c0e1d885858b44d046c4e1049"
+  },
+  "decision": "OPERATOR_FIRST_COOPERATIVE_SESSION_ARBITRATION",
+  "thresholds": {
+    "continuous_idle_ms": 3000,
+    "probe_freshness_ms": 500,
+    "double_check_ms": 200
+  },
+  "scopes": {
+    "SHARED_SESSION": "Resume only after 3000 ms continuous idle, same input epoch, fresh same-session samples, existing lock and exact authority",
+    "ISOLATED_BACKGROUND": "Does not imply interactive effect admission; separately sandboxed independent work may continue if no operator contention"
+  },
+  "wire": {
+    "required": ["schema", "scope", "session_ref", "session_state", "operator_hold", "sampled_ms", "input_epoch", "idle_ms"],
+    "timebase": "HOST_MONOTONIC_MS_COMMON_TO_OBSERVER_AND_EVALUATOR",
+    "input_epoch": "OPAQUE_PRIVACY_PRESERVING_LAST_INPUT_EPOCH_NOT_CAPTURED_KEY_OR_MOUSE_EVENT",
+    "session_states": ["ACTIVE", "LOCKED", "LOGGED_OUT", "UNKNOWN"],
+    "observer": "TRUSTED_INTERACTIVE_HOST_ONLY_MODEL_SUPPLIED_ATTESTATION_IS_NOT_AUTHORITY"
+  },
+  "transitions": [
+    ["INITIAL", "WAIT_FOR_3000MS_IDLE", "less_than_three_seconds"],
+    ["WAIT_FOR_3000MS_IDLE", "RESUME_CANDIDATE", "idle>=3000_and_fresh_same_session"],
+    ["RESUME_CANDIDATE", "YIELD_OPERATOR_INPUT", "input_epoch_changed"],
+    ["RESUME_CANDIDATE", "EFFECT_CALLBACK_RETURNED", "after_independent_authority_and_broker_lock_and_second_probe"],
+    ["ANY", "HOLD_OPERATOR_STOP", "operator_hold"],
+    ["ANY", "HOLD_SESSION_UNAVAILABLE", "session_locked_logged_out_unknown"],
+    ["EFFECT_CALLBACK_RETURNED", "UNKNOWN_EFFECT_NO_RETRY", "callback_throws_or_provider_unverified"]
+  ],
+  "yieldDispositions": ["WAIT_FOR_3000MS_IDLE", "YIELD_OPERATOR_INPUT", "YIELD_OR_RECHECK", "PAUSED_WAITING_IDLE"],
+  "holdDispositions": [
+    "HOLD_OPERATOR_STOP", "HOLD_SESSION_UNAVAILABLE", "HOLD_SESSION_CHANGED", "HOLD_WORK_OR_AUTHORITY",
+    "HOLD_STALE_OR_INVALID_PROBE", "HOLD_SCOPE_OR_SESSION", "HOLD_UNOBSERVED", "HOLD_PRIOR_EPOCH_INVALID",
+    "HOLD_TRUSTED_HOST_ADAPTER_REQUIRED", "HOLD_HOST_OBSERVER_OR_LOCK_FAILURE", "HOLD_UNVERIFIED_EFFECT",
+    "HOLD_UNKNOWN_EFFECT_OR_CHECKPOINT", "HOLD_SOURCE_UNCERTAIN", "HOLD_INVALID_SEQUENCE"
+  ],
+  "dispositionRule": "A yield is a checkpoint, not a route failure: it consumes no attempt budget and blocks no other lane. A hold is a host, session or authority gate: never sidestep it by choosing another interface. An unknown effect requires readback before another input.",
+  "invariants": {
+    "no_capture_raw_input": true,
+    "no_screenshot_or_browser_content_capture": true,
+    "no_global_keylogger": true,
+    "no_user_activity_spoofing": true,
+    "no_new_scheduler": true,
+    "no_duplicate_host_lease": true,
+    "no_unapproved_account_change": true,
+    "operator_stop_preempts": true,
+    "operator_presence_not_authorization": true,
+    "existing_per_effect_thresholds_remain_separate": true,
+    "host_must_recheck_pre_effect": true,
+    "unknown_effect_no_blind_retry": true,
+    "raw_input_source_cannot_distinguish_agent_injected_from_human": true,
+    "shared_concurrent_workers_require_single_broker": true
+  },
+  "implementation": {
+    "policy": "scripts/tbg/TbgInterop.ps1",
+    "functions": ["Get-TbgInteropIdleDecision", "Invoke-TbgInteropEffectBoundary", "Invoke-TbgInteropCooperativeSteps"],
+    "gate": "scripts/tbg/Invoke-TbgInteropGate.ps1",
+    "operatorEntry": "Invoke-InteropGate.cmd",
+    "validator": "scripts/tbg/Test-TbgInteropEnforcement.ps1",
+    "nativeHostAdapter": "NOT_INSTALLED_BY_THIS_CHANGE",
+    "cooperativeSequence": "Invoke-TbgInteropCooperativeSteps requires a durable checkpoint and independent verify_effect before the next step",
+    "unknownEffect": "UNKNOWN_EFFECT_NO_RETRY; next_step=null; independent reconciliation before resumption",
+    "proofCeiling": "SOURCE_LEVEL_POLICY_AND_SYNTHETIC_HOST_CALLBACK_NOT_NATIVE_WINDOWS_HUMAN_INPUT"
+  },
+  "proofBoundary": "The policy returns can_execute_effect=false. A RESUME_CANDIDATE confers no authority. Live Windows human-input proof and real host consumption remain separate gates."
+}

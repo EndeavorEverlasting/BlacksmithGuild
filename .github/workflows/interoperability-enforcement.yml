@@ -1,0 +1,57 @@
+name: Interoperability Enforcement
+
+on:
+  pull_request:
+    paths:
+      - '.tbg/workflows/interoperability-enforcement.contract.json'
+      - '.tbg/workflows/operator-idle-interop.contract.json'
+      - '.tbg/workflows/host-effect-boundary.contract.json'
+      - '.tbg/workflows/desktop-window-admission.contract.json'
+      - '.tbg/workflows/parent-objective-continuity.contract.json'
+      - '.tbg/skills/interoperability-enforcement/SKILL.md'
+      - 'scripts/tbg/TbgInterop.ps1'
+      - 'scripts/tbg/Invoke-TbgInteropGate.ps1'
+      - 'scripts/tbg/Test-TbgInteropEnforcement.ps1'
+      - 'Invoke-InteropGate.cmd'
+      - 'docs/conventions/interoperability-enforcement.md'
+      - '.githooks/pre-push'
+      - '.github/workflows/interoperability-enforcement.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - '.tbg/workflows/interoperability-enforcement.contract.json'
+      - '.tbg/workflows/operator-idle-interop.contract.json'
+      - '.tbg/workflows/host-effect-boundary.contract.json'
+      - '.tbg/workflows/desktop-window-admission.contract.json'
+      - '.tbg/workflows/parent-objective-continuity.contract.json'
+      - '.tbg/skills/interoperability-enforcement/SKILL.md'
+      - 'scripts/tbg/TbgInterop.ps1'
+      - 'scripts/tbg/Invoke-TbgInteropGate.ps1'
+      - 'scripts/tbg/Test-TbgInteropEnforcement.ps1'
+      - 'Invoke-InteropGate.cmd'
+      - 'docs/conventions/interoperability-enforcement.md'
+      - '.githooks/pre-push'
+      - '.github/workflows/interoperability-enforcement.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Validate interoperability enforcement
+        shell: pwsh
+        run: ./scripts/tbg/Test-TbgInteropEnforcement.ps1
+      - name: Check patch whitespace
+        shell: bash
+        run: |
+          if git rev-parse HEAD^ >/dev/null 2>&1; then
+            git diff --check HEAD^ HEAD
+          else
+            git diff --check
+          fi

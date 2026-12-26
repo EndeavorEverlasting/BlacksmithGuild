@@ -24,6 +24,9 @@ echo "[harness] save compatibility"
 echo "[harness] version upgrade impact"
 "${PS[@]}" -File scripts/tbg/Test-TbgVersionUpgradeImpactProbe.ps1
 
+echo "[harness] interoperability enforcement"
+"${PS[@]}" -File scripts/tbg/Test-TbgInteropEnforcement.ps1
+
 echo "[harness] harness completeness"
 "${PS[@]}" -File scripts/tbg/Test-TbgHarnessCompleteness.ps1
 

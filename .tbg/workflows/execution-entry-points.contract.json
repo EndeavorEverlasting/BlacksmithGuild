@@ -9,6 +9,8 @@
   "validator": "scripts/tbg/Test-TbgExecutionEntryPoints.ps1",
   "purpose": "Name the only registered commands that start, drive, or stop a live Bannerlord session, forbid ad-hoc launch, close, and second-game actions, and route governed computer use inside an existing game and the restart gate through the live-game-computer-use contract.",
   "computerUseContract": ".tbg/workflows/live-game-computer-use.contract.json",
+  "interoperabilityEnforcementContract": ".tbg/workflows/interoperability-enforcement.contract.json",
+  "interoperabilityGate": "Invoke-InteropGate.cmd",
   "allowedComputerUse": [
     "computer use inside an existing game, across all life cycles, when the goal set or task workflow grants it"
   ],
@@ -68,6 +70,7 @@
     "launch the game with a steam:// link, raw Steam window, launcher exe, Bannerlord.exe, or computer_launch_app",
     "click Play, Continue, or a starting dialog on the screen while a registered entry point owns the action; starting or restarting a game with computer use stays forbidden",
     "restart the game or reload mods unless the restart gate in .tbg/workflows/live-game-computer-use.contract.json allows it",
+    "close, quit, or kill the game or launcher through any primitive (hard-denied by the interoperability gate in every lifecycle)",
     "start a second game or rerun Steam while Bannerlord or its launcher is running",
     "press Alt+F4, send Escape/quit input, call CloseMainWindow, Stop-Process, taskkill, or click Exit/Quit to leave a session",
     "ask the operator to click through launcher dialogs, cutscenes, main menu, or character creation that an entry point automates",
