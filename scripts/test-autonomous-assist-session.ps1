@@ -528,8 +528,39 @@ foreach ($needle in @(
 if ($runnerText -notmatch 'AllowBackgroundOperator') {
     throw 'run-autonomous-assist-session.ps1 must expose opt-in background operator mode'
 }
-if ($runnerText -notmatch 'Test-TbgFocusContinuityActive') {
+if ($runnerText -notmatch 'Get-TbgFocusContinuityStatus') {
     throw 'background operator mode must require mod focus continuity active before skipping the foreground stop'
+}
+$focusActivePath = Join-Path $tmpRoot 'focus-continuity-active.json'
+Set-Content -LiteralPath $focusActivePath -Value '{"focusContinuity":{"active":true,"stopGameOnFocusLost":false}}' -Encoding UTF8
+if (-not (Test-TbgFocusContinuityActive -StatusPath $focusActivePath)) {
+    throw 'Test-TbgFocusContinuityActive must return true when focusContinuity.active is true'
+}
+$focusInactivePath = Join-Path $tmpRoot 'focus-continuity-inactive.json'
+Set-Content -LiteralPath $focusInactivePath -Value '{"focusContinuity":{"active":false,"stopGameOnFocusLost":true}}' -Encoding UTF8
+if (Test-TbgFocusContinuityActive -StatusPath $focusInactivePath) {
+    throw 'Test-TbgFocusContinuityActive must return false when focusContinuity.active is false'
+}
+$focusMissing = Get-TbgFocusContinuityStatus -StatusPath (Join-Path $tmpRoot 'focus-continuity-missing.json') -RetryCount 1 -RetryDelayMs 1
+if (-not $focusMissing.ok -or $focusMissing.active -or $focusMissing.reason -ne 'status_missing') {
+    throw 'missing status must parse as ok inactive status_missing'
+}
+$focusMalformedPath = Join-Path $tmpRoot 'focus-continuity-malformed.json'
+Set-Content -LiteralPath $focusMalformedPath -Value '{not-json' -Encoding UTF8
+$focusMalformed = Get-TbgFocusContinuityStatus -StatusPath $focusMalformedPath -RetryCount 2 -RetryDelayMs 5
+if ($focusMalformed.ok -or $focusMalformed.active) {
+    throw 'malformed status must report ok=false so the runner applies the grace window'
+}
+$focusLockedPath = Join-Path $tmpRoot 'focus-continuity-locked.json'
+Set-Content -LiteralPath $focusLockedPath -Value '{"focusContinuity":{"active":true}}' -Encoding UTF8
+$lockStream = [System.IO.File]::Open($focusLockedPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+try {
+    $focusLocked = Get-TbgFocusContinuityStatus -StatusPath $focusLockedPath -RetryCount 2 -RetryDelayMs 10
+} finally {
+    $lockStream.Dispose()
+}
+if ($focusLocked.ok -or $focusLocked.active) {
+    throw 'locked status file must report ok=false after retries'
 }
 $focusContinuitySource = Get-Content -LiteralPath (Join-Path $repoRoot 'src/BlacksmithGuild/DevTools/FocusContinuityService.cs') -Raw
 if ($focusContinuitySource -notmatch 'BannerlordConfig\.StopGameOnFocusLost') {

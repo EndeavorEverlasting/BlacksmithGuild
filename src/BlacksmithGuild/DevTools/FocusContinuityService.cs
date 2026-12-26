@@ -8,7 +8,8 @@ namespace BlacksmithGuild.DevTools
     ///
     /// Bannerlord ships a native option "Stop Game on Focus Lost" (BannerlordConfig.StopGameOnFocusLost).
     /// When it is true, the game reacts to focus loss by pausing the campaign and opening the pause menu.
-    /// While TBG is loaded with KeepGameRunningWhenUnfocused on, the mod holds that native option at false.
+    /// While TBG is loaded with DevTools enabled and KeepGameRunningWhenUnfocused on (both default true),
+    /// the mod holds that native option at false. This also applies to manual play with the mod loaded.
     /// The native game then treats the window as allowed to keep running, so the campaign clock and the
     /// autonomous loop continue while the operator keeps real focus in another window. TBG never steals
     /// focus from the operator's apps.
@@ -73,6 +74,7 @@ namespace BlacksmithGuild.DevTools
         {
             if (!DevToolsConfig.DevToolsEnabled)
             {
+                RestoreIfActive();
                 return;
             }
 
@@ -106,22 +108,29 @@ namespace BlacksmithGuild.DevTools
                 return;
             }
 
-            if (_active)
-            {
-                try
-                {
-                    WriteNative(_originalStopGameOnFocusLost);
-                }
-                catch (Exception ex)
-                {
-                    ForgeStatus.Log($"[TBG FOCUS] restore failed: {ex.Message}");
-                }
+            RestoreIfActive();
+        }
 
-                _active = false;
-                ForgeStatus.Log(
-                    $"[TBG FOCUS] focus continuity off: restored Bannerlord StopGameOnFocusLost=" +
-                    $"{_originalStopGameOnFocusLost.ToString().ToLowerInvariant()}");
+        private static void RestoreIfActive()
+        {
+            if (!_active)
+            {
+                return;
             }
+
+            try
+            {
+                WriteNative(_originalStopGameOnFocusLost);
+            }
+            catch (Exception ex)
+            {
+                ForgeStatus.Log($"[TBG FOCUS] restore failed: {ex.Message}");
+            }
+
+            _active = false;
+            ForgeStatus.Log(
+                $"[TBG FOCUS] focus continuity off: restored Bannerlord StopGameOnFocusLost=" +
+                $"{_originalStopGameOnFocusLost.ToString().ToLowerInvariant()}");
         }
 
         /// <summary>JSON block for BlacksmithGuild_Status.json. Safe to call on every status flush.</summary>
@@ -142,7 +151,7 @@ namespace BlacksmithGuild.DevTools
                    $"    \"active\": {_active.ToString().ToLowerInvariant()},\n" +
                    $"    \"stopGameOnFocusLost\": {native.ToString().ToLowerInvariant()},\n" +
                    $"    \"originalStopGameOnFocusLost\": {_originalStopGameOnFocusLost.ToString().ToLowerInvariant()},\n" +
-                   "    \"mechanism\": \"BannerlordConfig.StopGameOnFocusLost held false while TBG automation is enabled\"\n" +
+                   "    \"mechanism\": \"BannerlordConfig.StopGameOnFocusLost held false while TBG is loaded with DevTools enabled and KeepGameRunningWhenUnfocused is true\"\n" +
                    "  },\n";
         }
 

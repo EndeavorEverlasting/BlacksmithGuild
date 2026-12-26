@@ -74,16 +74,17 @@ Primary JSON: `BlacksmithGuild_AutonomousGuildLoop.json` — read `capabilities`
 
 Bannerlord has a native option **Stop Game on Focus Lost** (`BannerlordConfig.StopGameOnFocusLost` in `Documents/Mount and Blade II Bannerlord/Configs/BannerlordConfig.txt`). While it is `true`, losing window focus pauses the campaign and opens the pause menu, which stops autonomous travel and trade.
 
-While TBG is loaded with automation on (`DevTools.DevToolsEnabled` and `DevToolsConfig.KeepGameRunningWhenUnfocused`, default `true`), the mod holds that native option at `false`. The native game then keeps the campaign running without real OS focus. TBG does **not** steal focus from the operator's apps.
+While TBG is loaded with DevTools enabled (`DevTools.DevToolsEnabled`, default `true`) and `DevToolsConfig.KeepGameRunningWhenUnfocused` is `true` (default `true`), the mod holds that native option at `false`. The native game then keeps the campaign running without real OS focus. TBG does **not** steal focus from the operator's apps. This applies to any mod session with DevTools enabled, including manual play; set `keepGameRunningWhenUnfocused: false` to restore the native behavior.
 
 - Status proof: `BlacksmithGuild_Status.json` → `focusContinuity.active: true` and `focusContinuity.stopGameOnFocusLost: false`. The original value is recorded in `originalStopGameOnFocusLost`.
 - To turn it off, set `"keepGameRunningWhenUnfocused": false` in `BlacksmithGuild_AgentIterationConfig.json` and restart Bannerlord.
-- A running Bannerlord must be restarted to load a new mod build that adds this behavior (there is no hot reload).
+- A running Bannerlord must be restarted to load a new mod build that adds this behavior (there is no hot reload). Offline checks confirm the code paths; confirm the live game after that restart.
 
 Runner behavior (`scripts/run-autonomous-assist-session.ps1`):
 
 - Default: sustained operator foreground loss still stops the session with `operator_interruption_foreground_lost`.
 - With `-AllowBackgroundOperator`: sustained foreground loss does not stop the loop **only while** the mod reports `focusContinuity.active: true`. The event `background_operator_allowed_focus_continuity` is written to `safety-decisions.jsonl`.
+- Status reads are retried. If the status file is transiently unreadable (rewrite lock), a short grace window (`ForegroundLossStopSec + 12s`) keeps the background loop running and logs `background_operator_focus_status_unreadable_grace`; after that the default stop applies.
 - If the mod does not report focus continuity active, even `-AllowBackgroundOperator` keeps the default stop.
 
 ```powershell

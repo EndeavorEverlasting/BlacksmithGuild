@@ -224,6 +224,35 @@ function Update-AssistTravelMovementCheckpoint {
     }
 }
 
+function Get-TbgFocusContinuityStatus {
+    param(
+        [Parameter(Mandatory = $true)][string]$StatusPath,
+        [int]$RetryCount = 3,
+        [int]$RetryDelayMs = 150
+    )
+    $attempts = [Math]::Max(1, $RetryCount)
+    $lastError = $null
+    for ($attempt = 0; $attempt -lt $attempts; $attempt++) {
+        try {
+            if (-not (Test-Path -LiteralPath $StatusPath)) {
+                return [pscustomobject]@{ ok = $true; active = $false; reason = 'status_missing' }
+            }
+            $status = Get-Content -LiteralPath $StatusPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+            $active = [bool]($status.focusContinuity -and $status.focusContinuity.active -eq $true)
+            return [pscustomobject]@{ ok = $true; active = $active; reason = 'parsed' }
+        } catch {
+            $lastError = $_.Exception.Message
+            if ($attempt -lt ($attempts - 1)) { Start-Sleep -Milliseconds $RetryDelayMs }
+        }
+    }
+    return [pscustomobject]@{ ok = $false; active = $false; reason = $lastError }
+}
+
+function Test-TbgFocusContinuityActive {
+    param([Parameter(Mandatory = $true)][string]$StatusPath)
+    return [bool](Get-TbgFocusContinuityStatus -StatusPath $StatusPath).active
+}
+
 function Test-AutonomousAssistLoopReadiness {
     param(
         [object]$Readiness
