@@ -1,0 +1,39 @@
+{
+  "id": "character-build-certification",
+  "schemaVersion": "TbgWorkflowContract.v1",
+  "status": "implementation_active",
+  "contextBanner": "[TBG | character-build-certification | lane: evidence/runtime-certification | throwaway campaigns only]",
+  "lane": "evidence/runtime-certification",
+  "operatorEntry": "RunCharacterBuildCert.cmd",
+  "purpose": "Read character creation rewards, unlocks, skill ceilings and perks from the running game, choose the best route for a saved goal, replay it, and check the finished character against the prediction.",
+  "proofLevel": "live runtime",
+  "requiresInactiveRuntime": true,
+  "requiresForgeStopFirst": false,
+  "writesRuntimeState": true,
+  "allowedScope": [
+    "build and install the mod",
+    "start new throwaway Sandbox campaigns, automatically or by the operator with -ManualLaunch",
+    "write and restore the character build launch config, and write the launch intent",
+    "write docs/evidence/character-rules/<build>/ and update docs/character-builds/<build>.json",
+    "with -Publish, commit and push only those two paths to the current non-default branch"
+  ],
+  "forbiddenScope": [
+    "close or stop a Bannerlord session",
+    "load, change or delete an existing save",
+    "bypass the game compatibility gate for an automatic launch",
+    "fill in or edit captured rules by hand, from memory, or from web guides",
+    "report a build as certified when certification.json does not say certified"
+  ],
+  "requiredArtifacts": [
+    "docs/evidence/character-rules/<build>/rules.json",
+    "docs/evidence/character-rules/<build>/observed-capture.json",
+    "docs/evidence/character-rules/<build>/observed-replay.json",
+    "docs/evidence/character-rules/<build>/certification.json",
+    "docs/evidence/character-rules/<build>/analysis.md"
+  ],
+  "validationCommands": [
+    "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-character-build-cert.ps1"
+  ],
+  "exitCodes": { "0": "stage succeeded", "1": "replayed character did not match the prediction", "2": "blocked; the message starts with BLOCKED_ and names the reason" },
+  "proofBoundary": "analyzed means the route was computed from captured rules. certified means a second campaign produced the predicted character on the same game version. Neither says the goal itself is a good one."
+}

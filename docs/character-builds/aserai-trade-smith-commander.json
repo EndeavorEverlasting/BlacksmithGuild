@@ -3,6 +3,43 @@
   "selectedBuildMode": "AseraiTradeSmithCommander",
   "score": 0,
   "status": "proposed: not yet confirmed against in-game reward text",
+  "goal": "Trade and smithing for income, then large armies: Charm, Leadership, Steward, Medicine. Personal combat is not a goal.",
+  "require": [
+    "aserai_physician_option",
+    "age_selection_adult_option"
+  ],
+  "targets": [
+    {
+      "skill": "Trade",
+      "level": 250,
+      "weight": 3
+    },
+    {
+      "skill": "Crafting",
+      "level": 275,
+      "weight": 3
+    },
+    {
+      "skill": "Steward",
+      "level": 250,
+      "weight": 2
+    },
+    {
+      "skill": "Leadership",
+      "level": 250,
+      "weight": 2
+    },
+    {
+      "skill": "Charm",
+      "level": 150,
+      "weight": 1
+    },
+    {
+      "skill": "Medicine",
+      "level": 150,
+      "weight": 1
+    }
+  ],
   "selectedRoute": [
     {
       "stage": "parent",
@@ -40,7 +77,5 @@
       "optionId": "age_selection_adult_option",
       "optionIndex": -1
     }
-  ],
-  "pointSpend": "Age points: Endurance +2 (for Smithing), Smithing focus +2, Leadership focus +1, Steward focus +1",
-  "goal": "Trade and smithing for income, then large armies: Charm, Leadership, Steward, Medicine. Personal combat is not a goal."
+  ]
 }

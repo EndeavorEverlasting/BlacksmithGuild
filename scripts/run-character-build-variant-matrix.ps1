@@ -115,7 +115,7 @@ foreach ($candidate in $candidates) {
         -Candidate $candidate | Out-Null
 
     try {
-        & (Join-Path $repoRoot 'forge.ps1') -Launch -LaunchIntent play -SkipSaveBackup
+        & (Join-Path $repoRoot 'forge.ps1') -Launch -LaunchIntent play -SkipSaveBackup -KeepCharacterConfig
     } catch {
         $report.runs += [ordered]@{
             candidateId = $candidate.candidateId

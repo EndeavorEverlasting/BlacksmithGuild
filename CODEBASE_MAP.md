@@ -42,6 +42,16 @@ Load only the smallest surface required by the active `.tbg` skill and workflow 
 - `artifacts/latest/one-click-test/` — latest result and report.
 - `.github/workflows/one-click-test-spine.yml` — CI for PowerShell Core and Windows PowerShell 5.1.
 
+## Character build certification
+
+- `RunCharacterBuildCert.cmd` — capture the game's real character rules, analyze, replay, compare, publish.
+- `docs/character-builds/README.md` — build files and the local agent runbook.
+- `.tbg/workflows/character-build-certification.contract.json` — authority and proof boundary.
+- `scripts/character-build-analysis.ps1` — offline route analysis.
+- `src/BlacksmithGuild/DevTools/AutoCharacterBuild/CharacterRulesCapture.cs` — in-game capture.
+- `docs/evidence/character-rules/` — captured rules and certification results.
+- `scripts/test-character-build-cert.ps1` — offline flow test.
+
 ## Launcher-to-campaign event continuity
 
 - `.tbg/workflows/launcher-to-campaign-event-continuity.contract.json` — canonical observer-overlap, launcher-handoff, in-game readiness, and campaign-cascade contract.

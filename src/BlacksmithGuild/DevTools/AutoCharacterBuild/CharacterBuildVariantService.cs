@@ -30,6 +30,7 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
             CharacterBuildRouteSelector.ResetSession();
             CharacterBuildMutationAudit.ResetSession();
             CharacterCreationChoiceCatalogBuilder.ResetSession();
+            CharacterRulesCapture.ResetSession();
             CharacterVisibleReplayService.ResetSession();
         }
 
@@ -38,6 +39,8 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
             var hero = Hero.MainHero;
             _lastAudit = CharacterBuildMutationAudit.AuditAtMapReady(hero);
             _lastSnapshot = hero == null ? null : HeroBuildSnapshotCapture.CaptureFull(hero);
+
+            CharacterRulesCapture.CaptureObserved(hero);
 
             if (CharacterBuildVariantConfigService.IsCatalogMode)
             {

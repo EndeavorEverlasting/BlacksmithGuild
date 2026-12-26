@@ -61,7 +61,7 @@ $configPath = & (Join-Path $repoRoot 'scripts\write-character-build-launch-confi
 Write-Host "  $configPath"
 
 Write-Host '[3/4] Launch new game (visible off, VanillaLegit)' -ForegroundColor Yellow
-& (Join-Path $repoRoot 'forge.ps1') -Launch -LaunchIntent play -SkipSaveBackup
+& (Join-Path $repoRoot 'forge.ps1') -Launch -LaunchIntent play -SkipSaveBackup -KeepCharacterConfig
 
 Write-Host "[4/4] Wait for TBG READY (timeout ${ReadyTimeoutSec}s)" -ForegroundColor Yellow
 if (-not (Wait-TbgReadyExtended -BannerlordRoot $bannerlordRoot -TimeoutSec $ReadyTimeoutSec)) {

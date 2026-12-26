@@ -23,6 +23,7 @@ param(
     [switch]$VerifySaves,
     [switch]$SkipSaveBackup,
     [switch]$SkipInstall,
+    [switch]$KeepCharacterConfig,
     [switch]$Wait,
     [switch]$Certify,
     [switch]$CertifyProgression,
@@ -110,7 +111,8 @@ if ($Launch) {
     $bannerlordRoot = Get-BannerlordRootFromRepo -RepoRoot $PSScriptRoot
     Clear-StaleMutationCommandInbox -BannerlordRoot $bannerlordRoot | Out-Null
 
-    if ($LaunchIntent -eq 'play') {
+    # Catalog, variant and replay runs write their own config first; it must survive the launch.
+    if ($LaunchIntent -eq 'play' -and -not $KeepCharacterConfig) {
         & (Join-Path $PSScriptRoot 'scripts\write-character-build-launch-config.ps1') `
             -Mode UserVisible `
             -BannerlordRoot $bannerlordRoot | Out-Null

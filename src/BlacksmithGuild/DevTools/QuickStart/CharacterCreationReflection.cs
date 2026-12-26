@@ -309,6 +309,7 @@ namespace BlacksmithGuild.DevTools.QuickStart
 
                 var options = GetSuitableMenuOptions(manager, currentMenu);
                 var suitableCount = options.Count;
+                CharacterRulesCapture.RecordVisit(menuId, options);
 
                 if (CharacterBuildVariantConfigService.IsCatalogMode)
                 {
@@ -395,6 +396,7 @@ namespace BlacksmithGuild.DevTools.QuickStart
 
                 if (doctrineDecision != null)
                 {
+                    CharacterRulesCapture.RecordSelection(menuId, doctrineDecision.OptionId);
                     CharacterBuildProvenanceService.RecordUpbringingChoice(
                         AseraiTradeSmithDecisionMap.InferStage(menuId),
                         menuId,
@@ -492,6 +494,7 @@ namespace BlacksmithGuild.DevTools.QuickStart
                 _narrativeStageInitialized = true;
                 if (CharacterBuildVariantConfigService.IsCatalogMode)
                 {
+                    CharacterRulesCapture.CaptureRules(manager);
                     var content = _characterCreationContentProperty?.GetValue(manager);
                     CharacterCreationChoiceCatalogBuilder.TryEnumerateNarrativeMenus(manager, content);
                 }

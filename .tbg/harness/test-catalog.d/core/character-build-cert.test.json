@@ -1,0 +1,23 @@
+{
+  "schema": "tbg.one-click-test.catalog-entry.v1",
+  "testId": "core.character-build-cert",
+  "displayName": "Character Build Certification Flow",
+  "ownerLane": "evidence/runtime-certification",
+  "sourcePath": "scripts/test-character-build-cert.ps1",
+  "command": "powershell.exe",
+  "arguments": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/test-character-build-cert.ps1"],
+  "supportedHosts": ["win", "win_powershell"],
+  "requiredTools": ["powershell.exe", "git"],
+  "requiredInputs": [],
+  "dependencies": [],
+  "timeoutSeconds": 180,
+  "mutationClass": "none",
+  "riskClass": "static",
+  "expectedArtifacts": [],
+  "proofLevel": "static test",
+  "proofCeiling": "Checks route analysis and the capture, replay, compare and publish steps with synthetic rules and a fake game. It does not prove anything about Bannerlord.",
+  "tags": ["static", "contract", "character", "core"],
+  "triggerInterests": [],
+  "defaultProfileMembership": ["default-static", "operator-observe"],
+  "sourceProvenance": {"type": "repository", "ref": "character-build-certification"}
+}

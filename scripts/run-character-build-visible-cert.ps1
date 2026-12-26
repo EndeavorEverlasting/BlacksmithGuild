@@ -103,7 +103,7 @@ if ($Mode -eq 'Replay') {
 }
 
 Write-Host '[3/5] Launch new game (UserVisible - personal cert path)' -ForegroundColor Yellow
-& (Join-Path $repoRoot 'forge.ps1') -Launch -LaunchIntent play -SkipSaveBackup
+& (Join-Path $repoRoot 'forge.ps1') -Launch -LaunchIntent play -SkipSaveBackup -KeepCharacterConfig
 
 Write-Host 'Switching focus to game...' -ForegroundColor DarkGray
 $focusScript = Join-Path $PSScriptRoot 'focus-bannerlord-window.ps1'
