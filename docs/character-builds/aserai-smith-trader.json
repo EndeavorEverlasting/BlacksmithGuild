@@ -1,0 +1,45 @@
+{
+  "selectedCandidateId": "aserai_smith_trader_v1",
+  "selectedBuildMode": "AseraiSmithingMax",
+  "score": 0,
+  "status": "proposed: not yet confirmed against in-game reward text",
+  "selectedRoute": [
+    {
+      "stage": "parent",
+      "menuId": "narrative_parent_menu",
+      "optionId": "aserai_kinsfolk_option",
+      "optionIndex": -1
+    },
+    {
+      "stage": "childhood",
+      "menuId": "narrative_childhood_menu",
+      "optionId": "childhood_horse_option",
+      "optionIndex": -1
+    },
+    {
+      "stage": "education",
+      "menuId": "narrative_education_menu",
+      "optionId": "education_engineer_option",
+      "optionIndex": -1
+    },
+    {
+      "stage": "youth",
+      "menuId": "narrative_youth_menu",
+      "optionId": "youth_rider_low_register_option",
+      "optionIndex": -1
+    },
+    {
+      "stage": "adulthood",
+      "menuId": "narrative_adulthood_menu",
+      "optionId": "adulthood_investor_option",
+      "optionIndex": -1
+    },
+    {
+      "stage": "age",
+      "menuId": "narrative_age_selection_menu",
+      "optionId": "age_selection_adult_option",
+      "optionIndex": -1
+    }
+  ],
+  "pointSpend": "Age points: Endurance +2, Smithing focus +3, Trade focus +1"
+}

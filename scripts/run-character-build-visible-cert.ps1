@@ -3,12 +3,17 @@ param(
     [ValidateSet('UserVisible', 'Replay')]
     [string]$Mode = 'UserVisible',
     [int]$ReadyTimeoutSec = 900,
+    [string]$BestJsonPath,
     [switch]$WhatIf
 )
 
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
+if ($BestJsonPath) {
+    if ($Mode -ne 'Replay') { throw '-BestJsonPath requires -Mode Replay.' }
+    $BestJsonPath = (Resolve-Path -LiteralPath $BestJsonPath).Path
+}
 Set-Location -LiteralPath $repoRoot
 
 . (Join-Path $PSScriptRoot 'forge-status.ps1')
@@ -89,6 +94,7 @@ Write-Host "[2/5] Write $Mode launch config" -ForegroundColor Yellow
 if ($Mode -eq 'Replay') {
     & (Join-Path $repoRoot 'scripts\write-character-build-launch-config.ps1') `
         -Mode Replay `
+        -BestJsonPath $BestJsonPath `
         -BannerlordRoot $bannerlordRoot | Out-Null
 } else {
     & (Join-Path $repoRoot 'scripts\write-character-build-launch-config.ps1') `

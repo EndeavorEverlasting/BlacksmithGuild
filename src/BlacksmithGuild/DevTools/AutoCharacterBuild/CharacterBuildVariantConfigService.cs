@@ -45,7 +45,8 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
         public static bool HasActiveVariantRoute =>
             _activeConfig != null
             && _activeConfig.Route.Count > 0
-            && string.Equals(_activeConfig.Mode, "variant", StringComparison.OrdinalIgnoreCase);
+            && (IsReplayMode
+                || string.Equals(_activeConfig.Mode, "variant", StringComparison.OrdinalIgnoreCase));
 
         public static bool IsCatalogMode =>
             DevToolsConfig.CharacterBuildCatalogMode
