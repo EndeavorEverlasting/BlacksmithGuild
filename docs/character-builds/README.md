@@ -8,7 +8,7 @@ Unspent focus and attribute points are not spent by replay; see `pointSpend`.
 Replay a build from the repository root on the game computer. This closes any running Bannerlord and starts a new game:
 
 ```powershell
-.\RunCharacterBuildVisibleCert.cmd -Mode Replay -BestJsonPath .\docs\character-builds\aserai-smith-trader.json
+.\RunCharacterBuildVisibleCert.cmd -Mode Replay -BestJsonPath .\docs\character-builds\aserai-trade-smith-commander.json
 ```
 
-`aserai-smith-trader` is **proposed**. The catalog did not capture any option rewards, so confirm each reward in the game before relying on it.
+`aserai-trade-smith-commander` is **proposed**. The catalog did not capture any option rewards, so confirm each reward in the game before relying on it.

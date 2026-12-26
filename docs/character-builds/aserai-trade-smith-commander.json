@@ -1,37 +1,37 @@
 {
-  "selectedCandidateId": "aserai_smith_trader_v1",
-  "selectedBuildMode": "AseraiSmithingMax",
+  "selectedCandidateId": "aserai_trade_smith_commander_v1",
+  "selectedBuildMode": "AseraiTradeSmithCommander",
   "score": 0,
   "status": "proposed: not yet confirmed against in-game reward text",
   "selectedRoute": [
     {
       "stage": "parent",
       "menuId": "narrative_parent_menu",
-      "optionId": "aserai_kinsfolk_option",
+      "optionId": "aserai_physician_option",
       "optionIndex": -1
     },
     {
       "stage": "childhood",
       "menuId": "narrative_childhood_menu",
-      "optionId": "childhood_horse_option",
+      "optionId": "childhood_leader_option",
       "optionIndex": -1
     },
     {
       "stage": "education",
       "menuId": "narrative_education_menu",
-      "optionId": "education_engineer_option",
+      "optionId": "education_marketer_option",
       "optionIndex": -1
     },
     {
       "stage": "youth",
       "menuId": "narrative_youth_menu",
-      "optionId": "youth_rider_low_register_option",
+      "optionId": "youth_staff_second_option",
       "optionIndex": -1
     },
     {
       "stage": "adulthood",
       "menuId": "narrative_adulthood_menu",
-      "optionId": "adulthood_investor_option",
+      "optionId": "adulthood_workshop_option",
       "optionIndex": -1
     },
     {
@@ -41,5 +41,6 @@
       "optionIndex": -1
     }
   ],
-  "pointSpend": "Age points: Endurance +2, Smithing focus +3, Trade focus +1"
+  "pointSpend": "Age points: Endurance +2 (for Smithing), Smithing focus +2, Leadership focus +1, Steward focus +1",
+  "goal": "Trade and smithing for income, then large armies: Charm, Leadership, Steward, Medicine. Personal combat is not a goal."
 }
