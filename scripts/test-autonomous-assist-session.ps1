@@ -528,8 +528,8 @@ foreach ($needle in @(
 if ($runnerText -notmatch 'AllowBackgroundOperator') {
     throw 'run-autonomous-assist-session.ps1 must expose opt-in background operator mode'
 }
-if ($runnerText -notmatch 'Get-TbgFocusContinuityStatus') {
-    throw 'background operator mode must require mod focus continuity active before skipping the foreground stop'
+if ($runnerText -notmatch 'Get-TbgBackgroundOperatorForegroundDecision') {
+    throw 'background operator mode must use the canonical foreground-loss decision helper'
 }
 $focusActivePath = Join-Path $tmpRoot 'focus-continuity-active.json'
 Set-Content -LiteralPath $focusActivePath -Value '{"focusContinuity":{"active":true,"stopGameOnFocusLost":false}}' -Encoding UTF8
@@ -561,6 +561,26 @@ try {
 }
 if ($focusLocked.ok -or $focusLocked.active) {
     throw 'locked status file must report ok=false after retries'
+}
+$decisionDefault = Get-TbgBackgroundOperatorForegroundDecision -StatusPath $focusActivePath -ForegroundLossSeconds 8 -ForegroundLossStopSec 8 -RetryCount 1 -RetryDelayMs 1
+if ($decisionDefault.allow -or $decisionDefault.reason -ne 'background_operator_disabled') {
+    throw 'default foreground policy must still stop even when focus continuity is active'
+}
+$decisionActive = Get-TbgBackgroundOperatorForegroundDecision -AllowBackgroundOperator -StatusPath $focusActivePath -ForegroundLossSeconds 8 -ForegroundLossStopSec 8 -RetryCount 1 -RetryDelayMs 1
+if (-not $decisionActive.allow -or $decisionActive.reason -ne 'background_operator_allowed_focus_continuity') {
+    throw 'opt-in background mode must allow when focus continuity is active'
+}
+$decisionInactive = Get-TbgBackgroundOperatorForegroundDecision -AllowBackgroundOperator -StatusPath $focusInactivePath -ForegroundLossSeconds 8 -ForegroundLossStopSec 8 -RetryCount 1 -RetryDelayMs 1
+if ($decisionInactive.allow -or $decisionInactive.reason -ne 'operator_interruption_foreground_lost') {
+    throw 'opt-in background mode must stop when focus continuity is inactive'
+}
+$decisionGrace = Get-TbgBackgroundOperatorForegroundDecision -AllowBackgroundOperator -StatusPath $focusMalformedPath -ForegroundLossSeconds 8 -ForegroundLossStopSec 8 -GraceSeconds 12 -RetryCount 1 -RetryDelayMs 1
+if (-not $decisionGrace.allow -or $decisionGrace.reason -ne 'background_operator_focus_status_unreadable_grace') {
+    throw 'unreadable status must allow within the grace window'
+}
+$decisionExpired = Get-TbgBackgroundOperatorForegroundDecision -AllowBackgroundOperator -StatusPath $focusMalformedPath -ForegroundLossSeconds 20 -ForegroundLossStopSec 8 -GraceSeconds 12 -RetryCount 1 -RetryDelayMs 1
+if ($decisionExpired.allow -or $decisionExpired.reason -ne 'operator_interruption_foreground_lost') {
+    throw 'unreadable status must stop after the grace window expires'
 }
 $focusContinuitySource = Get-Content -LiteralPath (Join-Path $repoRoot 'src/BlacksmithGuild/DevTools/FocusContinuityService.cs') -Raw
 if ($focusContinuitySource -notmatch 'BannerlordConfig\.StopGameOnFocusLost') {

@@ -253,6 +253,32 @@ function Test-TbgFocusContinuityActive {
     return [bool](Get-TbgFocusContinuityStatus -StatusPath $StatusPath).active
 }
 
+# Canonical owner for one question: when sustained foreground loss is reached, may the
+# assist loop keep running? Returns allow/reason plus the raw focus-status read so the
+# runner logs the same events without duplicating the branch rules.
+function Get-TbgBackgroundOperatorForegroundDecision {
+    param(
+        [switch]$AllowBackgroundOperator,
+        [Parameter(Mandatory = $true)][string]$StatusPath,
+        [Parameter(Mandatory = $true)][int]$ForegroundLossSeconds,
+        [Parameter(Mandatory = $true)][int]$ForegroundLossStopSec,
+        [int]$GraceSeconds = 12,
+        [int]$RetryCount = 3,
+        [int]$RetryDelayMs = 150
+    )
+    if (-not $AllowBackgroundOperator) {
+        return [pscustomobject]@{ allow = $false; reason = 'background_operator_disabled'; focusStatus = $null }
+    }
+    $focusStatus = Get-TbgFocusContinuityStatus -StatusPath $StatusPath -RetryCount $RetryCount -RetryDelayMs $RetryDelayMs
+    if ($focusStatus.active) {
+        return [pscustomobject]@{ allow = $true; reason = 'background_operator_allowed_focus_continuity'; focusStatus = $focusStatus }
+    }
+    if (-not $focusStatus.ok -and $ForegroundLossSeconds -lt ($ForegroundLossStopSec + $GraceSeconds)) {
+        return [pscustomobject]@{ allow = $true; reason = 'background_operator_focus_status_unreadable_grace'; focusStatus = $focusStatus }
+    }
+    return [pscustomobject]@{ allow = $false; reason = 'operator_interruption_foreground_lost'; focusStatus = $focusStatus }
+}
+
 function Test-AutonomousAssistLoopReadiness {
     param(
         [object]$Readiness

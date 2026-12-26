@@ -780,31 +780,20 @@ while ((Get-Date) -lt $loopDeadline) {
 		}
 		$foregroundLossSeconds = [int][Math]::Floor(((Get-Date).ToUniversalTime() - $foregroundLossSinceUtc).TotalSeconds)
 		if ($foregroundLossSeconds -ge $ForegroundLossStopSec) {
-			$focusContinuityActive = $false
-			$focusContinuityReadGrace = $false
-			if ($AllowBackgroundOperator) {
-				$focusContinuityStatus = Get-TbgFocusContinuityStatus -StatusPath $statusPath
-				if ($focusContinuityStatus.active) {
-					$focusContinuityActive = $true
-				} elseif (-not $focusContinuityStatus.ok) {
-					# A transient status read/parse failure (file rewrite lock) must not stop
-					# a background run. Allow a short grace window before stopping.
-					$focusContinuityReadGrace = $foregroundLossSeconds -lt ($ForegroundLossStopSec + 12)
-					if ($focusContinuityReadGrace) {
-						Write-SessionLog "Focus continuity status unreadable ($($focusContinuityStatus.reason)); grace window active for background run"
-					}
-				}
+			$foregroundDecision = Get-TbgBackgroundOperatorForegroundDecision -AllowBackgroundOperator:$AllowBackgroundOperator `
+				-StatusPath $statusPath -ForegroundLossSeconds $foregroundLossSeconds -ForegroundLossStopSec $ForegroundLossStopSec
+			if ($foregroundDecision.reason -eq 'background_operator_focus_status_unreadable_grace') {
+				Write-SessionLog "Focus continuity status unreadable ($($foregroundDecision.focusStatus.reason)); grace window active for background run"
 			}
-			if ($focusContinuityActive -or $focusContinuityReadGrace) {
+			if ($foregroundDecision.allow) {
 				if (-not $backgroundFocusAllowedLogged) {
 					$backgroundFocusAllowedLogged = $true
-					$focusContinuityText = if ($focusContinuityActive) { 'focus continuity active (StopGameOnFocusLost=false)' } else { 'focus continuity status unreadable within grace window' }
-					$focusContinuityReason = if ($focusContinuityActive) { 'background_operator_allowed_focus_continuity' } else { 'background_operator_focus_status_unreadable_grace' }
+					$focusContinuityText = if ($foregroundDecision.reason -eq 'background_operator_allowed_focus_continuity') { 'focus continuity active (StopGameOnFocusLost=false)' } else { 'focus continuity status unreadable within grace window' }
 					Write-SessionLog "Foreground is with process=$($foregroundStatus.foreground.processName) title=$($foregroundStatus.foreground.title) for ${foregroundLossSeconds}s; ${focusContinuityText} — keeping assist loop running in background"
 					Add-AssistSessionJsonl -List $evidence.safetyDecisions -Event ([ordered]@{
 						atUtc = (Get-Date).ToUniversalTime().ToString('o')
 						iteration = $iteration
-						reason = $focusContinuityReason
+						reason = $foregroundDecision.reason
 						foregroundProcessName = $foregroundStatus.foreground.processName
 						foregroundTitle = $foregroundStatus.foreground.title
 						foregroundLossSeconds = $foregroundLossSeconds
