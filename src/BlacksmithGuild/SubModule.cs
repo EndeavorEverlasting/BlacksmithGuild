@@ -51,6 +51,7 @@ namespace BlacksmithGuild
             PendingReloadWatcher.Poll(dt);
             CampaignSetupStateTracker.Poll(dt);
             CampaignMapReadyOrchestrator.OnApplicationTick(dt);
+            CharacterCreationAttachService.OnApplicationTick(dt);
 
             if (!DevToolsConfig.DevToolsEnabled)
             {

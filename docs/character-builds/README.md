@@ -35,3 +35,27 @@ What it does: syncs the branch, builds and installs the mod, captures the rules,
 Other stages: `Capture`, `Analyze` (offline; works anywhere once rules are captured) and `Replay`.
 
 Answer questions about rewards, unlocks, perks or skill ceilings from `rules.json`. If it is missing or from another game version, say so and run `Capture`; do not answer from memory.
+
+## Attach to a character creation in progress
+
+Use this when the player has already started character creation. It never starts a throwaway campaign. Contract: `.tbg/workflows/character-build-attach.contract.json`. Entry points: [execution-entry-points.md](../conventions/execution-entry-points.md) (`.tbg/workflows/execution-entry-points.contract.json`).
+
+1. Bannerlord must be closed and The Blacksmith Guild must be selected in the launcher Mods tab (`LauncherData.xml` is the operator's authority; scripts never force-enable it). The script refuses with `BLOCKED_GAME_RUNNING` or `BLOCKED_MOD_NOT_ENABLED` otherwise. It never closes or stops a session.
+2. Run:
+
+   ```powershell
+   .\RunCharacterBuildAttach.cmd -Publish
+   ```
+
+   With `-ManualLaunch`, start Bannerlord through Steam Play, press Play in the launcher, and do not click anything in the game.
+3. The mod owns the main menu and character creation (cutscene skip, launch intent, attach). Stop on any pick screen only if you started creation yourself.
+4. The mod reads the rules at that screen, keeps the picks already made, and writes `BlacksmithGuild_CharacterLive.json`. The script computes the best remaining picks for the goal and writes them to the launch config. The mod picks each remaining option, checks it against the options the game really offers, and moves on. Add `-NoAssist` to only print the picks and make them by hand.
+5. Report `certification.json` (status `analyzed`, never `certified`) and the picks from `analysis.md`.
+
+| Message | What to do |
+|---|---|
+| `BLOCKED_GAME_RUNNING` | Bannerlord or its launcher is open. An agent never starts or stops a session; the operator closes it. |
+| `BLOCKED_MOD_NOT_ENABLED` | Select The Blacksmith Guild once in the launcher Mods tab, then run again. |
+| `BLOCKED_NO_ATTACH` | The game did not reach a narrative pick screen in time. Check `BlacksmithGuild_Phase1.log`. |
+| `BLOCKED_NO_LIVE_MENU` | The mod wrote the rules but not the live menu. Check `BlacksmithGuild_Phase1.log`. |
+| `BLOCKED_NO_CHARACTER` | Creation did not finish in time. |

@@ -1,0 +1,45 @@
+{
+  "id": "character-build-attach",
+  "schemaVersion": "TbgWorkflowContract.v1",
+  "status": "implementation_active",
+  "contextBanner": "[TBG | character-build-attach | lane: evidence/runtime-certification | live character creation]",
+  "lane": "evidence/runtime-certification",
+  "operatorEntry": "RunCharacterBuildAttach.cmd",
+  "purpose": "Read character creation rules from a creation the player already started, keep the picks already made, choose the best remaining picks for a saved goal, and record the finished character. Never starts a campaign.",
+  "followsEntryPointContract": ".tbg/workflows/execution-entry-points.contract.json",
+  "proofLevel": "live runtime",
+  "requiresInactiveRuntime": true,
+  "requiresForgeStopFirst": false,
+  "writesRuntimeState": true,
+  "allowedScope": [
+    "build and install the mod",
+    "start Bannerlord only through the registered launch entry (Forge play path, or the operator pressing Play in the launcher with -ManualLaunch)",
+    "write the attach launch config and write the launch intent",
+    "read LauncherData.xml to check that BlacksmithGuild is selected",
+    "write docs/evidence/character-rules/<build>/ and update docs/character-builds/<build>.json",
+    "with -Publish, commit and push only those two paths to the current non-default branch"
+  ],
+  "forbiddenScope": [
+    "close or stop a Bannerlord session",
+    "launch the game with a Steam link or raw desktop click, or click New Campaign or Continue on the screen",
+    "launch while a Bannerlord or launcher process is already running",
+    "force-enable the mod in LauncherData.xml",
+    "start a throwaway campaign",
+    "load, change or delete an existing save",
+    "fill in or edit captured rules by hand, from memory, or from web guides",
+    "report an attach run as certified"
+  ],
+  "requiredArtifacts": [
+    "docs/evidence/character-rules/<build>/rules.json",
+    "docs/evidence/character-rules/<build>/observed-live.json",
+    "docs/evidence/character-rules/<build>/observed-capture.json",
+    "docs/evidence/character-rules/<build>/certification.json",
+    "docs/evidence/character-rules/<build>/analysis.md"
+  ],
+  "validationCommands": [
+    "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/test-character-build-cert.ps1"
+  ],
+  "exitCodes": { "0": "stage succeeded", "2": "blocked; the message starts with BLOCKED_ and names the reason" },
+  "blockedStates": { "BLOCKED_GAME_RUNNING": "a session is already open; never start or stop it", "BLOCKED_MOD_NOT_ENABLED": "BlacksmithGuild is not selected in the launcher; the operator enables it in the launcher Mods tab" },
+  "proofBoundary": "analyzed means the remaining picks were computed from rules read in the live session. The mod checks each pick against the options the game really offers. An attach run is never certified."
+}

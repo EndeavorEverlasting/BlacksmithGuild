@@ -50,8 +50,11 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
             Selections.Add(new KeyValuePair<string, string>(menuId, optionId));
         }
 
-        /// <summary>Called once per creation session, before any option has been chosen.</summary>
-        public static void CaptureRules(object managerObject)
+        /// <summary>
+        /// Called once per creation session. With attach=true the player has already made picks,
+        /// so the family probe is skipped; the menus, rewards, ceilings and perks are the same.
+        /// </summary>
+        public static void CaptureRules(object managerObject, bool attach = false)
         {
             var errors = new List<string>();
             var root = NewHeader("tbg.character-rules.v1");
@@ -70,7 +73,16 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
                     root["skills"] = DescribeSkills(errors);
                     root["perks"] = DescribePerks();
                     root["menus"] = manager.NarrativeMenus.Select(menu => (object)DescribeMenu(menu, errors)).ToList();
-                    root["families"] = ProbeFamilies(manager, errors);
+                    if (attach)
+                    {
+                        root["attach"] = true;
+                        root["capturedAtMenu"] = manager.CurrentMenu?.StringId;
+                        root["families"] = new List<object>();
+                    }
+                    else
+                    {
+                        root["families"] = ProbeFamilies(manager, errors);
+                    }
                 }
             }
             catch (Exception ex)

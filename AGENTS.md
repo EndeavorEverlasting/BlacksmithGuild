@@ -30,6 +30,8 @@ Every action target must be identity-frozen (exact PID/HWND preferred; unique pr
 Scripts are authored for **PowerShell Core 7+** (`pwsh`). The shebang `#!/usr/bin/env pwsh` is authoritative. From `.cmd` files use `pwsh`, NOT `powershell` — `Get-FileHash` fails in Windows PowerShell nested-invocation contexts. After script edits run `pwsh scripts\tools\Add-Utf8Bom.ps1 -Fix`. PowerShell Core success alone is not Windows PowerShell 5.1 proof.
 
 ## 8. Standard Process Detection
+
+Live sessions start, run and stop only through the registered execution entry points in [`docs/conventions/execution-entry-points.md`](docs/conventions/execution-entry-points.md) (contract `.tbg/workflows/execution-entry-points.contract.json`, validator `scripts/tbg/Test-TbgExecutionEntryPoints.ps1`): `Forge.cmd`, `ForgeContinue.cmd`, `RunCharacterBuildAttach.cmd`, `ForgeStop.cmd`. Never launch the game with a raw Steam link, launcher exe or desktop click; never start a second game while one is open; never close a session with Alt+F4 or a process kill; never drive the launcher or character creation by computer use; never force-enable the mod in `LauncherData.xml`.
 Do not generate inline `Get-Process -Name 'Bannerlord'`. Use `Get-BannerlordProcessDetection` from `scripts/bannerlord-paths.ps1`. Before any launch/stop/build/install, classify processes through `.tbg/workflows/runtime-context-continuity.contract.json`.
 
 ## 9. Entry Sequence

@@ -14,7 +14,8 @@ function Assert-TbgCharacterRules {
 
     if ($Rules.schema -ne 'tbg.character-rules.v1') { throw "Unexpected rules schema: $($Rules.schema)" }
     if (-not $Rules.complete) { throw "Rules capture is incomplete: $(@($Rules.errors) -join '; ')" }
-    if (@($Rules.families).Count -eq 0) { throw 'Rules capture has no families.' }
+    # Attach captures skip the family probe: the player already picked a family.
+    if ($Rules.attach -ne $true -and @($Rules.families).Count -eq 0) { throw 'Rules capture has no families.' }
 
     $rewarded = 0
     foreach ($menu in @($Rules.menus)) {
@@ -299,6 +300,174 @@ function Invoke-TbgCharacterBuildAnalysis {
 
     if ($results.Count -eq 0) { throw 'No route can reach every target. Lower a target or relax a required option.' }
     return @($results | Sort-Object levelsAfterCreation, pointsNeeded, @{ Expression = 'weightedStartingFocus'; Descending = $true }, @{ Expression = { $_.route -join '>' } } | Select-Object -First $Top)
+}
+
+# Menu chain that starts at the given menu and follows each menu's output menu.
+function Get-TbgMenuOrderFrom {
+    param([object]$Rules, [string]$MenuId)
+
+    $byInput = @{}
+    foreach ($menu in @($Rules.menus)) { $byInput[[string]$menu.inputMenuId] = $menu }
+    $current = @($Rules.menus | Where-Object { $_.id -eq $MenuId }) | Select-Object -First 1
+    if (-not $current) { throw "Menu not found in the captured rules: $MenuId" }
+
+    $ordered = @()
+    $seen = @{}
+    while ($current -and -not $seen.ContainsKey([string]$current.id)) {
+        $seen[[string]$current.id] = $true
+        $ordered += $current
+        $next = @($Rules.menus | Where-Object { $_.id -eq $current.outputMenuId }) | Select-Object -First 1
+        if (-not $next) { $next = $byInput[[string]$current.id] }
+        $current = $next
+    }
+    return , $ordered
+}
+
+# Best remaining picks for a character creation that is already under way.
+# Picked = options already chosen in earlier menus. Offered = options the game shows at the current menu.
+# Later menus are assumed to offer their whole option list; the mod checks each pick against the real menu.
+function Get-TbgAttachRoutePlan {
+    param(
+        [Parameter(Mandatory = $true)][object]$Rules,
+        [Parameter(Mandatory = $true)][object]$Goal,
+        [string[]]$Picked = @(),
+        [Parameter(Mandatory = $true)][string]$CurrentMenuId,
+        [string[]]$Offered = @(),
+        [object]$Offset,
+        [int]$Top = 5
+    )
+
+    Assert-TbgCharacterRules -Rules $Rules
+    $skillIndex = @{}
+    foreach ($skill in @($Rules.skills)) { $skillIndex[[string]$skill.id] = $skill }
+    $targets = @($Goal.targets)
+    if ($targets.Count -eq 0) { throw 'Goal has no targets.' }
+    foreach ($target in $targets) {
+        if (-not $skillIndex.ContainsKey([string]$target.skill)) { throw "Unknown target skill: $($target.skill)" }
+        if (@($skillIndex[[string]$target.skill].attributes).Count -ne 1) {
+            throw "Target skill uses more than one attribute, which this analysis does not support: $($target.skill)"
+        }
+    }
+
+    $menus = Get-TbgMenuOrderFrom -Rules $Rules -MenuId $CurrentMenuId
+    $optionIndex = @{}
+    foreach ($menu in @($Rules.menus)) { foreach ($option in @($menu.options)) { $optionIndex[[string]$option.id] = $option } }
+    $picked = @($Picked | Where-Object { $_ })
+    foreach ($id in $picked) { if (-not $optionIndex.ContainsKey([string]$id)) { throw "Picked option is not in the game: $id" } }
+    $require = @($Goal.require | Where-Object { $_ })
+    foreach ($id in $require) { if (-not $optionIndex.ContainsKey([string]$id)) { throw "Required option is not in the game: $id" } }
+
+    $weights = @{}
+    foreach ($target in $targets) { $weights[[string]$target.skill] = if ($target.weight) { [int]$target.weight } else { 1 } }
+    $targetSkills = @($targets | ForEach-Object { [string]$_.skill })
+    $targetAttributes = @($targetSkills | ForEach-Object { [string]$skillIndex[$_].attributes[0] } | Select-Object -Unique)
+
+    $states = @{ '' = @{ route = $picked } }
+    for ($m = 0; $m -lt $menus.Count; $m++) {
+        $menu = $menus[$m]
+        $menuOptionIds = @($menu.options | ForEach-Object { [string]$_.id })
+        $allowed = $menuOptionIds
+        if ($m -eq 0) {
+            $offeredIds = @($Offered | Where-Object { $_ })
+            if ($offeredIds.Count -gt 0) {
+                $allowed = @($offeredIds | Where-Object { $menuOptionIds -contains $_ })
+                if ($allowed.Count -eq 0) { throw "None of the offered options at $($menu.id) is in the captured rules." }
+            }
+        }
+        $requiredHere = @($menuOptionIds | Where-Object { $require -contains $_ })
+        if ($requiredHere.Count -gt 0) { $allowed = @($allowed | Where-Object { $requiredHere -contains $_ }) }
+        if ($allowed.Count -eq 0) { throw "No option at $($menu.id) can still meet the goal's required picks." }
+
+        $expanded = @{}
+        foreach ($state in $states.Values) {
+            foreach ($optionId in $allowed) {
+                if (@($state.route) -contains $optionId) { continue }
+                $route = @($state.route) + [string]$optionId
+                $sum = @{}
+                foreach ($id in $route) {
+                    $option = $optionIndex[$id]
+                    foreach ($s in @($option.skills)) { if ($targetSkills -contains $s) { $sum["f.$s"] = [int]$sum["f.$s"] + [int]$option.focus } }
+                    if ($option.attribute -and $targetAttributes -contains $option.attribute) {
+                        $sum["a.$($option.attribute)"] = [int]$sum["a.$($option.attribute)"] + [int]$option.attributeLevels
+                    }
+                    $sum['uf'] = [int]$sum['uf'] + [int]$option.unspentFocus
+                    $sum['ua'] = [int]$sum['ua'] + [int]$option.unspentAttributes
+                }
+                $key = (@($sum.Keys | Sort-Object | ForEach-Object { "$_=$($sum[$_])" }) -join ';')
+                if (-not $expanded.ContainsKey($key) -or
+                    [string]::CompareOrdinal(($route -join '>'), ($expanded[$key].route -join '>')) -lt 0) {
+                    $expanded[$key] = @{ route = $route }
+                }
+            }
+        }
+        if ($expanded.Count -eq 0) { throw "No route from $($menu.id) can reach every target. Lower a target or relax a required pick." }
+        $states = $expanded
+    }
+
+    $results = @()
+    foreach ($state in $states.Values) {
+        $route = @($state.route)
+        $missing = @($require | Where-Object { $route -notcontains $_ })
+        if ($missing.Count -gt 0) { continue }
+        $outcome = Get-TbgRouteOutcome -Rules $Rules -OptionIds $route
+        if ($Offset) {
+            $outcome.unspentFocus += [int]$Offset['unspentFocus']
+            $outcome.unspentAttributes += [int]$Offset['unspentAttributes']
+            foreach ($name in $Offset.Keys) {
+                if ($name -match '^(attributes|focus|skills)\.(.+)$') { $outcome[$Matches[1]][$Matches[2]] = [int]$outcome[$Matches[1]][$Matches[2]] + [int]$Offset[$name] }
+            }
+        }
+        $plan = Get-TbgTargetPlan -Rules $Rules -SkillIndex $skillIndex -Targets $targets -Outcome $outcome
+        if (-not $plan) { continue }
+        $early = 0
+        foreach ($s in $targetSkills) { $early += $weights[$s] * [int]$outcome.focus[$s] }
+        $results += [pscustomobject]@{
+            levelsAfterCreation = $plan.levels
+            pointsNeeded = $plan.spent
+            weightedStartingFocus = $early
+            route = $route
+            nextPick = $route[$picked.Count]
+            remainingMenus = @($menus | ForEach-Object { [string]$_.id })
+            outcome = $outcome
+            plan = $plan
+        }
+    }
+
+    if ($results.Count -eq 0) { throw 'No route can reach every target. Lower a target or relax a required pick.' }
+    return @($results | Sort-Object levelsAfterCreation, pointsNeeded, @{ Expression = 'weightedStartingFocus'; Descending = $true }, @{ Expression = { $_.route -join '>' } } | Select-Object -First $Top)
+}
+
+function New-TbgAttachReport {
+    param([object]$Rules, [object]$Goal, [object]$Live, [object[]]$Plan)
+
+    $options = @{}
+    foreach ($menu in @($Rules.menus)) { foreach ($option in @($menu.options)) { $options[[string]$option.id] = $option } }
+    $lines = @("# $($Goal.selectedCandidateId) (attach)", '', "Game $($Rules.gameVersion). Rules were read from the live character creation at menu `$($Live.menuId)`.", '')
+    $lines += "Picks already made: $(@($Live.picked | ForEach-Object { $_.optionId }) -join ', ')"
+    $lines += ''
+    if (@($Plan).Count -gt 0) {
+        $best = $Plan[0]
+        $lines += "Best remaining route reaches every target **$($best.levelsAfterCreation) levels after creation**."
+        $lines += ''
+        $lines += '| Pick | Reward |'
+        $lines += '|---|---|'
+        $made = @($Live.picked).Count
+        $menuIds = @($best.remainingMenus)
+        for ($i = $made; $i -lt @($best.route).Count; $i++) {
+            $id = $best.route[$i]
+            $effect = ([string]$options[$id].effectText) -replace '\s*[\r\n]+\s*', '; ' -replace '\|', '/'
+            $menuLabel = if (($i - $made) -lt $menuIds.Count) { $menuIds[$i - $made] } else { '?' }
+            $lines += "| $($options[$id].text) ($menuLabel) | $effect |"
+        }
+        $lines += ''
+        $lines += '| Target | Level | Final focus | Final attribute |'
+        $lines += '|---|---|---|---|'
+        foreach ($target in @($Goal.targets)) {
+            $attribute = [string]@($Rules.skills | Where-Object { $_.id -eq $target.skill })[0].attributes[0]
+            $lines += "| $($target.skill) | $($target.level) | $($best.plan.focus[$target.skill]) | $attribute $($best.plan.attributes[$attribute]) |"
+        }
+    }
+    return ($lines -join "`n") + "`n"
 }
 
 function ConvertTo-TbgSortedMap {

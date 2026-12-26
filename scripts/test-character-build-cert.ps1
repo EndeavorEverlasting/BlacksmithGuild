@@ -50,6 +50,23 @@ $partial = $fixture | ConvertFrom-Json
 $partial.complete = $false
 Check 'incomplete capture is rejected' (Test-Throws { Assert-TbgCharacterRules $partial } 'incomplete')
 
+# Attach: a character creation that is already under way. No family probe in the rules.
+$attach = $fixture | ConvertFrom-Json
+$attach | Add-Member -NotePropertyName attach -NotePropertyValue $true -Force
+$attach.families = @()
+Check 'attach rules are accepted without families' (-not (Test-Throws { Assert-TbgCharacterRules $attach } 'families'))
+$order = @(Get-TbgMenuOrderFrom -Rules $attach -MenuId 'youth' | ForEach-Object { $_.id }) -join ','
+Check 'attach menu order starts at the current menu' ($order -eq 'youth,adult,age')
+$plan = @(Get-TbgAttachRoutePlan -Rules $attach -Goal $goal -Picked @('fam_rural') -CurrentMenuId 'youth' -Offered @('y_horses', 'y_people', 'y_staff'))
+Check 'attach plan keeps the picks already made' ($plan[0].route[0] -eq 'fam_rural')
+Check 'attach plan recommends an offered option' (@('y_horses', 'y_people', 'y_staff') -contains $plan[0].nextPick)
+Check 'attach plan fills every remaining menu' (@($plan[0].route).Count -eq 4 -and @($plan[0].remainingMenus).Count -eq 3)
+$narrow = @(Get-TbgAttachRoutePlan -Rules $attach -Goal $goal -Picked @('fam_rural') -CurrentMenuId 'youth' -Offered @('y_people'))
+Check 'attach plan stays inside the offered options' ($narrow[0].route[1] -eq 'y_people')
+$attachGoal = $goal | ConvertTo-Json -Depth 10 | ConvertFrom-Json
+$attachGoal.require = @('fam_town')
+Check 'attach plan rejects a required pick already passed' (Test-Throws { Get-TbgAttachRoutePlan -Rules $attach -Goal $attachGoal -Picked @('fam_rural') -CurrentMenuId 'youth' -Offered @('y_horses', 'y_people', 'y_staff') } 'No route')
+
 # Whole flow against a fake game, in a throwaway repository with a local remote.
 $temp = Join-Path ([IO.Path]::GetTempPath()) ('tbg-charcert-' + [guid]::NewGuid().ToString('N'))
 $savedProfile = $env:USERPROFILE

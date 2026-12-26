@@ -1,0 +1,92 @@
+{
+  "id": "execution-entry-points",
+  "schema": "tbg.execution-entry-points.contract.v1",
+  "schemaVersion": "TbgWorkflowContract.v1",
+  "status": "implementation_active",
+  "contextBanner": "[TBG | execution-entry-points | lane: launcher-lifecycle | live sessions]",
+  "lane": "launcher-lifecycle",
+  "authority": "docs/conventions/execution-entry-points.md",
+  "validator": "scripts/tbg/Test-TbgExecutionEntryPoints.ps1",
+  "purpose": "Name the only registered commands that start, drive, or stop a live Bannerlord session, and forbid ad-hoc launch, close, and second-game actions.",
+  "entryPoints": [
+    {
+      "id": "play-new-campaign",
+      "command": "Forge.cmd",
+      "script": "forge.ps1 -Launch -LaunchIntent play",
+      "launcherAutomation": true,
+      "writesLaunchIntent": "play",
+      "cutsceneSkip": "mod quickstart",
+      "autoCharacterCreation": true
+    },
+    {
+      "id": "continue-save",
+      "command": "ForgeContinue.cmd",
+      "script": "forge.ps1 -Launch -LaunchIntent continue",
+      "launcherAutomation": true,
+      "writesLaunchIntent": "continue",
+      "cutsceneSkip": "none needed",
+      "autoCharacterCreation": false
+    },
+    {
+      "id": "attach-character-creation",
+      "command": "RunCharacterBuildAttach.cmd",
+      "script": "scripts/run-character-build-attach.ps1",
+      "launcherAutomation": true,
+      "manualLaunchFlag": "-ManualLaunch",
+      "writesLaunchIntent": "play",
+      "cutsceneSkip": "mod quickstart",
+      "autoCharacterCreation": "attach route"
+    },
+    {
+      "id": "stop-session",
+      "command": "ForgeStop.cmd",
+      "script": "scripts/forge-stop.ps1",
+      "soft": "ForgeStop.cmd",
+      "force": "ForgeStop.cmd force",
+      "logs": "BlacksmithGuild_Launch.log"
+    },
+    {
+      "id": "compat-check",
+      "command": "ForgeGameUpdate.cmd",
+      "readOnly": true
+    }
+  ],
+  "preconditions": [
+    "no Bannerlord or launcher process exists before a launch (Get-BannerlordProcessDetection)",
+    "BlacksmithGuild is selected in Documents/Mount and Blade II Bannerlord/Configs/LauncherData.xml (operator authority; scripts never force-enable it)"
+  ],
+  "forbiddenAgentActions": [
+    "launch the game with a steam:// link, raw Steam window, launcher exe, Bannerlord.exe, or computer_launch_app",
+    "click New Campaign, Continue, Play, or a launcher dialog on the screen while a registered entry point owns it",
+    "start a second game or rerun Steam while Bannerlord or its launcher is running",
+    "press Alt+F4, send Escape/quit input, call CloseMainWindow, Stop-Process, taskkill, or click Exit/Quit to leave a session",
+    "ask the operator to click through launcher dialogs, cutscenes, main menu, or character creation that an entry point automates",
+    "force-enable the mod in LauncherData.xml",
+    "improvise another launch path when a registered entry point blocks"
+  ],
+  "blockedStates": {
+    "BLOCKED_GAME_RUNNING": "Bannerlord or its launcher is running; an agent must not start or stop it",
+    "BLOCKED_MOD_NOT_ENABLED": "BlacksmithGuild is not selected in the launcher; the operator enables it in the launcher Mods tab",
+    "BLOCKED_GAME_BUILD_UNVALIDATED": "the compatibility gate rejects the installed game build; the automatic launcher stays blocked"
+  },
+  "allowedScope": [
+    "run a registered entry point",
+    "read BlacksmithGuild_* artifacts and logs",
+    "read LauncherData.xml to check that the mod is selected"
+  ],
+  "forbiddenScope": [
+    "any launch or stop outside the registered entry points",
+    "editing LauncherData.xml",
+    "driving the game UI with computer use"
+  ],
+  "requiredArtifacts": [
+    "docs/conventions/execution-entry-points.md",
+    ".tbg/workflows/execution-entry-points.contract.json",
+    "scripts/tbg/Test-TbgExecutionEntryPoints.ps1"
+  ],
+  "validationCommands": [
+    "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgExecutionEntryPoints.ps1"
+  ],
+  "exitCodes": { "0": "all checks pass", "1": "at least one check failed" },
+  "proofBoundary": "This contract governs how agents operate a live session. It grants no gameplay, save, or certification authority by itself."
+}

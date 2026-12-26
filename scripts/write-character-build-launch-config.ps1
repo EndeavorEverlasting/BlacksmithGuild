@@ -1,7 +1,7 @@
 ﻿# Writes BlacksmithGuild_CharacterBuildVariantConfig.json for launch-mode separation (008C-Fix).
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('AgentHeadless', 'UserVisible', 'Replay')]
+    [ValidateSet('AgentHeadless', 'UserVisible', 'Replay', 'Attach')]
     [string]$Mode,
 
     [string]$BannerlordRoot,
@@ -11,7 +11,9 @@ param(
 
     [object]$Candidate,
 
-    [string]$BestJsonPath
+    [string]$BestJsonPath,
+
+    [string]$BuildPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -80,6 +82,28 @@ switch ($Mode) {
             catalogMode       = $false
             replayMode        = $false
             selectedBuildMode = 'AseraiTradeSmith'
+        }
+    }
+
+    'Attach' {
+        $attachBuildPath = if ($BestJsonPath) { $BestJsonPath } else { $BuildPath }
+        $build = $null
+        if ($attachBuildPath -and (Test-Path -LiteralPath $attachBuildPath)) {
+            $build = Get-Content -LiteralPath $attachBuildPath -Raw | ConvertFrom-Json
+        }
+
+        # Attach reads a character creation the player already started. The route stays empty until the
+        # analysis writes the remaining picks; the mod reloads the config file while creation is open.
+        $config = [ordered]@{
+            mode              = 'attach'
+            attachMode        = $true
+            visibleMode       = $false
+            decisionPauseMs   = 0
+            catalogMode       = $false
+            replayMode        = $false
+            candidateId       = if ($build) { $build.selectedCandidateId } else { $null }
+            selectedBuildMode = if ($build) { $build.selectedBuildMode } else { $null }
+            route             = @()
         }
     }
 

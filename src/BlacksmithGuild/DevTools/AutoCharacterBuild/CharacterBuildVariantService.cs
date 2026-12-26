@@ -31,6 +31,7 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
             CharacterBuildMutationAudit.ResetSession();
             CharacterCreationChoiceCatalogBuilder.ResetSession();
             CharacterRulesCapture.ResetSession();
+            CharacterCreationAttachService.ResetSession();
             CharacterVisibleReplayService.ResetSession();
         }
 

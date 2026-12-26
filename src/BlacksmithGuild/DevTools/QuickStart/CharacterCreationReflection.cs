@@ -539,6 +539,115 @@ namespace BlacksmithGuild.DevTools.QuickStart
             }
         }
 
+        /// <summary>The live character creation manager, or null when creation is not the active screen.</summary>
+        public static object GetActiveCharacterCreationManager()
+        {
+            var stateType = StateType;
+            if (stateType == null)
+            {
+                return null;
+            }
+
+            object state;
+            try
+            {
+                state = GameStateManager.Current?.ActiveState;
+            }
+            catch
+            {
+                return null;
+            }
+
+            if (state == null || state.GetType() != stateType)
+            {
+                return null;
+            }
+
+            return GetManager(state);
+        }
+
+        public static bool HasNarrativeMenu(object manager)
+        {
+            return manager != null && GetCurrentMenuObject(manager) != null;
+        }
+
+        public static string GetNarrativeMenuId(object manager)
+        {
+            var menu = manager == null ? null : GetCurrentMenuObject(manager);
+            return menu == null ? null : GetMenuId(menu);
+        }
+
+        public static List<object> GetNarrativeMenuOptions(object manager)
+        {
+            var menu = manager == null ? null : GetCurrentMenuObject(manager);
+            return menu == null ? new List<object>() : GetSuitableMenuOptions(manager, menu);
+        }
+
+        public static string DescribeOptionId(object option)
+        {
+            return DescribeNarrativeOption(option);
+        }
+
+        /// <summary>The picks the player or the mod already made, in menu order.</summary>
+        public static List<KeyValuePair<string, string>> GetNarrativeSelections(object manager)
+        {
+            var result = new List<KeyValuePair<string, string>>();
+            var selected = GetSelectedOptions(manager);
+            if (selected == null)
+            {
+                return result;
+            }
+
+            foreach (DictionaryEntry entry in selected)
+            {
+                var menuId = GetMenuId(entry.Key);
+                var optionId = DescribeNarrativeOption(entry.Value);
+                if (!string.IsNullOrWhiteSpace(menuId) && !string.IsNullOrWhiteSpace(optionId))
+                {
+                    result.Add(new KeyValuePair<string, string>(menuId, optionId));
+                }
+            }
+
+            return result;
+        }
+
+        public static bool TrySelectNarrativeOption(object manager, object option, string menuId)
+        {
+            if (manager == null || option == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                InvokeNarrativeSelection(manager, option, menuId);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                GuildLog.Info($"[TBG QUICKSTART] select option failed menu={menuId}: {ex.Message}", showInGame: false);
+                return false;
+            }
+        }
+
+        /// <summary>Moves to the menu that follows the current selection, as the Next button does.</summary>
+        public static void TryAdvanceSelectedNarrativeMenu(object manager)
+        {
+            var currentMenu = manager == null ? null : GetCurrentMenuObject(manager);
+            if (currentMenu == null)
+            {
+                return;
+            }
+
+            var progressed = false;
+            TryAdvanceFromSelectedMenu(
+                manager,
+                currentMenu,
+                GetMenuId(currentMenu),
+                GetFieldString(currentMenu, "OutputMenuId") ?? "unknown",
+                ref progressed);
+        }
+
         private static Type EnsureBindings()
         {
             if (_stateType != null)

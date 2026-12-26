@@ -25,6 +25,7 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
         public int DecisionPauseMs { get; set; } = 750;
         public bool CatalogMode { get; set; }
         public bool ReplayMode { get; set; }
+        public bool AttachMode { get; set; }
         public string TestSavePrefix { get; set; } = "BSG_ASR_TEST_";
         public string TestSaveName { get; set; }
         public double Score { get; set; }
@@ -39,6 +40,7 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
         private static readonly string ConfigPath = Path.Combine(BasePath.Name, ConfigFileName);
         private static CharacterBuildVariantConfig _activeConfig;
         private static bool _appliedRuntimeFlags;
+        private static DateTime _configWriteUtc = DateTime.MinValue;
 
         public static CharacterBuildVariantConfig ActiveConfig => _activeConfig;
 
@@ -55,6 +57,40 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
         public static bool IsReplayMode =>
             _activeConfig != null && _activeConfig.ReplayMode;
 
+        public static bool IsAttachMode =>
+            _activeConfig != null
+            && (_activeConfig.AttachMode || string.Equals(_activeConfig.Mode, "attach", StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>Picks up a route written after the game started, without a restart.</summary>
+        public static bool TryReloadIfChanged()
+        {
+            try
+            {
+                if (!File.Exists(ConfigPath))
+                {
+                    return false;
+                }
+
+                var stamp = File.GetLastWriteTimeUtc(ConfigPath);
+                if (stamp == _configWriteUtc)
+                {
+                    return false;
+                }
+
+                _configWriteUtc = stamp;
+                _activeConfig = ParseConfig(File.ReadAllText(ConfigPath));
+                GuildLog.Info(
+                    $"[TBG CHARACTER] variant config reloaded mode={_activeConfig.Mode} routeSteps={_activeConfig.Route.Count}",
+                    showInGame: false);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                GuildLog.Info($"[TBG CHARACTER] variant config reload failed: {ex.Message}", showInGame: false);
+                return false;
+            }
+        }
+
         public static void TryLoadAtStartup()
         {
             _activeConfig = null;
@@ -68,6 +104,7 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
             try
             {
                 _activeConfig = ParseConfig(File.ReadAllText(ConfigPath));
+                _configWriteUtc = File.GetLastWriteTimeUtc(ConfigPath);
                 ApplyRuntimeFlags();
                 GuildLog.Info(
                     $"[TBG CHARACTER] variant config loaded mode={_activeConfig.Mode} routeSteps={_activeConfig.Route.Count}",
@@ -100,6 +137,17 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
             _appliedRuntimeFlags = true;
             DevToolsConfig.LegitimacyMode = CharacterLegitimacyMode.VanillaLegit;
             DevToolsConfig.AutoApplyCharacterBuild = false;
+
+            if (_activeConfig.AttachMode || string.Equals(_activeConfig.Mode, "attach", StringComparison.OrdinalIgnoreCase))
+            {
+                // Attach never starts a campaign or auto-advances: the player is already in character creation.
+                DevToolsConfig.AutoSkipCharacterCreation = false;
+                DevToolsConfig.AutoLoadDevSave = false;
+                DevToolsConfig.AutoLaunchFromMainMenu = false;
+                DevToolsConfig.CharacterBuildCatalogMode = false;
+                DevToolsConfig.CharacterCreationVisibleMode = false;
+                return;
+            }
 
             if (_activeConfig.CatalogMode || string.Equals(_activeConfig.Mode, "catalog", StringComparison.OrdinalIgnoreCase))
             {
@@ -150,6 +198,8 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
             config.TestSaveName = ReadString(json, "testSaveName");
             config.BlockedReason = ReadString(json, "blockedReason");
             config.CatalogMode = ReadBool(json, "catalogMode");
+            config.AttachMode = ReadBool(json, "attachMode")
+                || string.Equals(config.Mode, "attach", StringComparison.OrdinalIgnoreCase);
             config.ReplayMode = ReadBool(json, "replayMode")
                 || string.Equals(config.Mode, "replay", StringComparison.OrdinalIgnoreCase);
             config.VisibleMode = ReadBool(json, "visibleMode");

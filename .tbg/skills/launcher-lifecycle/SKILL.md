@@ -29,7 +29,8 @@ description: Own ForgeStop-first conditions, build and deploy handoff, Bannerlor
 ## Read first
 
 1. `AGENTS.md`
-2. `.tbg/skills/manifest.json`
+2. `docs/conventions/execution-entry-points.md` and `.tbg/workflows/execution-entry-points.contract.json`
+3. `.tbg/skills/manifest.json`
 3. `.tbg/workflows/runtime-context-continuity.contract.json`
 4. `.tbg/workflows/launcher-to-campaign-event-continuity.contract.json`
 5. `ForgeStop.cmd`
