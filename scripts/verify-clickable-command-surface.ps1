@@ -100,6 +100,16 @@ Assert-Contains -Path 'docs/launch-and-doc-index.md' -Pattern 'Run-FoodAdvisory.
 Assert-Contains -Path 'docs/launch-and-doc-index.md' -Pattern 'AnalyzeFood'
 Assert-Contains -Path 'docs/launch-and-doc-index.md' -Pattern 'Food check'
 Assert-Contains -Path 'docs/launch-and-doc-index.md' -Pattern 'Game compatibility check'
+Assert-Contains -Path 'docs/launch-and-doc-index.md' -Pattern 'Grant-TbgHeroPoints.cmd'
 Assert-Contains -Path 'docs/launch-and-doc-index.md' -Pattern 'Click:'
+Assert-Contains -Path 'Grant-TbgHeroPoints.cmd' -Pattern 'Invoke-TbgHeroPoints.ps1'
+Assert-Contains -Path 'Grant-TbgHeroPoints.cmd' -Pattern '-ViaInbox'
+Assert-Contains -Path 'scripts/tbg/Invoke-TbgHeroPoints.ps1' -Pattern 'campaign.add_attribute_points_to_hero'
+Assert-Contains -Path 'scripts/tbg/Invoke-TbgHeroPoints.ps1' -Pattern 'campaign.add_focus_points_to_hero'
+Assert-Contains -Path 'scripts/tbg/Invoke-TbgHeroPoints.ps1' -Pattern 'GrantProgressionPoints'
+Assert-Contains -Path 'scripts/dev-command-names.ps1' -Pattern "'GrantProgressionPoints'"
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/DevCommandRegistry.cs' -Pattern 'GrantProgressionPointsCommand'
+Assert-Contains -Path 'docs/clickable-command-surface.md' -Pattern 'Grant-TbgHeroPoints.cmd'
+Assert-Contains -Path 'docs/clickable-command-surface.md' -Pattern 'add_attribute_points_to_hero'
 
 Write-Host 'Clickable command surface contract: PASS'

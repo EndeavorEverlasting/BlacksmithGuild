@@ -34,6 +34,7 @@ Before telling a user to run a PowerShell inbox command directly:
 | `ForgeStop.cmd` | stop game process | Unsaved progress risk | process state | Emergency/cleanup stop |
 | `Run-MarketIntel.cmd` | `MarketSnapshotNow` | No | `BlacksmithGuild_MarketIntel.json` | Read-only market action plan |
 | `Run-FoodAdvisory.cmd` | `AnalyzeFood` | No | `BlacksmithGuild_FoodAdvisory.json` | Direct read-only Food runway/diversity/candidate advisory |
+| `Grant-TbgHeroPoints.cmd` | native console `campaign.add_attribute_points_to_hero` / `campaign.add_focus_points_to_hero`, or `-ViaInbox` → `GrantProgressionPoints` | Yes — adds unspent attribute/focus points | Character screen / `BlacksmithGuild_PointsGrant.json` | Choose any N unspent attribute/focus points for the main hero |
 | `Run-FoodGovernorCheck.cmd` | compatibility alias to `Run-FoodAdvisory.cmd` | No | `BlacksmithGuild_FoodAdvisory.json` | Backward-compatible old Food wrapper name |
 | `Run-HorseMarketIntel.cmd` | `AnalyzeHorseMarket` | No | `BlacksmithGuild_HorseMarketIntel.json` | Read-only pack/horse/capacity intel |
 | `Run-GuildLoopAdvisory.cmd` | `RunGuildLoopNow` | No | `BlacksmithGuild_GuildLoopReport.json` | Advisory market + forge + crew plan |
@@ -86,6 +87,20 @@ Inspect:
 Current limit: Food can analyze runway, diversity, candidates, read-only market stock, matches, and proof gates. It still does not perform automated food acquisition. Do not promise food provisioning until a proven vanilla food action path exists.
 
 `Run-FoodGovernorCheck.cmd` remains only as a compatibility alias. New work should prefer `Run-FoodAdvisory.cmd` and `AnalyzeFood`.
+
+---
+
+## Hero points (attribute / focus)
+
+Use `Grant-TbgHeroPoints.cmd` to choose any unspent attribute/focus amount:
+
+```powershell
+.\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100
+.\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100 -ViaInbox
+.\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100 -DryRun
+```
+
+The default path sends native Bannerlord console commands `campaign.add_attribute_points_to_hero <N>` and `campaign.add_focus_points_to_hero <N>` from the campaign map; the game stays open and focus returns to your previous window. Close town/inventory screens first; the wrapper refuses when `session.readinessSurface` is not `map_surface`. `-ViaInbox` writes `BlacksmithGuild_PointsGrant.json` and sends TBG command `GrantProgressionPoints` (requires reload). Each pool accepts 1,000,000 per call and can be raised repeatedly. See [in-game-surfaces.md](in-game-surfaces.md#choose-any-number-of-unspent-points).
 
 ---
 

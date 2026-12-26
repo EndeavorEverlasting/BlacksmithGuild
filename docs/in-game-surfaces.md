@@ -128,6 +128,30 @@ Most `[TBG TEST]` detail is **file-only** (`showInGame: false`). Use `Blacksmith
 | `config.cheat_mode 1` | Enable if commands are rejected |
 | `campaign.change_main_hero_gold 100000` | Sanity-check gold outside F11 / inbox |
 | `campaign.add_skill_xp_to_hero Crafting 10000` | Sanity-check smithing XP (verify syntax on your game version) |
+| `campaign.add_attribute_points_to_hero <N>` | Add N unspent attribute points to the main hero |
+| `campaign.add_focus_points_to_hero <N>` | Add N unspent focus points to the main hero |
+
+### Choose any number of unspent points
+
+Use the checked-in wrapper for the native console path (no reload needed; run on the **campaign map** with town/inventory screens closed; game stays open):
+
+```powershell
+.\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100
+```
+
+It focuses Bannerlord briefly, pastes the commands into the console via the clipboard (so command letters do not trigger game hotkeys), sends `config.cheat_mode 1`, `campaign.add_attribute_points_to_hero <N>`, and/or `campaign.add_focus_points_to_hero <N>`, closes the console, and restores your previous foreground window. Each pool accepts 1..1,000,000 per call and can be raised repeatedly. Use `-DryRun` to print the commands without sending them. Set `TBG_NO_PAUSE=1` to skip the wrapper pause. The wrapper refuses to send when `BlacksmithGuild_Status.json` reports a non-map `session.readinessSurface`; close town/inventory screens and return to the map first. Native console output confirms each grant (`<N> attribute points added to the ...` / `<N> focus points added to the ...`), and the Character screen shows the unspent pools.
+
+The repository-native path uses TBG dev command `GrantProgressionPoints` (no hotkey; inbox only) with `<Bannerlord install>\BlacksmithGuild_PointsGrant.json`:
+
+```json
+{ "addAttributePoints": 100, "addFocusPoints": 100 }
+```
+
+```powershell
+.\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100 -ViaInbox
+```
+
+`-ViaInbox` writes that file and sends `GrantProgressionPoints` through `forge.ps1`. It requires a campaign map and a reload that includes `GrantProgressionPoints`; the value is capped at 1,000,000 unspent points per pool. The command logs before/after unspent totals in `BlacksmithGuild_Phase1.log` and sets test `GrantProgressionPoints` in `BlacksmithGuild_Status.json`.
 
 **Do not use the console for sprint certification.** Use TBG dev commands + `BlacksmithGuild_Status.json`.
 
@@ -158,6 +182,7 @@ Achievements are disabled with unofficial modules. Console commands can corrupt 
 .\forge.ps1 -Certify -Wait              # Sprint 001 (6 checks)
 .\forge.ps1 -CertifyProgression -Wait   # Sprint 002 (4 checks)
 .\forge.ps1 -Command ShowForgeStatus -Wait
+.\forge.ps1 -Command GrantProgressionPoints -Wait   # reads BlacksmithGuild_PointsGrant.json (after reload)
 .\forge.ps1 -Check -SkipInstall
 ```
 

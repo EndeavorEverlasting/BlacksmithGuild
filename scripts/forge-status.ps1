@@ -380,6 +380,7 @@ function Get-MutationDevCommands {
         'AddSmithingXp',
         'AddSmithingFocus',
         'AddEnduranceAttribute',
+        'GrantProgressionPoints',
         'ApplyAutoCharacterBuild'
     )
 }

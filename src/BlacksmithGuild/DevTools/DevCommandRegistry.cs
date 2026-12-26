@@ -37,6 +37,7 @@ namespace BlacksmithGuild.DevTools
                 CharacterProgressionTestScenarios.AddSmithingXpCommand,
                 CharacterProgressionTestScenarios.AddSmithingFocusCommand,
                 CharacterProgressionTestScenarios.AddEnduranceAttributeCommand,
+                CharacterProgressionTestScenarios.GrantProgressionPointsCommand,
                 TreasuryDeltaWatchService.TreasurySnapshotNowCommand,
                 ForgeRecommendationService.RankForgeCandidatesCommand,
                 ForgeRecommendationService.SetForgeCandidateSourceStubCommand,

@@ -496,6 +496,7 @@ namespace BlacksmithGuild.DevTools
                 || commandName == CharacterProgressionTestScenarios.AddSmithingXpCommand
                 || commandName == CharacterProgressionTestScenarios.AddSmithingFocusCommand
                 || commandName == CharacterProgressionTestScenarios.AddEnduranceAttributeCommand
+                || commandName == CharacterProgressionTestScenarios.GrantProgressionPointsCommand
                 || commandName == AutoCharacterBuildService.ApplyAutoCharacterBuildCommand
                 || commandName == DevSaveService.SaveDevStartSaveNowCommand
                 || commandName == AutoTravelService.AutoTravelToRecommendedCommand
@@ -522,6 +523,7 @@ namespace BlacksmithGuild.DevTools
                 || commandName == CharacterProgressionTestScenarios.AddSmithingXpCommand
                 || commandName == CharacterProgressionTestScenarios.AddSmithingFocusCommand
                 || commandName == CharacterProgressionTestScenarios.AddEnduranceAttributeCommand
+                || commandName == CharacterProgressionTestScenarios.GrantProgressionPointsCommand
                 || commandName == AutoCharacterBuildService.ApplyAutoCharacterBuildCommand
                 || commandName == DevSaveService.SaveDevStartSaveNowCommand
                 || commandName == SmithingSafeActionService.RunSmithingSafeActionNowCommand
@@ -568,6 +570,8 @@ namespace BlacksmithGuild.DevTools
                     return CharacterProgressionTestScenarios.RunAddSmithingFocusOnly();
                 case CharacterProgressionTestScenarios.AddEnduranceAttributeCommand:
                     return CharacterProgressionTestScenarios.RunAddEnduranceAttributeOnly();
+                case CharacterProgressionTestScenarios.GrantProgressionPointsCommand:
+                    return CharacterProgressionTestScenarios.RunGrantProgressionPoints();
                 case TreasuryDeltaWatchService.TreasurySnapshotNowCommand:
                     return TreasuryDeltaWatchService.RunSnapshotNow()
                         ? DevCommandResult.Success

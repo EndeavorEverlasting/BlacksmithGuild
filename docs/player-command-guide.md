@@ -60,6 +60,8 @@ If `-Wait` times out, you are not on the map yet — use **hotkeys** (Ctrl+Alt+M
 |------|---------------|-------------------|-------------|----------------|
 | Status | **F7** | `.\forge.ps1 -Command ShowForgeStatus -Wait` | `BlacksmithGuild_Status.json` | Mod loaded, map phase, cert state, last command |
 | Command list | **F8** (`ListScenarios`) | — (F8 writes surface) | `BlacksmithGuild_CommandSurface.json` | All hotkeys + inbox commands + Stage D exposed |
+| Hero points (instant) | **Alt+`** console on campaign map, or wrapper | `.\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100` | — (check Character screen or console history) | Adds chosen unspent attribute/focus points to main hero now via native console; run on campaign map, no reload needed |
+| Hero points (TBG inbox) | — | `.\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100 -ViaInbox` | `BlacksmithGuild_PointsGrant.json` | Grants chosen unspent attribute/focus points through `GrantProgressionPoints` after mod reload |
 | Market intel | **Ctrl+Alt+M** | `.\forge.ps1 -Command MarketSnapshotNow -Wait` | `BlacksmithGuild_MarketIntel.json` | Nearest towns, spreads, buy/sell action plan |
 | Horse market intel | — | `.\forge.ps1 -Command AnalyzeHorseMarket -Wait` | `BlacksmithGuild_HorseMarketIntel.json` | Read-only capacity buffer + pack/war mount buy/hold/sell advice |
 | Horse market replay | — | `.\forge.ps1 -Command ShowHorseMarketIntel -Wait` | Same (cached) | Re-displays last scan on **campaign map** without re-scan |

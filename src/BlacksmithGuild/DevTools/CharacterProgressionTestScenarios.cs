@@ -1,5 +1,10 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Text.RegularExpressions;
 using BlacksmithGuild;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.Library;
 
 namespace BlacksmithGuild.DevTools
 {
@@ -9,6 +14,8 @@ namespace BlacksmithGuild.DevTools
         public const string AddSmithingXpCommand = "AddSmithingXp";
         public const string AddSmithingFocusCommand = "AddSmithingFocus";
         public const string AddEnduranceAttributeCommand = "AddEnduranceAttribute";
+        public const string GrantProgressionPointsCommand = "GrantProgressionPoints";
+        public const string PointsGrantFileName = "BlacksmithGuild_PointsGrant.json";
         public const int SmithingXpDelta = 10_000;
         public const int SmithingFocusDelta = 3;
         public const int EnduranceAttributeDelta = 1;
@@ -190,6 +197,121 @@ namespace BlacksmithGuild.DevTools
 
             DebugLogger.Test("FAIL — endurance unchanged.");
             return DevCommandResult.Failed;
+        }
+
+        public static DevCommandResult RunGrantProgressionPoints()
+        {
+            var hero = Hero.MainHero;
+            DebugLogger.Test($"Command: {GrantProgressionPointsCommand}");
+
+            if (hero?.HeroDeveloper == null)
+            {
+                DebugLogger.Test("FAIL — HeroDeveloper unavailable.");
+                ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", "HeroDeveloper unavailable");
+                return DevCommandResult.Failed;
+            }
+
+            var grantPath = Path.Combine(BasePath.Name, PointsGrantFileName);
+            int attributePoints;
+            int focusPoints;
+            try
+            {
+                if (!File.Exists(grantPath))
+                {
+                    DebugLogger.Test($"FAIL — grant file not found: {grantPath}");
+                    ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", "Grant file not found");
+                    return DevCommandResult.Failed;
+                }
+
+                var raw = File.ReadAllText(grantPath);
+                attributePoints = ReadJsonInt(raw, "addAttributePoints");
+                focusPoints = ReadJsonInt(raw, "addFocusPoints");
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test($"FAIL — could not read grant file: {ex.Message}");
+                ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", "Grant file unreadable");
+                return DevCommandResult.Failed;
+            }
+
+            if (attributePoints < 0 || focusPoints < 0 ||
+                attributePoints > HeroProgressionDevTools.MaxGrantPoints ||
+                focusPoints > HeroProgressionDevTools.MaxGrantPoints ||
+                (attributePoints == 0 && focusPoints == 0))
+            {
+                DebugLogger.Test("FAIL — grant values must be 0..1,000,000, with at least one above 0.");
+                ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", "Invalid grant values");
+                return DevCommandResult.Failed;
+            }
+
+            var before = CharacterProgressionSnapshot.Capture(hero);
+            before.Log("Points before");
+            if (!before.UnspentAttributeAvailable || !before.UnspentFocusAvailable)
+            {
+                DebugLogger.Test("FAIL — unspent point snapshot unavailable.");
+                ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", "Unspent point snapshot unavailable");
+                return DevCommandResult.Failed;
+            }
+
+            if (attributePoints > 0 && !HeroProgressionDevTools.AddUnspentAttributePoints(hero, attributePoints))
+            {
+                DebugLogger.Test("FAIL — could not add unspent attribute points.");
+                ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", "Attribute point grant failed");
+                return DevCommandResult.Failed;
+            }
+
+            if (focusPoints > 0 && !HeroProgressionDevTools.AddUnspentFocusPoints(hero, focusPoints))
+            {
+                DebugLogger.Test("FAIL — could not add unspent focus points.");
+                ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", "Focus point grant failed");
+                return DevCommandResult.Failed;
+            }
+
+            var after = CharacterProgressionSnapshot.Capture(hero);
+            after.Log("Points after");
+            var expectedAttributes = Math.Min(
+                HeroProgressionDevTools.MaxUnspentPoints,
+                before.UnspentAttributePoints + attributePoints);
+            var expectedFocus = Math.Min(
+                HeroProgressionDevTools.MaxUnspentPoints,
+                before.UnspentFocusPoints + focusPoints);
+            if (attributePoints > 0 && after.UnspentAttributePoints != expectedAttributes)
+            {
+                DebugLogger.Test($"FAIL — unspent attribute points after={after.UnspentAttributePoints}, expected={expectedAttributes}.");
+                ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", "Attribute point total mismatch");
+                return DevCommandResult.Failed;
+            }
+
+            if (focusPoints > 0 && after.UnspentFocusPoints != expectedFocus)
+            {
+                DebugLogger.Test($"FAIL — unspent focus points after={after.UnspentFocusPoints}, expected={expectedFocus}.");
+                ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", "Focus point total mismatch");
+                return DevCommandResult.Failed;
+            }
+
+            DebugLogger.Test($"PASS — added attribute +{attributePoints}, focus +{focusPoints} (cap {HeroProgressionDevTools.MaxUnspentPoints:N0} per pool).");
+            ForgeStatus.SetTest(GrantProgressionPointsCommand, "PASS");
+            return DevCommandResult.Success;
+        }
+
+        private static int ReadJsonInt(string raw, string name)
+        {
+            var match = Regex.Match(
+                raw ?? string.Empty,
+                "\"" + Regex.Escape(name) + "\"\\s*:\\s*(-?\\d+)",
+                RegexOptions.IgnoreCase);
+            if (!match.Success)
+            {
+                return 0;
+            }
+
+            int value;
+            if (!int.TryParse(match.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out value))
+            {
+                throw new InvalidOperationException($"Invalid integer for {name}.");
+            }
+
+            return value;
         }
     }
 }

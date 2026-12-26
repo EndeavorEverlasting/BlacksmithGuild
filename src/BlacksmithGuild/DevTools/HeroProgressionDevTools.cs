@@ -7,6 +7,8 @@ namespace BlacksmithGuild.DevTools
     {
         private const int SkillXpChunk = 5_000;
         private const int MaxSkillXpIterations = 50;
+        public const int MaxGrantPoints = 1_000_000;
+        public const int MaxUnspentPoints = 1_000_000;
 
         public static bool AddSmithingXp(Hero hero, float xpDelta)
         {
@@ -24,6 +26,48 @@ namespace BlacksmithGuild.DevTools
                 hero,
                 DefaultCharacterAttributes.Endurance,
                 GetCurrentAttribute(hero, DefaultCharacterAttributes.Endurance) + attributeDelta);
+        }
+
+        public static bool AddUnspentAttributePoints(Hero hero, int amount)
+        {
+            if (hero?.HeroDeveloper == null || amount < 0 || amount > MaxGrantPoints)
+            {
+                return false;
+            }
+
+            try
+            {
+                hero.HeroDeveloper.UnspentAttributePoints = ClampAdd(hero.HeroDeveloper.UnspentAttributePoints, amount);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static bool AddUnspentFocusPoints(Hero hero, int amount)
+        {
+            if (hero?.HeroDeveloper == null || amount < 0 || amount > MaxGrantPoints)
+            {
+                return false;
+            }
+
+            try
+            {
+                hero.HeroDeveloper.UnspentFocusPoints = ClampAdd(hero.HeroDeveloper.UnspentFocusPoints, amount);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static int ClampAdd(int current, int amount)
+        {
+            var next = (long)current + amount;
+            return next > MaxUnspentPoints ? MaxUnspentPoints : (int)next;
         }
 
         public static bool AddSkillXp(Hero hero, SkillObject skill, float xpDelta)

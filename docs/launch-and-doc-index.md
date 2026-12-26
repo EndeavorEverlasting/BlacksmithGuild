@@ -171,6 +171,14 @@ Inspect `BlacksmithGuild_FoodAdvisory.json` for food runway, diversity, forecast
 
 ---
 
+## Hero attribute/focus points (any amount)
+
+- Instant, no reload: `Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100` (campaign map; native console; briefly focuses Bannerlord and restores focus; game stays open).
+- TBG inbox path: add `-ViaInbox` (writes `BlacksmithGuild_PointsGrant.json`, sends `GrantProgressionPoints`; requires reload).
+- Details: [in-game-surfaces.md](in-game-surfaces.md#choose-any-number-of-unspent-points) and [clickable-command-surface.md](clickable-command-surface.md#hero-points-attribute--focus).
+
+---
+
 ## One-line cheat sheet
 
 ```text
@@ -178,6 +186,7 @@ First:    docs/first-test-after-clone.md
 Compat:   ForgeGameUpdate.cmd (metadata-only; required before fresh runtime proof)
 Launch:   ForgeContinue.cmd (daily) | Forge.cmd (new) | tools/LaunchControl/Launch-Control.cmd
 Ready:    F7 → campaignReady: true
+Points:   Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100
 Click:    Run-MarketIntel.cmd | Run-FoodAdvisory.cmd | Run-HorseMarketIntel.cmd | Run-GuildLoopAdvisory.cmd
 Plan:     docs/plans/click-first-command-surface.plan.md
 Evidence: Run-ExportEvidence.cmd → docs/evidence/latest/

@@ -29,6 +29,7 @@ namespace BlacksmithGuild.DevTools
             CharacterProgressionTestScenarios.AddSmithingXpCommand,
             CharacterProgressionTestScenarios.AddSmithingFocusCommand,
             CharacterProgressionTestScenarios.AddEnduranceAttributeCommand,
+            CharacterProgressionTestScenarios.GrantProgressionPointsCommand,
             AutoCharacterBuild.AutoCharacterBuildService.ApplyAutoCharacterBuildCommand,
             SmithingSafeActionService.RunSmithingSafeActionNowCommand,
             BlacksmithAutomationService.RunBlacksmithAutomationNowCommand,
