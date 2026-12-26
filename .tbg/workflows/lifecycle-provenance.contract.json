@@ -1,0 +1,79 @@
+{
+  "schema": "tbg.lifecycle-provenance/v1",
+  "meaning": "Typed, chained provenance for every TBG lifecycle decision that replaces agent judgement: parent objective, lifecycle, stage, rule and version, canonical input digest, actor authority, baseline, shadow parity, effect, readback, proof ceiling, and evidence refs.",
+  "upstreamStandard": [
+    "MoonWake skills/twelfth-gear/SKILL.md provenance obligations",
+    "MoonWake docs/agent/WORKFLOW-STRANGLER-GOVERNANCE.md no raw private data in git"
+  ],
+  "entrypoint": "Invoke-LifecycleProvenance.cmd",
+  "library": "scripts/tbg/TbgLifecycleProvenance.ps1",
+  "cli": "scripts/tbg/Invoke-TbgLifecycleProvenance.ps1",
+  "inputSchema": "tbg.lifecycle-provenance.input/v1",
+  "actions": [
+    "record",
+    "verify",
+    "show"
+  ],
+  "privateLedger": "artifacts/provenance/lifecycle-provenance.jsonl",
+  "digest": {
+    "algorithm": "SHA-256",
+    "encoding": "lowercase hex",
+    "canonicalJson": "sorted object keys, compact separators, UTF-8",
+    "recordDigestField": "recordDigest",
+    "previousField": "prevRecordDigest",
+    "genesis": "GENESIS",
+    "chainRule": "prevRecordDigest of record N equals recordDigest of record N-1; recordDigest is digest of the record without recordDigest"
+  },
+  "actorAuthorities": [
+    "DETERMINISTIC_CODE",
+    "QUALIFIED_DECISION_MODEL",
+    "OPERATOR_AUTHORITY",
+    "AGENT_ATTESTED"
+  ],
+  "shadowParityValues": [
+    "NOT_APPLICABLE",
+    "NOT_RUN",
+    "MATCH",
+    "MISMATCH"
+  ],
+  "readbackStatusValues": [
+    "NOT_OBSERVED",
+    "OBSERVED",
+    "UNKNOWN"
+  ],
+  "requiredFields": [
+    "parentRef",
+    "lifecycle",
+    "stage",
+    "ruleId",
+    "ruleVersion",
+    "inputDigest",
+    "decision",
+    "actorAuthority",
+    "baseline",
+    "shadowParity",
+    "effect",
+    "readbackStatus",
+    "proofCeiling",
+    "evidenceRefs"
+  ],
+  "forbiddenRawFields": [
+    "rawUiText",
+    "screenshot",
+    "screenshotBase64",
+    "windowTitle",
+    "credentials",
+    "secret",
+    "token",
+    "clientData",
+    "privatePath",
+    "apiKey"
+  ],
+  "producers": [
+    "Invoke-TbgBootPlan.cmd -RecordProvenance (stage boot-decision, ruleId TBG-BOOT-*)",
+    "Twelfth-Gear route witness and sprint closeout records"
+  ],
+  "doc": "docs/conventions/lifecycle-provenance.md",
+  "validator": "scripts/tbg/Test-TbgStranglerBootProvenance.ps1",
+  "proofCeiling": "SOURCE_LEVEL_CHAIN_INTEGRITY_NOT_LIVE_HOST_CERTIFICATION"
+}

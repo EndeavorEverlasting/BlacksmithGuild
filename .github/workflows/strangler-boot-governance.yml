@@ -1,0 +1,55 @@
+name: strangler-boot-governance
+
+on:
+  push:
+    paths:
+      - 'docs/conventions/workflow-strangler.md'
+      - 'docs/conventions/lifecycle-provenance.md'
+      - 'docs/conventions/boot-lifecycle.md'
+      - '.tbg/workflows/workflow-strangler.contract.json'
+      - '.tbg/workflows/lifecycle-provenance.contract.json'
+      - '.tbg/workflows/boot-lifecycle.contract.json'
+      - '.tbg/skills/workflow-strangler/**'
+      - '.tbg/skills/boot-lifecycle/**'
+      - '.tbg/skills/manifest.json'
+      - 'scripts/tbg/TbgLifecycleProvenance.ps1'
+      - 'scripts/tbg/Invoke-TbgLifecycleProvenance.ps1'
+      - 'scripts/tbg/Invoke-TbgWorkflowStrangler.ps1'
+      - 'scripts/tbg/TbgBootPlanner.ps1'
+      - 'scripts/tbg/Invoke-TbgBootPlan.ps1'
+      - 'scripts/tbg/Test-TbgStranglerBootProvenance.ps1'
+      - 'Invoke-WorkflowStrangler.cmd'
+      - 'Invoke-LifecycleProvenance.cmd'
+      - 'Invoke-TbgBootPlan.cmd'
+  pull_request:
+    paths:
+      - 'docs/conventions/workflow-strangler.md'
+      - 'docs/conventions/lifecycle-provenance.md'
+      - 'docs/conventions/boot-lifecycle.md'
+      - '.tbg/workflows/workflow-strangler.contract.json'
+      - '.tbg/workflows/lifecycle-provenance.contract.json'
+      - '.tbg/workflows/boot-lifecycle.contract.json'
+      - '.tbg/skills/workflow-strangler/**'
+      - '.tbg/skills/boot-lifecycle/**'
+      - '.tbg/skills/manifest.json'
+      - 'scripts/tbg/TbgLifecycleProvenance.ps1'
+      - 'scripts/tbg/Invoke-TbgLifecycleProvenance.ps1'
+      - 'scripts/tbg/Invoke-TbgWorkflowStrangler.ps1'
+      - 'scripts/tbg/TbgBootPlanner.ps1'
+      - 'scripts/tbg/Invoke-TbgBootPlan.ps1'
+      - 'scripts/tbg/Test-TbgStranglerBootProvenance.ps1'
+      - 'Invoke-WorkflowStrangler.cmd'
+      - 'Invoke-LifecycleProvenance.cmd'
+      - 'Invoke-TbgBootPlan.cmd'
+
+jobs:
+  strangler-boot-governance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Static and policy validation
+        shell: pwsh
+        run: ./scripts/tbg/Test-TbgStranglerBootProvenance.ps1
+      - name: Skill routing
+        shell: pwsh
+        run: ./scripts/tbg/Test-TbgSkillRouting.ps1

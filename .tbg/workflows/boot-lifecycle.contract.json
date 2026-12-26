@@ -1,0 +1,75 @@
+{
+  "schema": "tbg.boot-lifecycle/v1",
+  "meaning": "Deterministic decision table for booting Bannerlord: one observed boot state maps to exactly one next coded action (rule id, primitive, lifecycle) without agent screen judgement.",
+  "stateSchema": "tbg.boot-state/v1",
+  "decisionSchema": "tbg.boot-plan.decision/v1",
+  "entrypoint": "Invoke-TbgBootPlan.cmd",
+  "library": "scripts/tbg/TbgBootPlanner.ps1",
+  "cli": "scripts/tbg/Invoke-TbgBootPlan.ps1",
+  "doc": "docs/conventions/boot-lifecycle.md",
+  "skill": "boot-lifecycle",
+  "ruleVersion": "1.0.0",
+  "loadWaitMs": 6000,
+  "defaultMaxAttempts": 2,
+  "modes": [
+    "play",
+    "continue",
+    "attach"
+  ],
+  "rules": [
+    { "ruleId": "TBG-BOOT-00", "title": "INVALID_STATE", "outcome": "HOLD", "planState": "HOLD_INVALID_STATE", "primitive": "NONE", "exitCode": 1 },
+    { "ruleId": "TBG-BOOT-01", "title": "GAME_ALREADY_RUNNING", "outcome": "HOLD", "planState": "BLOCKED_GAME_RUNNING", "primitive": "NONE", "exitCode": 2, "operatorAuthority": "stop via ForgeStop.cmd only" },
+    { "ruleId": "TBG-BOOT-02", "title": "COMPAT_GATE_BLOCKED", "outcome": "HOLD", "planState": "BLOCKED_GAME_BUILD_UNVALIDATED", "primitive": "NONE", "exitCode": 2 },
+    { "ruleId": "TBG-BOOT-03", "title": "MOD_NOT_SELECTED", "outcome": "HOLD", "planState": "BLOCKED_MOD_NOT_ENABLED", "primitive": "NONE", "exitCode": 2, "operatorAuthority": "LauncherData.xml Mods checkbox is operator authority" },
+    { "ruleId": "TBG-BOOT-04", "title": "CRASH_REPORTER_DIALOG", "outcome": "EXECUTE_PRIMITIVE", "primitive": "CLICK_CRASH_REPORTER_NO", "lifecycle": "launcher-dialogs", "exitCode": 0 },
+    { "ruleId": "TBG-BOOT-05", "title": "SAFE_MODE_DIALOG", "outcome": "EXECUTE_PRIMITIVE", "primitive": "CLICK_SAFE_MODE_NO", "lifecycle": "launcher-dialogs", "exitCode": 0 },
+    { "ruleId": "TBG-BOOT-06", "title": "MODULE_MISMATCH_DIALOG", "outcome": "EXECUTE_PRIMITIVE", "primitive": "CLICK_MODULE_MISMATCH_YES", "lifecycle": "launcher-dialogs", "exitCode": 0 },
+    { "ruleId": "TBG-BOOT-07", "title": "CAUTION_DIALOG", "outcome": "EXECUTE_PRIMITIVE", "primitive": "CLICK_CAUTION_CONFIRM", "lifecycle": "launcher-dialogs", "exitCode": 0 },
+    { "ruleId": "TBG-BOOT-08", "title": "ATTACH_NEW_CAMPAIGN_DEFAULT_START", "outcome": "EXECUTE_PRIMITIVE", "primitive": "CLICK_NEW_CAMPAIGN_DEFAULT_START", "lifecycle": "main-menu-new-campaign", "exitCode": 0 },
+    { "ruleId": "TBG-BOOT-09", "title": "GAME_SPAWNED_HANDOFF", "outcome": "WAIT", "planState": "READY_HOTKEYS_OR_WAITING_FOR_PHASE1_READY", "primitive": "NONE", "exitCode": 0 },
+    { "ruleId": "TBG-BOOT-10", "title": "OPERATOR_MANUAL_LAUNCH", "outcome": "WAIT", "planState": "OPERATOR_PLAY_CLICK_REQUIRED", "primitive": "NONE", "exitCode": 0 },
+    { "ruleId": "TBG-BOOT-11", "title": "WAIT_LAUNCHER_WINDOW", "outcome": "WAIT", "planState": "WAIT_LAUNCHER_WINDOW", "primitive": "NONE", "exitCode": 0 },
+    { "ruleId": "TBG-BOOT-12", "title": "WAIT_LAUNCHER_LOAD", "outcome": "WAIT", "planState": "WAIT_LAUNCHER_LOAD", "primitive": "NONE", "exitCode": 0 },
+    { "ruleId": "TBG-BOOT-13", "title": "CLICK_LAUNCHER_CONTINUE", "outcome": "EXECUTE_PRIMITIVE", "primitive": "CLICK_LAUNCHER_CONTINUE", "lifecycle": "launcher-dialogs", "exitCode": 0 },
+    { "ruleId": "TBG-BOOT-14", "title": "CLICK_LAUNCHER_PLAY", "outcome": "EXECUTE_PRIMITIVE", "primitive": "CLICK_LAUNCHER_PLAY", "lifecycle": "launcher-dialogs", "exitCode": 0 },
+    { "ruleId": "TBG-BOOT-15", "title": "CLICK_UNVERIFIED_HOLD", "outcome": "HOLD", "planState": "CLICK_UNVERIFIED_HOLD", "primitive": "NONE", "exitCode": 2 }
+  ],
+  "interopIntegration": {
+    "requestSchema": "tbg.interop-gate.request/v1",
+    "gateLibrary": "scripts/tbg/TbgInterop.ps1",
+    "desktopClickPrimitive": "CLICK",
+    "resumeCandidateMeans": "candidate primitive only; host adapter owns the single bounded click; planner allowed stays false",
+    "yieldMeans": "outcome WAIT with yield true; re-observe and re-poll",
+    "holdMeans": "outcome HOLD exit 2; do not click",
+    "hardDeniedPrimitivesNeverReturned": true
+  },
+  "shadowParity": {
+    "stateField": "shadowObservedPrimitive",
+    "values": [
+      "NOT_RUN",
+      "MATCH",
+      "MISMATCH"
+    ],
+    "meaning": "Compare planned primitive with recorded agent/manual action; match is TESTED evidence, not host certification"
+  },
+  "provenance": {
+    "stage": "boot-decision",
+    "actorAuthority": "DETERMINISTIC_CODE",
+    "cliFlag": "-RecordProvenance",
+    "contract": ".tbg/workflows/lifecycle-provenance.contract.json"
+  },
+  "existingImplementations": {
+    "scripts/launcher-auto-nav.ps1": [
+      "ClickCrashReporterNo",
+      "ClickSafeModeNo",
+      "ClickModuleMismatchYes",
+      "ClickCautionConfirm"
+    ],
+    "scripts/launcher-frozen-context-nav.ps1": [
+      "Invoke-FrozenSafeModeDecline",
+      "Invoke-FrozenLauncherClick"
+    ]
+  },
+  "wiredIntoLiveDispatch": false,
+  "proofCeiling": "SOURCE_LEVEL_POLICY_AND_CLI_FIXTURES_NOT_LIVE_LAUNCHER_CERTIFICATION"
+}

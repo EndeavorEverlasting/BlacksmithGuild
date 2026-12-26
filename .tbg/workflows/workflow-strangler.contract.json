@@ -1,0 +1,85 @@
+{
+  "schema": "tbg.workflow-strangler-governance/v1",
+  "meaning": "Apply the MoonWake Strangler Pattern philosophy to TBG lifecycles: observe agent judgement while working, annotate every sprint, move recurring judgement into deterministic code, shadow-run against the manual baseline, certify on the host, and only then approve cutover.",
+  "upstreamEquivalent": {
+    "repo": "MoonWake",
+    "path": "harness/contracts/workflow-strangler.v1.json",
+    "schema": "moonwake.workflow-strangler-governance/v1",
+    "readOnly": true,
+    "docs": [
+      "docs/agent/WORKFLOW-STRANGLER-GOVERNANCE.md",
+      "skills/eleventh-gear/SKILL.md",
+      "skills/twelfth-gear/SKILL.md"
+    ]
+  },
+  "entrypoint": "Invoke-WorkflowStrangler.cmd",
+  "validator": "scripts/tbg/Test-TbgStranglerBootProvenance.ps1",
+  "skill": "workflow-strangler",
+  "privateLedger": "artifacts/strangler/events.jsonl",
+  "eventSchema": "tbg.workflow-strangler-event/v1",
+  "actions": [
+    "record",
+    "evaluate",
+    "close"
+  ],
+  "mandatoryAnnotation": [
+    "OBSERVED",
+    "NO_OPPORTUNITY"
+  ],
+  "sprintCloseGuard": {
+    "requiresAnnotation": true,
+    "refusalState": "STRANGLER_ANNOTATION_MISSING",
+    "refusalExitCode": 3,
+    "allowedState": "SPRINT_CLOSEOUT_ANNOTATED",
+    "annotationIsNotCompletionProof": true
+  },
+  "judgmentClasses": [
+    "DETERMINISTIC_CODE",
+    "EVIDENCE_ACQUISITION",
+    "QUALIFIED_DECISION_MODEL",
+    "OPERATOR_AUTHORITY"
+  ],
+  "maturityStages": [
+    "OBSERVED",
+    "CODED",
+    "TESTED",
+    "SHADOW_PARITY",
+    "HOST_CERTIFIED",
+    "CUTOVER_APPROVED"
+  ],
+  "promotionRule": "Stepwise only: each rung above OBSERVED requires evidenceRefs; TESTED needs prior CODED/OBSERVED, SHADOW_PARITY needs prior TESTED, HOST_CERTIFIED needs prior SHADOW_PARITY, CUTOVER_APPROVED needs prior HOST_CERTIFIED. evaluate exit 2 when violated.",
+  "tokenEconomics": {
+    "unknownIsNotZero": true,
+    "unmeasuredField": null,
+    "reportedFields": [
+      "tokensMeasuredTotal",
+      "tokensUnknownCount"
+    ]
+  },
+  "invariants": [
+    "NO_UNAUTHORIZED_HOST_EFFECT",
+    "NO_RAW_PRIVATE_DATA_IN_GIT",
+    "NO_UNKNOWN_EFFECT_REPLAY",
+    "NO_PREMATURE_RETIREMENT",
+    "NO_NEW_DISPATCH_QUEUE",
+    "ONE_WRITER_PER_BRANCH"
+  ],
+  "forbiddenRawFields": [
+    "rawUiText",
+    "screenshot",
+    "screenshotBase64",
+    "windowTitle",
+    "credentials",
+    "secret",
+    "token",
+    "clientData",
+    "privatePath",
+    "apiKey"
+  ],
+  "provenanceLink": {
+    "doc": "docs/conventions/lifecycle-provenance.md",
+    "contract": ".tbg/workflows/lifecycle-provenance.contract.json",
+    "cli": "Invoke-LifecycleProvenance.cmd"
+  },
+  "proofCeiling": "AGENT_ATTESTED_PRIVATE_OBSERVATION_NOT_INDEPENDENT_LIVE_PROOF"
+}

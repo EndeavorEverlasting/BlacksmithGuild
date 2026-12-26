@@ -27,6 +27,9 @@ echo "[harness] version upgrade impact"
 echo "[harness] interoperability enforcement"
 "${PS[@]}" -File scripts/tbg/Test-TbgInteropEnforcement.ps1
 
+echo "[harness] strangler boot provenance"
+"${PS[@]}" -File scripts/tbg/Test-TbgStranglerBootProvenance.ps1
+
 echo "[harness] harness completeness"
 "${PS[@]}" -File scripts/tbg/Test-TbgHarnessCompleteness.ps1
 

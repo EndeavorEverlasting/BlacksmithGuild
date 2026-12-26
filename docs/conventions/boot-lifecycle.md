@@ -1,0 +1,82 @@
+# Boot lifecycle: deterministic game boot decisions
+
+The boot surface is code. Agents do not judge what to click to boot Bannerlord: given one observed boot state, `Invoke-TbgBootPlan.cmd` returns the exact next coded primitive with a rule id, an interoperability gate decision, shadow-parity comparison, and a provenance record input. The launcher scripts (`scripts/launcher-auto-nav.ps1`, `scripts/launcher-frozen-context-nav.ps1`) implement the same rules; the planner is the single authority for which rule applies next.
+
+Contract: `.tbg/workflows/boot-lifecycle.contract.json` (`tbg.boot-lifecycle/v1`). Planner: `scripts/tbg/TbgBootPlanner.ps1`. CLI: `Invoke-TbgBootPlan.cmd` (`-StateJson`, `-StateFile`, stdin, `-RecordProvenance`). Skill: `.tbg/skills/boot-lifecycle/SKILL.md`.
+
+## Decision table (strict precedence)
+
+| Rule | Condition on observed state | Outcome | State / primitive |
+|---|---|---|---|
+| `TBG-BOOT-00` | schema is not `tbg.boot-state/v1` or mode not play/continue/attach | HOLD (exit 1) | `HOLD_INVALID_STATE`, `NONE` |
+| `TBG-BOOT-01` | mode not attach and game or launcher process running | HOLD (exit 2) | `BLOCKED_GAME_RUNNING`, `NONE` |
+| `TBG-BOOT-02` | compatibility gate blocked and not operator manual-launch | HOLD (exit 2) | `BLOCKED_GAME_BUILD_UNVALIDATED`, `NONE` |
+| `TBG-BOOT-03` | BlacksmithGuild not selected in LauncherData.xml | HOLD (exit 2) | `BLOCKED_MOD_NOT_ENABLED`, `NONE` |
+| `TBG-BOOT-04` | crash reporter dialog visible | EXECUTE | `CLICK_CRASH_REPORTER_NO` |
+| `TBG-BOOT-05` | Safe Mode dialog visible | EXECUTE | `CLICK_SAFE_MODE_NO` (No / Alt+N decline) |
+| `TBG-BOOT-06` | Module Mismatch dialog visible | EXECUTE | `CLICK_MODULE_MISMATCH_YES` |
+| `TBG-BOOT-07` | CAUTION dialog visible | EXECUTE | `CLICK_CAUTION_CONFIRM` |
+| `TBG-BOOT-08` | mode attach and New Campaign start dialog visible | EXECUTE | `CLICK_NEW_CAMPAIGN_DEFAULT_START` |
+| `TBG-BOOT-09` | game spawned | WAIT | `READY_HOTKEYS` (phase1Ready) or `WAITING_FOR_PHASE1_READY`, `NONE` |
+| `TBG-BOOT-10` | operator manual-launch mode | WAIT | `OPERATOR_PLAY_CLICK_REQUIRED`, `NONE` |
+| `TBG-BOOT-11` | launcher window target not bound | WAIT | `WAIT_LAUNCHER_WINDOW`, `NONE` |
+| `TBG-BOOT-12` | launcher bound, load wait below 6000 ms | WAIT | `WAIT_LAUNCHER_LOAD`, `NONE` |
+| `TBG-BOOT-13` | mode continue, click attempts below max (default 2) | EXECUTE | `CLICK_LAUNCHER_CONTINUE` |
+| `TBG-BOOT-14` | mode play/attach, click attempts below max | EXECUTE | `CLICK_LAUNCHER_PLAY` |
+| `TBG-BOOT-15` | click attempts exhausted without game spawn | HOLD (exit 2) | `CLICK_UNVERIFIED_HOLD` (`operator_action_required`), `NONE` |
+
+Dialog precedence follows the observed dialog stack: crash reporter, Safe Mode, Module Mismatch, CAUTION. After any dialog click, re-observe and call the planner again. Never guess a window, never re-select a different launcher target, never click the Mods checkbox (operator authority).
+
+## Existing script mapping
+
+| Primitive | Existing implementation |
+|---|---|
+| `CLICK_CRASH_REPORTER_NO` | `Invoke-LauncherSafeModeAndCrashDialogs` / `ClickCrashReporterNo` in `scripts/launcher-auto-nav.ps1` |
+| `CLICK_SAFE_MODE_NO` | `ClickSafeModeNo` in `scripts/launcher-auto-nav.ps1`; `Invoke-FrozenSafeModeDecline` (Alt+N) in `scripts/launcher-frozen-context-nav.ps1` |
+| `CLICK_MODULE_MISMATCH_YES` | `Invoke-ModuleMismatchClick` / `ClickModuleMismatchYes` in `scripts/launcher-auto-nav.ps1` |
+| `CLICK_CAUTION_CONFIRM` | `ClickCautionConfirm` in `scripts/launcher-auto-nav.ps1` |
+| `CLICK_LAUNCHER_PLAY` / `CLICK_LAUNCHER_CONTINUE` | `Invoke-FrozenLauncherClick` in `scripts/launcher-frozen-context-nav.ps1`; launcher click path in `scripts/launcher-auto-nav.ps1` |
+| `CLICK_NEW_CAMPAIGN_DEFAULT_START` | New Campaign start surface; prior sprint used agent screen judgement (see `docs/evidence/character-rules/aserai-trade-smith-commander/`) |
+
+## Interoperability gate and effect boundary
+
+Every EXECUTE primitive is a desktop click candidate on lifecycle `launcher-dialogs` (launcher surface: dialogs and PLAY/CONTINUE) or `main-menu-new-campaign` (attach Default Start). The planner sends a `tbg.interop-gate.request/v1` request (`primitive: CLICK`) to `Get-TbgInteropGateDecision` and maps the gate:
+
+- `RESUME_CANDIDATE` -> plan state `EXECUTE_PRIMITIVE`, exit 0, candidate primitive only; the host adapter still owns the single bounded click with its 200 ms double check. `allowed` stays false to prevent callers from treating a decision as effect authority.
+- yield states (`YIELD_OPERATOR_INPUT`, `WAIT_FOR_3000MS_IDLE`) -> outcome WAIT, state equals gate state, `yield: true`, candidate retained, exit 0; re-observe and re-poll.
+- `HOLD_*` -> outcome HOLD, state equals gate state, exit 2; do not click.
+- `ALLOW_READ_ONLY` is never returned for `CLICK`; if it ever is, it is handled as plan `EXECUTE_PRIMITIVE` with `allowed: true` only for read-only.
+
+The planner never closes, stops, or kills anything; close and destructive primitives remain hard-denied to agents in every lifecycle.
+
+## Shadow parity (Strangler graduation)
+
+A recorded agent/manual action is supplied as `shadowObservedPrimitive` in the state. The planner returns `shadowParity: MATCH` when the manual action equals the planned primitive, `MISMATCH` otherwise, `NOT_RUN` when absent. A match on recorded fixtures is `TESTED` evidence, not live host certification: live host certification requires observing the deterministic path on the real launcher.
+
+## Provenance
+
+`Invoke-TbgBootPlan.cmd -RecordProvenance` appends a chained record (`stage: boot-decision`, `actorAuthority: DETERMINISTIC_CODE`, `ruleId: TBG-BOOT-*`, `effect: ONE_BOUNDED_CLICK_CANDIDATE_NOT_EXECUTED` for clicks) to `artifacts/provenance/lifecycle-provenance.jsonl` via `Invoke-LifecycleProvenance.cmd verify`.
+
+## State input (`tbg.boot-state/v1`)
+
+```json
+{
+  "schema": "tbg.boot-state/v1",
+  "mode": "play",
+  "parentRef": "issue-175",
+  "preflight": { "gameOrLauncherRunning": false, "compatBlocked": false, "modSelected": true, "manualLaunch": false },
+  "launch": { "targetBound": true, "loadWaitElapsedMs": 7000, "attempts": 0, "maxAttempts": 2 },
+  "dialogs": { "crashReporter": false, "safeMode": true, "moduleMismatch": false, "caution": false, "newCampaignDefaultStart": false },
+  "game": { "spawned": false, "phase1Ready": false },
+  "goalSet": { "authorizesComputerUse": true, "operatorSaved": false, "operatorIdle": false, "restartWithLatestMods": false },
+  "target": { "processName": "TaleWorlds.MountAndBlade.Launcher", "foregroundPid": 44112, "intendedPid": 44112, "foregroundHwnd": "0x1A2B", "intendedHwnd": "0x1A2B" },
+  "interop": {
+    "sessionRef": "console-1", "nowMs": 1000, "priorInputEpoch": 7, "scope": "SHARED_SESSION",
+    "observation": { "session_ref": "console-1", "sampled_ms": 900, "input_epoch": 7, "idle_ms": 3200, "session_state": "ACTIVE", "operator_hold": false }
+  }
+}
+```
+
+## Proof ceiling and remaining gap
+
+The planner is source-level deterministic policy with static tests and CLI fixtures. It is not yet wired into the click dispatch of `launcher-auto-nav.ps1` / `launcher-frozen-context-nav.ps1`, and it has not been run on a live launcher in this sprint. That wiring and the live host certification are the remaining Strangler stages (`SHADOW_PARITY` -> `HOST_CERTIFIED` -> `CUTOVER_APPROVED`).

@@ -1262,6 +1262,155 @@
       "providerRefs": [
         "provider:interoperability-enforcement"
       ]
+    },
+    {
+      "id": "workflow-strangler",
+      "path": ".tbg/skills/workflow-strangler/SKILL.md",
+      "distribution": "repo_internal",
+      "lane": "governance/workflow-strangler",
+      "match": {
+        "intents": [
+          "record strangler observation",
+          "evaluate workflow strangler",
+          "close strangler sprint",
+          "lifecycle provenance",
+          "prove provenance chain"
+        ],
+        "paths": [
+          "docs/conventions/workflow-strangler.md",
+          "docs/conventions/lifecycle-provenance.md",
+          ".tbg/workflows/workflow-strangler.contract.json",
+          ".tbg/workflows/lifecycle-provenance.contract.json",
+          "scripts/tbg/Invoke-TbgWorkflowStrangler.ps1",
+          "scripts/tbg/TbgLifecycleProvenance.ps1"
+        ],
+        "commands": [
+          "Invoke-WorkflowStrangler.cmd",
+          "Invoke-LifecycleProvenance.cmd"
+        ],
+        "artifacts": [
+          "workflow-strangler evaluation",
+          "lifecycle provenance record"
+        ]
+      },
+      "requiresSkills": [],
+      "composesWith": [
+        "boot-lifecycle",
+        "interoperability-enforcement",
+        "implementation-completion"
+      ],
+      "exclusiveWith": [],
+      "entryContract": ".tbg/workflows/workflow-strangler.contract.json",
+      "primaryAuthorities": [
+        "AGENTS.md",
+        "docs/conventions/workflow-strangler.md",
+        "docs/conventions/lifecycle-provenance.md",
+        "Invoke-WorkflowStrangler.cmd",
+        "Invoke-LifecycleProvenance.cmd"
+      ],
+      "validators": [
+        "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgStranglerBootProvenance.ps1",
+        "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgSkillRouting.ps1"
+      ],
+      "expectedArtifacts": [
+        "artifacts/latest/strangler-governance/strangler-governance.result.json"
+      ],
+      "proofCeiling": "static test",
+      "riskClass": "static",
+      "freshnessSource": "artifacts/latest/strangler-governance/strangler-governance.result.json",
+      "ownedPaths": [
+        ".tbg/workflows/workflow-strangler.contract.json",
+        ".tbg/workflows/lifecycle-provenance.contract.json",
+        ".tbg/skills/workflow-strangler/**",
+        "docs/conventions/workflow-strangler.md",
+        "docs/conventions/lifecycle-provenance.md",
+        "scripts/tbg/TbgLifecycleProvenance.ps1",
+        "scripts/tbg/Invoke-TbgLifecycleProvenance.ps1",
+        "scripts/tbg/Invoke-TbgWorkflowStrangler.ps1",
+        "scripts/tbg/Test-TbgStranglerBootProvenance.ps1",
+        "Invoke-WorkflowStrangler.cmd",
+        "Invoke-LifecycleProvenance.cmd",
+        "artifacts/latest/strangler-governance/**"
+      ],
+      "forbiddenPaths": [
+        "src/**",
+        "Module/**",
+        "docs/evidence/**",
+        "../MoonWake/**"
+      ],
+      "providerRefs": [
+        "provider:workflow-strangler"
+      ]
+    },
+    {
+      "id": "boot-lifecycle",
+      "path": ".tbg/skills/boot-lifecycle/SKILL.md",
+      "distribution": "repo_internal",
+      "lane": "runtime/boot-lifecycle",
+      "match": {
+        "intents": [
+          "boot the game",
+          "what to click to boot",
+          "launcher dialog decision",
+          "resolve boot plan"
+        ],
+        "paths": [
+          "docs/conventions/boot-lifecycle.md",
+          ".tbg/workflows/boot-lifecycle.contract.json",
+          "scripts/tbg/TbgBootPlanner.ps1",
+          "scripts/tbg/Invoke-TbgBootPlan.ps1",
+          "Invoke-TbgBootPlan.cmd"
+        ],
+        "commands": [
+          "Invoke-TbgBootPlan.cmd"
+        ],
+        "artifacts": [
+          "boot decision",
+          "boot decision provenance record"
+        ]
+      },
+      "requiresSkills": [
+        "workflow-strangler"
+      ],
+      "composesWith": [
+        "launcher-lifecycle",
+        "interoperability-enforcement"
+      ],
+      "exclusiveWith": [],
+      "entryContract": ".tbg/workflows/boot-lifecycle.contract.json",
+      "primaryAuthorities": [
+        "AGENTS.md",
+        "docs/conventions/boot-lifecycle.md",
+        "Invoke-TbgBootPlan.cmd",
+        "scripts/tbg/TbgBootPlanner.ps1"
+      ],
+      "validators": [
+        "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgStranglerBootProvenance.ps1"
+      ],
+      "expectedArtifacts": [
+        "artifacts/latest/strangler-governance/strangler-governance.result.json"
+      ],
+      "proofCeiling": "static test",
+      "riskClass": "static",
+      "freshnessSource": "artifacts/latest/strangler-governance/strangler-governance.result.json",
+      "ownedPaths": [
+        ".tbg/workflows/boot-lifecycle.contract.json",
+        ".tbg/skills/boot-lifecycle/**",
+        "docs/conventions/boot-lifecycle.md",
+        "scripts/tbg/TbgBootPlanner.ps1",
+        "scripts/tbg/Invoke-TbgBootPlan.ps1",
+        "Invoke-TbgBootPlan.cmd",
+        "artifacts/latest/strangler-governance/**"
+      ],
+      "forbiddenPaths": [
+        "src/**",
+        "Module/**",
+        "docs/evidence/**",
+        "../MoonWake/**"
+      ],
+      "providerRefs": [
+        "provider:boot-lifecycle"
+      ]
     }
   ]
 }
