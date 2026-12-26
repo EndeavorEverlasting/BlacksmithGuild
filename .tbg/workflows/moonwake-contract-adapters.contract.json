@@ -1,0 +1,73 @@
+{
+  "id": "moonwake-contract-adapters",
+  "schema": "tbg.moonwake-contract-adapters.contract.v1",
+  "schemaVersion": "TbgWorkflowContract.v1",
+  "status": "implementation_active",
+  "contextBanner": "[TBG | moonwake-contract-adapters | lane: harness/upstream-contracts | upstream skills]",
+  "lane": "harness/upstream-contracts",
+  "authority": "docs/conventions/moonwake-contract-adapters.md",
+  "validator": "scripts/tbg/Test-TbgMoonWakeContractAdapters.ps1",
+  "operatorEntry": "Invoke-MoonWakeContract.cmd",
+  "adapterScript": "scripts/tbg/Invoke-TbgMoonWakeContract.ps1",
+  "skill": ".tbg/skills/moonwake-contract-adapters/SKILL.md",
+  "purpose": "Walk upstream MoonWake contracts and skills (the Foundry, Twelfth-Gear, and other registered contracts/skills) from TBG with one adapter command, without copying upstream skill bodies and without writing to MoonWake.",
+  "upstream": {
+    "repository": "EndeavorEverlasting/Moonwake",
+    "readOnly": true,
+    "rootResolution": ["-MoonWakeRoot", "MOONWAKE_ROOT", "../MoonWake", "../../MoonWake"],
+    "requiredPaths": [
+      "harness/contracts/operator-contracts.v1.json",
+      "scripts/operator_contract_foundry.py",
+      "scripts/twelfth_gear_entrypoint.cjs",
+      "skills"
+    ],
+    "contracts": [
+      { "id": "the-foundry", "kind": "operator-contract", "version": "1.0.0", "skill": "the-foundry", "stages": ["meaning-and-sources", "authority-and-invariants", "build-and-certify", "reconcile-parent"] },
+      { "id": "foundry-closers", "kind": "operator-contract", "version": "1.0.0", "skill": "the-closers", "stages": ["meaning-and-sources", "authority-and-invariants", "build-and-certify", "reconcile-parent", "the-closers"] },
+      { "id": "twelfth-gear", "kind": "gear-lifecycle", "entrypoint": "scripts/twelfth_gear_entrypoint.cjs", "skill": "twelfth-gear", "commands": ["validate", "route", "run", "terminal"] }
+    ],
+    "otherContracts": "Any further contract in operator-contracts.v1.json or skill in skills/*/SKILL.md is reachable through list/resolve/skill without editing the adapter."
+  },
+  "commands": [
+    { "name": "help", "entry": "Invoke-MoonWakeContract.cmd help", "mutates": false },
+    { "name": "list", "entry": "Invoke-MoonWakeContract.cmd list", "mutates": false },
+    { "name": "skill", "entry": "Invoke-MoonWakeContract.cmd skill <name>", "mutates": false },
+    { "name": "resolve", "entry": "Invoke-MoonWakeContract.cmd resolve <contract>", "mutates": false },
+    { "name": "start", "entry": "Invoke-MoonWakeContract.cmd start <contract> -ParentId <id>", "mutates": "state file under artifacts/latest/moonwake-contracts" },
+    { "name": "advance", "entry": "Invoke-MoonWakeContract.cmd advance <contract> -ParentId <id> -Receipt <path>", "mutates": "state file under artifacts/latest/moonwake-contracts" },
+    { "name": "status", "entry": "Invoke-MoonWakeContract.cmd status <contract> -ParentId <id>", "mutates": false },
+    { "name": "gear", "entry": "Invoke-MoonWakeContract.cmd gear validate|route", "mutates": false }
+  ],
+  "defaultStateLocation": "artifacts/latest/moonwake-contracts/<contract>/<parent>.state.json",
+  "workspacePolicy": "advance passes --workspace <TBG repo> so Foundry implementation and convergence observe deliverables in this workspace",
+  "exitCodes": {
+    "0": "success",
+    "1": "upstream command failed",
+    "2": "adapter gate: MOONWAKE_ROOT_NOT_FOUND, unknown action/contract, missing parent id or receipt, or state file already exists"
+  },
+  "allowedScope": [
+    "run Invoke-MoonWakeContract.cmd against the read-only MoonWake checkout",
+    "read canonical MoonWake skills/*/SKILL.md by path and sha256",
+    "write adapter state files and receipts under artifacts/latest or another caller-chosen path in TBG",
+    "advance Foundry stages with receipts whose facts and evidence_refs are real"
+  ],
+  "forbiddenScope": [
+    "writing anywhere inside the MoonWake checkout",
+    "copying upstream skill bodies into TBG",
+    "claiming provider certification or independent proof from agent-attested receipts",
+    "changing an acceptance file after implementation observation",
+    "starting, stopping, or restarting the game through the adapter"
+  ],
+  "requiredArtifacts": [
+    "docs/conventions/moonwake-contract-adapters.md",
+    ".tbg/workflows/moonwake-contract-adapters.contract.json",
+    ".tbg/skills/moonwake-contract-adapters/SKILL.md",
+    "scripts/tbg/Invoke-TbgMoonWakeContract.ps1",
+    "scripts/tbg/Test-TbgMoonWakeContractAdapters.ps1",
+    "Invoke-MoonWakeContract.cmd"
+  ],
+  "validationCommands": [
+    "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgMoonWakeContractAdapters.ps1"
+  ],
+  "proofBoundary": "Local adapter contract proof only (SOURCE_RESOLVED_NOT_EXECUTED for upstream resolution). No native host slash-skill installation, provider readback, or live game action is proven by this contract."
+}

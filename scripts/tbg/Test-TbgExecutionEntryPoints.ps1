@@ -48,6 +48,7 @@ $attachScript = Get-Text 'scripts/run-character-build-attach.ps1'
 $attachContractRaw = Get-Text '.tbg/workflows/character-build-attach.contract.json'
 $agents = Get-Text 'AGENTS.md'
 $skill = Get-Text '.tbg/skills/launcher-lifecycle/SKILL.md'
+$liveDoc = Get-Text 'docs/conventions/live-game-computer-use.md'
 
 Require-Match 'doc names Forge.cmd' $doc 'Forge\.cmd'
 Require-Match 'doc names ForgeContinue.cmd' $doc 'ForgeContinue\.cmd'
@@ -59,6 +60,10 @@ Require-Match 'doc forbids ad-hoc close' $doc 'Alt\+F4'
 Require-Match 'doc requires the mod to be loaded' $doc 'BLOCKED_MOD_NOT_ENABLED'
 Require-Match 'doc requires one game at a time' $doc 'BLOCKED_GAME_RUNNING'
 Require-Match 'doc forbids manual tedium' $doc 'No manual tedium'
+Require-Match 'doc points to live-game computer-use governance' $doc 'live-game-computer-use\.md'
+Require-Match 'doc states the restart gate hold state' $doc 'HOLD_RESTART_NOT_AUTHORIZED'
+Require-Match 'doc states the saved idle goal-set restart gate' $doc 'operator has saved[\s\S]*operator is idle[\s\S]*goal set includes restart'
+Require-Match 'doc allows governed computer use inside an existing game' $doc 'computer use inside an existing game'
 
 if ($contract) {
     if ($contract.schema -eq 'tbg.execution-entry-points.contract.v1') { Add-Pass 'contract schema' } else { Add-Failure 'contract schema' }
@@ -71,6 +76,25 @@ if ($contract) {
     $blockedProps = @($contract.blockedStates.PSObject.Properties | ForEach-Object { $_.Name })
     Require-Values 'contract blocked states' $blockedProps @('BLOCKED_GAME_RUNNING', 'BLOCKED_MOD_NOT_ENABLED', 'BLOCKED_GAME_BUILD_UNVALIDATED')
     if ([string]$contract.authority -eq $docPath) { Add-Pass 'contract points to doc' } else { Add-Failure 'contract points to doc' }
+    if ([string]$contract.computerUseContract -eq '.tbg/workflows/live-game-computer-use.contract.json') { Add-Pass 'contract points to the computer-use contract' } else { Add-Failure 'contract points to the computer-use contract' }
+    Require-Values 'contract allowed computer use' @($contract.allowedComputerUse) @(
+        'computer use inside an existing game, across all life cycles, when the goal set or task workflow grants it'
+    )
+    if (@($contract.forbiddenScope) -contains 'driving the game UI with computer use') { Add-Failure 'contract allows governed computer use in a live game' }
+    else { Add-Pass 'contract allows governed computer use in a live game' }
+    if ($contract.restartGate.requiresAll -eq $true -and [string]$contract.restartGate.holdState -eq 'HOLD_RESTART_NOT_AUTHORIZED') { Add-Pass 'contract restart gate requires all preconditions' }
+    else { Add-Failure 'contract restart gate requires all preconditions' }
+    Require-Values 'contract restart gate preconditions' @($contract.restartGate.preconditions) @('operator has saved', 'operator is idle', 'goal set includes restart')
+}
+
+Require-Match 'AGENTS points to live-game computer-use governance' $agents 'live-game-computer-use\.md'
+Require-Match 'AGENTS states the restart gate hold state' $agents 'HOLD_RESTART_NOT_AUTHORIZED'
+if ($null -eq $agents) { }
+elseif ($agents -match 'never drive the launcher or character creation by computer use') { Add-Failure 'AGENTS no longer bans computer use in a live game' }
+else { Add-Pass 'AGENTS no longer bans computer use in a live game' }
+if ($null -ne $liveDoc) {
+    Require-Match 'live-game computer-use doc covers all life cycles' $liveDoc 'all life cycles'
+    Require-Match 'live-game computer-use doc keeps the entry points for launch and stop' $liveDoc 'registered entry point'
 }
 
 Require-Match 'AGENTS points to execution entry points' $agents 'execution-entry-points\.md'

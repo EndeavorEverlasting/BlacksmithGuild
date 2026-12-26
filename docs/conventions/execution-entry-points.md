@@ -2,9 +2,9 @@
 
 **Problem:** a live run was driven by hand: the game was started with a raw Steam link, New Campaign was clicked on screen, the game was closed with Alt+F4, and a second launch was attempted while a session was still open. The mod was not even selected in the launcher, so the intro cutscene was not skipped and character creation was not automated.
 
-**Rule:** the registered entry points below are the only way an agent starts, drives, or stops a Bannerlord session. An entry point is a repo command script, not a desktop gesture. The machine-readable contract is `.tbg/workflows/execution-entry-points.contract.json`, checked by `scripts/tbg/Test-TbgExecutionEntryPoints.ps1`.
+**Rule:** the registered entry points below are the only way an agent starts or stops a Bannerlord session. An entry point is a repo command script, not a desktop gesture. Computer use inside an existing game is governed separately by [`live-game-computer-use.md`](live-game-computer-use.md) and `.tbg/workflows/live-game-computer-use.contract.json`. The machine-readable entry-point contract is `.tbg/workflows/execution-entry-points.contract.json`, checked by `scripts/tbg/Test-TbgExecutionEntryPoints.ps1`.
 
-Related: [`launcher-foreground-doctrine.md`](launcher-foreground-doctrine.md) · [`../forge-zero-click-contract.md`](../forge-zero-click-contract.md) · [`../handoff/agent-launch-and-load-playbook.md`](../handoff/agent-launch-and-load-playbook.md) · [`../harness-doctrine.md`](../harness-doctrine.md) · `.tbg/skills/launcher-lifecycle/SKILL.md`
+Related: [`live-game-computer-use.md`](live-game-computer-use.md) · [`moonwake-contract-adapters.md`](moonwake-contract-adapters.md) · [`launcher-foreground-doctrine.md`](launcher-foreground-doctrine.md) · [`../forge-zero-click-contract.md`](../forge-zero-click-contract.md) · [`../handoff/agent-launch-and-load-playbook.md`](../handoff/agent-launch-and-load-playbook.md) · [`../harness-doctrine.md`](../harness-doctrine.md) · `.tbg/skills/launcher-lifecycle/SKILL.md`
 
 ---
 
@@ -24,12 +24,20 @@ Related: [`launcher-foreground-doctrine.md`](launcher-foreground-doctrine.md) ·
 
 ## Hard rules
 
-1. **One Bannerlord at a time.** Before any launch, classify with `Get-BannerlordProcessDetection` (`scripts/bannerlord-paths.ps1`). If a Bannerlord or launcher process exists, stop with `BLOCKED_GAME_RUNNING`. Never start Steam, the launcher exe, `Bannerlord.exe` or `computer_launch_app` while a session is open, and never click New Campaign or Continue on the screen.
+1. **One Bannerlord at a time.** Before any launch, classify with `Get-BannerlordProcessDetection` (`scripts/bannerlord-paths.ps1`). If a Bannerlord or launcher process exists, stop with `BLOCKED_GAME_RUNNING`. Never start Steam, the launcher exe, `Bannerlord.exe` or `computer_launch_app` while a session is open, and never use computer use to launch or restart a session.
 2. **No ad-hoc launch paths.** Do not launch the game with `steam://rungameid/...`, `Start-Process ...TaleWorlds.MountAndBlade.Launcher.exe`, a raw Steam window, or a desktop click. Use a registered entry point. If the registered entry blocks (`BLOCKED_GAME_BUILD_UNVALIDATED` from the compatibility gate), the run blocks; do not improvise a different launch.
-3. **No ad-hoc close.** Agents must not press Alt+F4, send Escape/quit input, call `CloseMainWindow`, `Stop-Process`, `taskkill`, or click Exit/Quit to leave a session. Only `ForgeStop.cmd` (with its authority rules) or the operator stops a session. Every stop is logged to `BlacksmithGuild_Launch.log`.
+3. **No ad-hoc close.** Agents must not press Alt+F4, send Escape/quit input, call `CloseMainWindow`, `Stop-Process`, `taskkill`, or click Exit/Quit to leave a session. Only `ForgeStop.cmd` (with its authority rules) or the operator stops a session. Every stop is logged to `BlacksmithGuild_Launch.log`. A restart is a stop plus a new launch and is allowed only when the restart gate in `.tbg/workflows/live-game-computer-use.contract.json` allows it: the operator has saved, the operator is idle, and the goal set includes restart with latest mods; otherwise hold with `HOLD_RESTART_NOT_AUTHORIZED`.
 4. **The mod must be loaded.** The launcher checkbox is operator authority: `Documents/Mount and Blade II Bannerlord/Configs/LauncherData.xml` → `BlacksmithGuild` / `IsSelected`. Scripts never force-enable it (`docs/test-plan.md`). Every entry point fails closed with `BLOCKED_MOD_NOT_ENABLED` when the module is not selected, because the cutscene skip, the main-menu auto-start (`BlacksmithGuild_LaunchIntent.json`), the character-creation automation and the attach service all live in the mod.
-5. **Entries drive, agents watch files.** When an entry point automates launcher or creation clicks, the agent does not act on the game screen. It waits on `BlacksmithGuild_*` artifacts and logs (`Phase1.log`, `Launch.log`, `BlacksmithGuild_Character*.json`). Computer use is for operator-visible confirmation only.
+5. **Entries drive what they own; computer use inside an existing game is governed.** When an entry point or mod automation owns a launcher or creation action, the agent does not race it on the game screen; it waits on `BlacksmithGuild_*` artifacts and logs (`Phase1.log`, `Launch.log`, `BlacksmithGuild_Character*.json`). When the game asks a dialog or choice that no entry owns, or the active goal set grants the action, the agent may use screen observation, mouse, and keyboard inside the existing session across all life cycles under `.tbg/workflows/live-game-computer-use.contract.json` (`docs/conventions/live-game-computer-use.md`), and records each action's surface, choice, timestamp, and goal-set reference.
 6. **No manual tedium.** Do not ask the operator to click through launcher dialogs, cutscenes, main-menu entries, or character creation that an entry point automates. Operator-only steps are: selecting the mod once in the launcher Mods tab, and pressing Play when the run uses `-ManualLaunch` because the compatibility gate blocks the automatic launcher.
+
+---
+
+## Computer use inside an existing game and restart gate
+
+Computer use (screen observation plus mouse and keyboard) is allowed inside an existing Bannerlord session across all life cycles — launcher dialogs, the New Campaign start choice, character creation, the campaign map, and game-asked menus/dialogs — when the active goal set or task workflow grants it. It never replaces a registered entry point for starting or stopping a session, never confirms an exit or restart on its own, and never touches `LauncherData.xml`.
+
+The TBG application and mod may restart the game and load the latest mods only when **all three** hold: the operator has saved, the operator is idle, and the goal set includes restart with latest mods. Otherwise the gate returns `HOLD_RESTART_NOT_AUTHORIZED` and the game is not closed, restarted, or force-reloaded. A permitted restart runs `ForgeStop.cmd` (soft), builds and installs the latest mods, and relaunches through the registered entry point that matches the goal set, one game at a time.
 
 ---
 
@@ -42,4 +50,6 @@ Related: [`launcher-foreground-doctrine.md`](launcher-foreground-doctrine.md) ·
 | No ad-hoc close | Losing an in-progress character creation by closing the window, and leaving no `ForgeStop:` audit line. |
 | The mod must be loaded | Driving a session where no `BlacksmithGuild_Phase1.log` exists and no mod feature works. |
 | Entries drive, agents watch files | Screen-driven clicking that races the mod or repeats actions. |
+| Computer use inside an existing game (governed) | Blocking operator-requested screen work the game itself asks for; or uncontrolled clicking that races an entry point. |
+| Restart gate | Restarting or reloading mods before the operator has saved and is idle, or when the goal set does not include restart. |
 | No manual tedium | Making the operator sit through the cutscene and creation clicks the mod already automates. |

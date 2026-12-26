@@ -31,7 +31,7 @@ Scripts are authored for **PowerShell Core 7+** (`pwsh`). The shebang `#!/usr/bi
 
 ## 8. Standard Process Detection
 
-Live sessions start, run and stop only through the registered execution entry points in [`docs/conventions/execution-entry-points.md`](docs/conventions/execution-entry-points.md) (contract `.tbg/workflows/execution-entry-points.contract.json`, validator `scripts/tbg/Test-TbgExecutionEntryPoints.ps1`): `Forge.cmd`, `ForgeContinue.cmd`, `RunCharacterBuildAttach.cmd`, `ForgeStop.cmd`. Never launch the game with a raw Steam link, launcher exe or desktop click; never start a second game while one is open; never close a session with Alt+F4 or a process kill; never drive the launcher or character creation by computer use; never force-enable the mod in `LauncherData.xml`.
+Live sessions start, run and stop only through the registered execution entry points in [`docs/conventions/execution-entry-points.md`](docs/conventions/execution-entry-points.md) (contract `.tbg/workflows/execution-entry-points.contract.json`, validator `scripts/tbg/Test-TbgExecutionEntryPoints.ps1`): `Forge.cmd`, `ForgeContinue.cmd`, `RunCharacterBuildAttach.cmd`, `ForgeStop.cmd`. Never launch the game with a raw Steam link, launcher exe or desktop click; never start a second game while one is open; never close a session with Alt+F4 or a process kill; never force-enable the mod in `LauncherData.xml`. Computer use inside an existing game is allowed across all life cycles under [`docs/conventions/live-game-computer-use.md`](docs/conventions/live-game-computer-use.md) (contract `.tbg/workflows/live-game-computer-use.contract.json`, validator `scripts/tbg/Test-TbgLiveGameComputerUse.ps1`). The TBG application and mod may restart the game and load the latest mods only when the operator has saved and is idle and the goal set includes restart; otherwise `HOLD_RESTART_NOT_AUTHORIZED`. Upstream MoonWake contracts and skills (the Foundry, Twelfth Gear, others) are walked through [`docs/conventions/moonwake-contract-adapters.md`](docs/conventions/moonwake-contract-adapters.md) and `Invoke-MoonWakeContract.cmd`; MoonWake stays read-only.
 Do not generate inline `Get-Process -Name 'Bannerlord'`. Use `Get-BannerlordProcessDetection` from `scripts/bannerlord-paths.ps1`. Before any launch/stop/build/install, classify processes through `.tbg/workflows/runtime-context-continuity.contract.json`.
 
 ## 9. Entry Sequence
@@ -59,6 +59,7 @@ Proof levels: `contract -> harness -> static test -> build -> launcher -> comman
 | compendium/long annotations | `compendium-preservation` |
 | external coordinators | `agentic-operations` |
 | terminal ergonomics | `operator-terminal-environment` |
+| upstream MoonWake contracts/skills | `moonwake-contract-adapters` |
 
 Compatibility aliases only. Map: A=Cert/Evidence/Git/PR; B=Runtime/Readiness; C=Launcher/lifecycle/window; D=Docs/atlas. Runner owns evidence capture.
 

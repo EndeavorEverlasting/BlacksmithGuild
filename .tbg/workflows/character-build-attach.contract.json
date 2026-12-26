@@ -7,6 +7,7 @@
   "operatorEntry": "RunCharacterBuildAttach.cmd",
   "purpose": "Read character creation rules from a creation the player already started, keep the picks already made, choose the best remaining picks for a saved goal, and record the finished character. Never starts a campaign.",
   "followsEntryPointContract": ".tbg/workflows/execution-entry-points.contract.json",
+  "computerUseContract": ".tbg/workflows/live-game-computer-use.contract.json",
   "proofLevel": "live runtime",
   "requiresInactiveRuntime": true,
   "requiresForgeStopFirst": false,
@@ -15,13 +16,14 @@
     "build and install the mod",
     "start Bannerlord only through the registered launch entry (Forge play path, or the operator pressing Play in the launcher with -ManualLaunch)",
     "write the attach launch config and write the launch intent",
+    "use computer use inside the existing game for game-asked dialogs and the Default Start choice under .tbg/workflows/live-game-computer-use.contract.json",
     "read LauncherData.xml to check that BlacksmithGuild is selected",
     "write docs/evidence/character-rules/<build>/ and update docs/character-builds/<build>.json",
     "with -Publish, commit and push only those two paths to the current non-default branch"
   ],
   "forbiddenScope": [
     "close or stop a Bannerlord session",
-    "launch the game with a Steam link or raw desktop click, or click New Campaign or Continue on the screen",
+    "launch the game with a Steam link or raw desktop click, or start a different campaign from the main menu; the New Campaign start choice and game-asked dialogs inside the existing session follow .tbg/workflows/live-game-computer-use.contract.json",
     "launch while a Bannerlord or launcher process is already running",
     "force-enable the mod in LauncherData.xml",
     "start a throwaway campaign",

@@ -1,0 +1,100 @@
+{
+  "id": "live-game-computer-use",
+  "schema": "tbg.live-game-computer-use.contract.v1",
+  "schemaVersion": "TbgWorkflowContract.v1",
+  "status": "implementation_active",
+  "contextBanner": "[TBG | live-game-computer-use | lane: launcher-lifecycle | governed computer use]",
+  "lane": "launcher-lifecycle",
+  "authority": "docs/conventions/live-game-computer-use.md",
+  "validator": "scripts/tbg/Test-TbgLiveGameComputerUse.ps1",
+  "purpose": "Govern computer use inside an existing Bannerlord session across all life cycles, and gate restart-with-latest-mods by the application and mod on operator saved, operator idle, and goal set including restart.",
+  "computerUse": {
+    "allowedInsideExistingSession": true,
+    "scope": "inside an existing Bannerlord session (game or its launcher already open)",
+    "authoritySource": "active goal set and task workflow",
+    "recordRequired": ["surface", "choiceOrResult", "timestamp", "goalSetRef"],
+    "lifecycles": [
+      {
+        "id": "launcher-dialogs",
+        "surfaces": ["Caution", "Module Mismatch", "Mod change detected", "Safe Mode"],
+        "allowed": true,
+        "note": "game-asked launcher dialogs that no registered entry point owns; starting a new session still uses a registered entry point"
+      },
+      {
+        "id": "main-menu-new-campaign",
+        "surfaces": ["Main menu", "New Campaign start dialog"],
+        "allowed": true,
+        "note": "pick the start the goal set names when the workflow leaves the choice to the session"
+      },
+      {
+        "id": "character-creation",
+        "surfaces": ["Culture", "Narrative", "Face", "Banner", "Clan naming", "Review", "Options", "Final skills Done"],
+        "allowed": true,
+        "note": "read offered options on screen and pick the route the goal set names"
+      },
+      {
+        "id": "campaign-map",
+        "surfaces": ["Campaign map", "Pause menu", "Party and settlement menus"],
+        "allowed": true,
+        "note": "act on the goal set's game work within task workflow authority"
+      },
+      {
+        "id": "menus-dialogs",
+        "surfaces": ["Save dialog", "Exit confirmation", "In-game prompts"],
+        "allowed": true,
+        "note": "answer game-asked prompts; agent input never confirms a stop or restart on its own"
+      }
+    ],
+    "stillForbidden": [
+      "starting or restarting a game with computer use outside the registered entry points",
+      "starting a second game while Bannerlord or its launcher is running",
+      "pressing Alt+F4, killing the process, or clicking Exit/Quit to leave a session",
+      "force-enabling BlacksmithGuild in LauncherData.xml"
+    ]
+  },
+  "restartGate": {
+    "actor": "TBG application and mod",
+    "effect": "restart the game and load the latest mods",
+    "requiresAll": true,
+    "preconditions": [
+      { "id": "operator-saved", "description": "operator has saved; save is finished and flushed, with no save in progress" },
+      { "id": "operator-idle", "description": "operator is idle; no active human input or session, idle signal confirmed" },
+      { "id": "goal-set-includes-restart", "description": "restart with latest mods is in the active goal set" }
+    ],
+    "allowedState": "ALLOW_RESTART_LOAD_LATEST_MODS",
+    "holdState": "HOLD_RESTART_NOT_AUTHORIZED",
+    "failClosedWhenGoalAbsent": true,
+    "sequence": [
+      "confirm the operator has saved",
+      "confirm the operator is idle",
+      "confirm the goal set includes restart with latest mods",
+      "stop through ForgeStop.cmd (soft; force only under explicit emergency authority)",
+      "build and install the latest mods",
+      "relaunch through the registered entry point that matches the goal set, one game at a time",
+      "record the gate decision, stop audit line, and new launch intent"
+    ],
+    "forbiddenWhenHeld": [
+      "close the game",
+      "restart the game",
+      "reload mods by force",
+      "confirm an exit or restart from agent input"
+    ]
+  },
+  "crossReferences": {
+    "executionEntryPoints": ".tbg/workflows/execution-entry-points.contract.json",
+    "executionEntryPointsDoc": "docs/conventions/execution-entry-points.md",
+    "executionEntryPointsValidator": "scripts/tbg/Test-TbgExecutionEntryPoints.ps1",
+    "attachContract": ".tbg/workflows/character-build-attach.contract.json"
+  },
+  "requiredArtifacts": [
+    "docs/conventions/live-game-computer-use.md",
+    ".tbg/workflows/live-game-computer-use.contract.json",
+    "scripts/tbg/Test-TbgLiveGameComputerUse.ps1"
+  ],
+  "validationCommands": [
+    "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgLiveGameComputerUse.ps1",
+    "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgExecutionEntryPoints.ps1"
+  ],
+  "exitCodes": { "0": "all checks pass", "1": "at least one check failed" },
+  "proofBoundary": "This contract governs authority for computer use inside an existing game and for restart-with-latest-mods. It grants no gameplay, save, or certification authority by itself, and validation does not start, stop, or restart any game."
+}
