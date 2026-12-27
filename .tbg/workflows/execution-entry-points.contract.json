@@ -11,13 +11,20 @@
   "computerUseContract": ".tbg/workflows/live-game-computer-use.contract.json",
   "interoperabilityEnforcementContract": ".tbg/workflows/interoperability-enforcement.contract.json",
   "interoperabilityGate": "Invoke-InteropGate.cmd",
+  "saveVerifiedClose": {
+    "primitive": "SAVE_VERIFIED_CLOSE",
+    "entryPoint": "ForgeReload.cmd",
+    "lifecycle": "restart-reload",
+    "contract": ".tbg/workflows/live-game-computer-use.contract.json",
+    "rule": "The only automated close: ForgeReload.cmd requires a fresh single-use operator restart authorization (Authorize-TbgRestart.cmd, human-only), verifies a fresh operator save (non-AI-authored) stable on disk, then closes with a verified-save window close (WM_CLOSE); never Alt+F4 or a process kill; holds HOLD_CLOSE_NOT_CONFIRMED if exit is unconfirmed."
+  },
   "allowedComputerUse": [
     "computer use inside an existing game, across all life cycles, when the goal set or task workflow grants it"
   ],
   "restartGate": {
     "holdState": "HOLD_RESTART_NOT_AUTHORIZED",
     "requiresAll": true,
-    "preconditions": ["operator has saved", "operator is idle", "goal set includes restart"]
+    "preconditions": ["operator has saved", "operator is idle", "goal set includes restart", "fresh operator restart authorization from human-only Authorize-TbgRestart.cmd; -GoalIncludesRestart alone never authorizes"]
   },
   "entryPoints": [
     {
@@ -70,9 +77,9 @@
     "launch the game with a steam:// link, raw Steam window, launcher exe, Bannerlord.exe, or computer_launch_app",
     "click Play, Continue, or a starting dialog on the screen while a registered entry point owns the action; starting or restarting a game with computer use stays forbidden",
     "restart the game or reload mods unless the restart gate in .tbg/workflows/live-game-computer-use.contract.json allows it",
-    "close, quit, or kill the game or launcher through any primitive (hard-denied by the interoperability gate in every lifecycle)",
+    "close, quit, or kill the game or launcher through any ad-hoc primitive (hard-denied by the interoperability gate in every lifecycle; the only exception is SAVE_VERIFIED_CLOSE through ForgeReload.cmd after a save is verified on disk)",
     "start a second game or rerun Steam while Bannerlord or its launcher is running",
-    "press Alt+F4, send Escape/quit input, call CloseMainWindow, Stop-Process, taskkill, or click Exit/Quit to leave a session",
+    "press Alt+F4, send Escape/quit input, call Stop-Process, taskkill, or click Exit/Quit to leave a session (ForgeReload.cmd may close gracefully only after a save is verified on disk)",
     "ask the operator to click through launcher dialogs, cutscenes, main menu, or character creation that an entry point automates",
     "force-enable the mod in LauncherData.xml",
     "improvise another launch path when a registered entry point blocks"
@@ -87,7 +94,8 @@
     "read BlacksmithGuild_* artifacts and logs",
     "read LauncherData.xml to check that the mod is selected",
     "computer use inside an existing game, across all life cycles (launcher dialogs, New Campaign start choice, character creation, campaign map, menus-dialogs), when the goal set or task workflow grants it",
-    "record each computer-use action (surface, choice or result, timestamp, goal-set reference)"
+    "record each computer-use action (surface, choice or result, timestamp, goal-set reference)",
+    "save-verified close through ForgeReload.cmd (SAVE_VERIFIED_CLOSE) after a save is verified on disk"
   ],
   "forbiddenScope": [
     "any launch or stop outside the registered entry points",

@@ -32,13 +32,14 @@
     "FORCE_KILL", "TASKKILL", "STOP_PROCESS", "ARCHIVE_CHAT", "DELETE_CHAT"
   ],
   "hardDeniedDisposition": "HOLD_DESTRUCTIVE_PRIMITIVE_DENIED",
-  "hardDeniedRule": "Hard-denied primitives are refused in every lifecycle and every operator state, including when the operator is idle and the goal set authorizes computer use.",
+  "hardDeniedRule": "Hard-denied primitives are refused in every lifecycle and every operator state, including when the operator is idle and the goal set authorizes computer use. The single non-hard-denied close path is SAVE_VERIFIED_CLOSE through ForgeReload.cmd in restart-reload, which may close only after a save is verified on disk; Alt+F4, Stop-Process, taskkill, and every listed primitive stay refused.",
+  "saveVerifiedCloseRule": "SAVE_VERIFIED_CLOSE is allowed only in lifecycle restart-reload with entry ForgeReload.cmd, a fresh single-use operator restart authorization from human-only Authorize-TbgRestart.cmd, operator idle for at least 3000 ms, operator saved (a fresh operator save, non-AI-authored), and the goal set includes restart. The caller flag -GoalIncludesRestart alone never authorizes a restart; the gate reads the operator authorization artifact and ignores any claimed authorization in the request. The owning script verifies a fresh operator save stable on disk before a verified-save window close (WM_CLOSE); it never creates or accepts an AI-authored save for the close. Never Alt+F4, Stop-Process, taskkill, or FORCE_KILL; unconfirmed exit holds with HOLD_CLOSE_NOT_CONFIRMED. Battle, mission, dialogue, trade, crafting, inventory, or unknown status yields with HOLD_OPERATOR_IN_PROGRESS or HOLD_GAME_CONTEXT_REQUIRED.",
   "registeredLaunchEntries": ["Forge.cmd", "ForgeContinue.cmd", "RunCharacterBuildAttach.cmd"],
   "stopEntryPoint": "ForgeStop.cmd",
   "forceStopEntryPoint": "ForgeStop.cmd force",
   "forceStopRule": "FORGE_STOP_FORCE is human-only emergency authority: interactive console, 3000 ms operator input idle, explicit emergency authority, and typed confirmation. Noninteractive/agent attempts return HOLD_OPERATOR_CONFIRMATION_REQUIRED or HOLD_OPERATOR_NOT_IDLE. Soft ForgeStop never closes the game.",
   "saveBeforeCloseRule": "A human operator saves in game before closing; every save authored by AI, scripts, or automation uses the prefix TBG_AI_AUTHORED_; human saves are never renamed or overwritten.",
-  "restartRule": "RESTART_GAME and RELOAD_MODS return HOLD_RESTART_NOT_AUTHORIZED unless operator has saved, operator is idle, and the goal set includes restart; the restart entry must be ForgeStop.cmd or a registered launch entry.",
+  "restartRule": "RESTART_GAME and RELOAD_MODS return HOLD_RESTART_NOT_AUTHORIZED unless a fresh operator restart authorization exists (Authorize-TbgRestart.cmd, human-only), operator has saved, operator is idle, and the goal set includes restart; the restart entry must be ForgeStop.cmd or a registered launch entry. Without a fresh operator save they return HOLD_RELOAD_SAVE_REQUIRED.",
   "closingSemantics": "Closing out work means driving each lane to a proven closeout. It never means closing, quitting, or killing the game, launcher, window, or process. Closing the game is never completion.",
   "implementation": {
     "policy": "scripts/tbg/TbgInterop.ps1",

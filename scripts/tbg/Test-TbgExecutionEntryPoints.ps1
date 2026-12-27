@@ -64,6 +64,11 @@ Require-Match 'doc points to live-game computer-use governance' $doc 'live-game-
 Require-Match 'doc states the restart gate hold state' $doc 'HOLD_RESTART_NOT_AUTHORIZED'
 Require-Match 'doc states the saved idle goal-set restart gate' $doc 'operator has saved[\s\S]*operator is idle[\s\S]*goal set includes restart'
 Require-Match 'doc allows governed computer use inside an existing game' $doc 'computer use inside an existing game'
+Require-Match 'doc names save-verified close through ForgeReload' $doc 'SAVE_VERIFIED_CLOSE'
+Require-Match 'doc names human-only Authorize-TbgRestart' $doc 'Authorize-TbgRestart\.cmd'
+Require-Match 'doc states -GoalIncludesRestart never authorizes by itself' $doc 'never authorizes a restart or close'
+Require-Match 'doc forbids agents writing the restart authorization file' $doc 'must never create, edit, or delete'
+Require-Match 'doc forbids AI-authored save for close' $doc 'never creates or accepts an AI-authored save'
 
 if ($contract) {
     if ($contract.schema -eq 'tbg.execution-entry-points.contract.v1') { Add-Pass 'contract schema' } else { Add-Failure 'contract schema' }
@@ -84,7 +89,11 @@ if ($contract) {
     else { Add-Pass 'contract allows governed computer use in a live game' }
     if ($contract.restartGate.requiresAll -eq $true -and [string]$contract.restartGate.holdState -eq 'HOLD_RESTART_NOT_AUTHORIZED') { Add-Pass 'contract restart gate requires all preconditions' }
     else { Add-Failure 'contract restart gate requires all preconditions' }
-    Require-Values 'contract restart gate preconditions' @($contract.restartGate.preconditions) @('operator has saved', 'operator is idle', 'goal set includes restart')
+    if ($null -ne $contract.saveVerifiedClose -and [string]$contract.saveVerifiedClose.primitive -eq 'SAVE_VERIFIED_CLOSE' -and [string]$contract.saveVerifiedClose.entryPoint -eq 'ForgeReload.cmd') { Add-Pass 'contract binds save-verified close to ForgeReload' }
+    else { Add-Failure 'contract binds save-verified close to ForgeReload' }
+    if ($null -ne $contract.saveVerifiedClose -and [string]$contract.saveVerifiedClose.rule -match 'Authorize-TbgRestart\.cmd' -and [string]$contract.saveVerifiedClose.rule -match 'non-AI-authored') { Add-Pass 'contract save-verified close requires operator authorization and operator save' }
+    else { Add-Failure 'contract save-verified close requires operator authorization and operator save' }
+    Require-Values 'contract restart gate preconditions' @($contract.restartGate.preconditions) @('operator has saved', 'operator is idle', 'goal set includes restart', 'fresh operator restart authorization from human-only Authorize-TbgRestart.cmd; -GoalIncludesRestart alone never authorizes')
 }
 
 Require-Match 'AGENTS points to live-game computer-use governance' $agents 'live-game-computer-use\.md'

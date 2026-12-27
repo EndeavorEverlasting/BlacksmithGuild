@@ -123,7 +123,7 @@
     { "id": "campaign-map", "kind": "desktop", "ownerDoc": "docs/conventions/live-game-computer-use.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"], "allowedPrimitives": ["CLICK", "KEY", "HOTKEY", "MOVE", "OBSERVE", "READ_ONLY"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
     { "id": "menus-dialogs", "kind": "desktop", "ownerDoc": "docs/conventions/live-game-computer-use.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"], "allowedPrimitives": ["CLICK", "KEY", "OBSERVE", "READ_ONLY"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
     { "id": "session-stop", "kind": "host-entry", "ownerDoc": "docs/conventions/execution-entry-points.md", "requiredInterop": ["host-effect-boundary", "parent-objective-continuity"], "allowedPrimitives": ["FORGE_STOP", "FORGE_STOP_FORCE", "OBSERVE", "READ_ONLY"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
-    { "id": "restart-reload", "kind": "host-entry", "ownerDoc": "docs/conventions/live-game-computer-use.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"], "allowedPrimitives": ["RESTART_GAME", "RELOAD_MODS", "FORGE_STOP", "LAUNCH_GAME", "OBSERVE"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
+    { "id": "restart-reload", "kind": "host-entry", "ownerDoc": "docs/conventions/live-game-computer-use.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"], "allowedPrimitives": ["RESTART_GAME", "RELOAD_MODS", "SAVE_VERIFIED_CLOSE", "FORGE_STOP", "LAUNCH_GAME", "OBSERVE"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle (hard list unchanged; SAVE_VERIFIED_CLOSE is the single bounded save-verified close primitive through ForgeReload.cmd)" },
     { "id": "upstream-contract-walk", "kind": "isolated", "ownerDoc": "docs/conventions/moonwake-contract-adapters.md", "requiredInterop": ["host-effect-boundary", "parent-objective-continuity"], "allowedPrimitives": ["CONTRACT_WALK", "UPSTREAM_CONTRACT_WALK", "READ", "READ_ONLY", "OBSERVE", "VALIDATE"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
     { "id": "git-evidence-commit-push", "kind": "isolated", "ownerDoc": "docs/conventions/interoperability-enforcement.md", "requiredInterop": ["host-effect-boundary", "parent-objective-continuity"], "allowedPrimitives": ["GIT_COMMIT", "GIT_PUSH", "READ", "READ_ONLY", "OBSERVE", "VALIDATE"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
     { "id": "closeout-report", "kind": "closeout", "ownerDoc": "docs/conventions/interoperability-enforcement.md", "requiredInterop": ["parent-objective-continuity"], "allowedPrimitives": ["CLOSEOUT"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" }
@@ -142,7 +142,8 @@
     "HOLD_OPERATOR_CONFIRMATION_REQUIRED", "HOLD_OPERATOR_NOT_IDLE",
     "HOLD_RGL_CONSOLE_NOT_TBG_ROUTED", "HOLD_RGL_OVERLAY_LEFT_OPEN", "HOLD_RGL_OVERLAY_NOT_USER_FACING",
     "HOLD_GAME_CONTEXT_REQUIRED", "HOLD_GAME_CONTEXT_UNKNOWN", "HOLD_UI_AFFORDANCE_REQUIRED",
-    "HOLD_UI_CONTROL_STATE_UNKNOWN", "HOLD_UI_CONTROL_DISABLED", "HOLD_OPERATOR_DIALOGUE_ACTION_DENIED"
+    "HOLD_UI_CONTROL_STATE_UNKNOWN", "HOLD_UI_CONTROL_DISABLED", "HOLD_OPERATOR_DIALOGUE_ACTION_DENIED",
+    "HOLD_SAVE_NOT_VERIFIED", "HOLD_RELOAD_SAVE_REQUIRED", "HOLD_CLOSE_NOT_CONFIRMED", "HOLD_OPERATOR_IN_PROGRESS"
   ],
   "globalInvariants": {
     "idlePresenceNeverGrantsAuthority": true,
@@ -153,9 +154,14 @@
     "yieldIsCheckpointNotFailure": true,
     "holdNeverSidestepped": true,
     "bindingDoesNotFuseAuthority": true,
-    "automationNeverClosesRunningGame": true,
+    "automationNeverClosesRunningGame": false,
+    "automatedCloseRequiresVerifiedSave": true,
+    "saveVerifiedClosePrimitive": "SAVE_VERIFIED_CLOSE",
+    "saveVerifiedCloseEntry": "ForgeReload.cmd",
+    "saveVerifiedCloseRule": "Automation never closes arbitrarily. The only automated close is the registered ForgeReload.cmd lifecycle after a fresh operator save (non-AI-authored) is verified on disk and a fresh single-use operator restart authorization exists from human-only Authorize-TbgRestart.cmd; the agent flag -GoalIncludesRestart alone never authorizes a restart or close; Alt+F4, Stop-Process, taskkill, and all hard-denied close primitives remain refused.",
     "saveBeforeClose": true,
     "aiAuthoredSavePrefix": "TBG_AI_AUTHORED_",
+    "saveVerifiedCloseAllowed": true,
     "rglConsoleInternalTransportOnly": true,
     "rglDefaultHiddenBackend": true,
     "rglVisibleOnlyByExplicitOptIn": true,
@@ -173,6 +179,8 @@
     "operatorIdleThresholdMs": 3000,
     "aiAuthoredSavePrefix": "TBG_AI_AUTHORED_",
     "automatedGameTerminationAllowed": false,
+    "saveVerifiedCloseAllowed": true,
+    "saveVerifiedCloseEntry": "ForgeReload.cmd",
     "humanSavesUntouched": true,
     "liveGameActivityHelper": "Get-TbgLiveGameActivityFromStatus",
     "gameContextHelper": "Get-TbgLiveGameContextDecision",

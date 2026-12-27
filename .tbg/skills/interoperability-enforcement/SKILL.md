@@ -42,7 +42,8 @@ description: Enforce the MoonWake-standard interoperability contracts across all
 
 - Using computer use to close, quit, kill, or exit the game, launcher, or process (`HOLD_DESTRUCTIVE_PRIMITIVE_DENIED`).
 - Closing or force-killing a running game through preflight, watchdog, F7, cert, or force-stop wrappers; soft `ForgeStop.cmd` never closes the game and `ForgeStop.cmd force` is human-only with interactive typed confirmation and 3 s idle.
-- Stopping or restarting the game outside `ForgeStop.cmd` and the restart gate (operator has saved, operator is idle, goal set includes restart).
+- Stopping or restarting the game outside `ForgeStop.cmd` and the restart gate (operator has saved, operator is idle, goal set includes restart, and a fresh single-use operator restart authorization exists from human-only `Authorize-TbgRestart.cmd`).
+- Treating the `-GoalIncludesRestart` switch as restart authority, running `Authorize-TbgRestart.cmd`, creating or editing the operator restart authorization file, or basing a ForgeReload close on an AI-authored `TBG_AI_AUTHORED_` save. Without operator authorization and a fresh operator save, hold with `HOLD_RESTART_NOT_AUTHORIZED` / `HOLD_RELOAD_SAVE_REQUIRED` and do not close or restart the game.
 - Creating a save from an AI agent, script, mod automation, or runner without the `TBG_AI_AUTHORED_` prefix, or renaming/overwriting a human save.
 - Sending input while the operator is in a battle, mission, tournament, conversation, town dialogue, trade, crafting, or inventory (`YIELD_OPERATOR_IN_PROGRESS`, `YIELD_OPERATOR_DIALOGUE_ACTIVE`). Let the operator finish a battle first; then re-observe.
 - Selecting an NPC dialogue option or conversation choice on the operator's behalf (`HOLD_OPERATOR_DIALOGUE_ACTION_DENIED`).

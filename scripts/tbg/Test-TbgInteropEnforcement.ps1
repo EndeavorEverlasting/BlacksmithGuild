@@ -70,7 +70,7 @@ $windowContract = Get-JsonFile '.tbg/workflows/desktop-window-admission.contract
 $closeoutContract = Get-JsonFile '.tbg/workflows/parent-objective-continuity.contract.json'
 $liveContract = Get-JsonFile '.tbg/workflows/live-game-computer-use.contract.json'
 
-foreach ($f in @('docs/conventions/interoperability-enforcement.md', '.tbg/workflows/interoperability-enforcement.contract.json', '.tbg/workflows/live-game-computer-use.contract.json', '.tbg/workflows/operator-idle-interop.contract.json', '.tbg/workflows/host-effect-boundary.contract.json', '.tbg/workflows/desktop-window-admission.contract.json', '.tbg/workflows/parent-objective-continuity.contract.json', 'scripts/tbg/TbgInterop.ps1', 'scripts/tbg/TbgSessionGuard.ps1', 'scripts/tbg/Invoke-TbgInteropGate.ps1', 'Invoke-InteropGate.cmd', 'scripts/tbg/Test-TbgInteropEnforcement.ps1', '.tbg/skills/interoperability-enforcement/SKILL.md', '.github/workflows/interoperability-enforcement.yml')) {
+foreach ($f in @('docs/conventions/interoperability-enforcement.md', '.tbg/workflows/interoperability-enforcement.contract.json', '.tbg/workflows/live-game-computer-use.contract.json', '.tbg/workflows/operator-idle-interop.contract.json', '.tbg/workflows/host-effect-boundary.contract.json', '.tbg/workflows/desktop-window-admission.contract.json', '.tbg/workflows/parent-objective-continuity.contract.json', 'scripts/tbg/TbgInterop.ps1', 'scripts/tbg/TbgSessionGuard.ps1', 'scripts/tbg/Invoke-TbgInteropGate.ps1', 'Invoke-InteropGate.cmd', 'scripts/tbg/Test-TbgInteropEnforcement.ps1', '.tbg/skills/interoperability-enforcement/SKILL.md', '.github/workflows/interoperability-enforcement.yml', 'scripts/tbg/TbgRestartAuthorization.ps1', 'scripts/tbg/Authorize-TbgRestart.ps1', 'Authorize-TbgRestart.cmd', 'scripts/forge-reload.ps1')) {
     Assert-True "file present $f" (Test-Path -LiteralPath (Join-Path $RepoRoot $f) -PathType Leaf)
 }
 Require-Match 'doc covers all lifecycles' $doc 'all lifecycles'
@@ -85,7 +85,10 @@ Require-Match 'doc names unknown-effect no-retry' $doc 'UNKNOWN_EFFECT_NO_RETRY'
 Require-Match 'doc names RESUME_CANDIDATE' $doc 'RESUME_CANDIDATE'
 Require-Match 'doc names the gate command' $doc 'Invoke-InteropGate\.cmd'
 Require-Match 'doc names ForgeStop stop path' $doc 'ForgeStop\.cmd'
-Require-Match 'doc states close primitives are hard-denied' $doc 'hard-denied'
+    Require-Match 'doc states close primitives are hard-denied' $doc 'hard-denied'
+Require-Match 'doc names operator restart authorization' $doc 'operator restart authorization'
+Require-Match 'doc names human-only Authorize-TbgRestart' $doc 'Authorize-TbgRestart\.cmd'
+Require-Match 'doc forbids -GoalIncludesRestart as restart authority' $doc 'never authorizes a restart or close by itself'
 Require-Match 'doc bans RGL overlay as user-facing surface' $doc 'RGL console is an internal transport only'
 Require-Match 'doc requires RGL close after every command' $doc 'closes it completely'
 Require-Match 'doc routes receipts to TBG console or in-game feed' $doc 'TBG console.*in-game feed'
@@ -114,7 +117,8 @@ if ($null -ne $master) {
     Assert-True 'master contract policy library' ([string]$master.policyLibrary -eq 'scripts/tbg/TbgInterop.ps1')
     Assert-True 'master contract gate script' ([string]$master.gateScript -eq 'scripts/tbg/Invoke-TbgInteropGate.ps1')
     Assert-True 'master contract session guard' ([string]$master.sessionGuard.path -eq 'scripts/tbg/TbgSessionGuard.ps1')
-    Assert-True 'master contract forbids automated game termination' ($master.sessionGuard.automatedGameTerminationAllowed -eq $false -and $master.globalInvariants.automationNeverClosesRunningGame -eq $true)
+    Assert-True 'master contract forbids automated game termination' ($master.sessionGuard.automatedGameTerminationAllowed -eq $false -and $master.sessionGuard.saveVerifiedCloseAllowed -eq $true)
+    Assert-True 'master contract allows only save-verified close' ($master.globalInvariants.automationNeverClosesRunningGame -eq $false -and $master.globalInvariants.automatedCloseRequiresVerifiedSave -eq $true -and [string]$master.globalInvariants.saveVerifiedClosePrimitive -eq 'SAVE_VERIFIED_CLOSE' -and [string]$master.globalInvariants.saveVerifiedCloseEntry -eq 'ForgeReload.cmd')
     Assert-True 'master contract AI save prefix' ([string]$master.sessionGuard.aiAuthoredSavePrefix -eq 'TBG_AI_AUTHORED_' -and [string]$master.globalInvariants.aiAuthoredSavePrefix -eq 'TBG_AI_AUTHORED_')
     Assert-True 'master contract save-before-close invariant' ($master.globalInvariants.saveBeforeClose -eq $true)
     Assert-True 'master contract operator idle threshold' ([int]$master.sessionGuard.operatorIdleThresholdMs -eq 3000)
@@ -132,7 +136,7 @@ if ($null -ne $master) {
     $registryIds = @($script:TbgInteropLifecycleTable.Keys)
     $registryMissing = @($expectedLifecycles | Where-Object { $registryIds -notcontains $_ })
     Assert-True 'policy lifecycle table matches master contract' ($registryMissing.Count -eq 0 -and $registryIds.Count -eq $expectedLifecycles.Count)
-    foreach ($inv in @('idlePresenceNeverGrantsAuthority', 'closeDestructiveHardDeniedEveryLifecycle', 'gateNeverExecutesEffect', 'unknownEffectNoBlindRetry', 'closeGameIsNeverCompletion', 'yieldIsCheckpointNotFailure', 'holdNeverSidestepped', 'bindingDoesNotFuseAuthority', 'automationNeverClosesRunningGame', 'saveBeforeClose', 'rglConsoleInternalTransportOnly', 'rglOverlayNeverUserFacing', 'rglConsoleClosedAfterEveryCommand', 'operatorInProgressYields', 'battleOrDialogueNeverReceivesInput', 'disabledUiControlsNeverClicked', 'currentScreenAffordanceRequired', 'npcDialogueNeverSelectedByAgent', 'missingGameContextHolds')) {
+    foreach ($inv in @('idlePresenceNeverGrantsAuthority', 'closeDestructiveHardDeniedEveryLifecycle', 'gateNeverExecutesEffect', 'unknownEffectNoBlindRetry', 'closeGameIsNeverCompletion', 'yieldIsCheckpointNotFailure', 'holdNeverSidestepped', 'bindingDoesNotFuseAuthority', 'automatedCloseRequiresVerifiedSave', 'saveBeforeClose', 'saveVerifiedCloseAllowed', 'rglConsoleInternalTransportOnly', 'rglOverlayNeverUserFacing', 'rglConsoleClosedAfterEveryCommand', 'operatorInProgressYields', 'battleOrDialogueNeverReceivesInput', 'disabledUiControlsNeverClicked', 'currentScreenAffordanceRequired', 'npcDialogueNeverSelectedByAgent', 'missingGameContextHolds')) {
         Assert-True "master invariant $inv" ($master.globalInvariants.$inv -eq $true)
     }
     Assert-True 'master contract yields declared' (@($master.yieldDispositions) -contains 'WAIT_FOR_3000MS_IDLE')
@@ -205,6 +209,13 @@ if ($null -ne $liveContract) {
     Assert-True 'live contract uiAffordancePolicy forbids disabled and dialogue options' ([string]$liveContract.uiAffordancePolicy.schema -eq 'tbg.live-game-ui-affordance-policy/v1' -and @($liveContract.uiAffordancePolicy.holdStates) -contains 'HOLD_UI_CONTROL_DISABLED' -and @($liveContract.uiAffordancePolicy.holdStates) -contains 'HOLD_OPERATOR_DIALOGUE_ACTION_DENIED')
     Assert-True 'live contract still forbids in-progress input, dialogue options, disabled clicks' (@($liveContract.computerUse.stillForbidden) -match 'battle' -and @($liveContract.computerUse.stillForbidden) -match 'NPC dialogue option' -and @($liveContract.computerUse.stillForbidden) -match 'grayed-out')
     Assert-True 'live contract interoperability lists new yields and holds' (@($liveContract.interoperabilityEnforcement.yieldStates) -contains 'YIELD_OPERATOR_IN_PROGRESS' -and @($liveContract.interoperabilityEnforcement.holdStates) -contains 'HOLD_UI_CONTROL_DISABLED')
+    $livePreconditionIds = @($liveContract.restartGate.preconditions | ForEach-Object { [string]$_.id })
+    Assert-True 'live contract restart gate requires operator restart authorization' (@($livePreconditionIds) -contains 'operator-restart-authorization' -and (@($livePreconditionIds | Where-Object { $_ -eq 'operator-restart-authorization' }).Count -eq 1))
+    Assert-True 'live contract save-verified close binds operator restart authorization command' ([string]$liveContract.saveVerifiedClose.restartAuthorizationCommand -eq 'Authorize-TbgRestart.cmd' -and [string]$liveContract.saveVerifiedClose.restartAuthorizationScript -eq 'scripts/tbg/Authorize-TbgRestart.ps1')
+    $liveClosePre = (@($liveContract.saveVerifiedClose.preconditions) -join ' ')
+    Assert-True 'live contract save-verified close requires operator save and forbids AI-authored close save' ($liveClosePre -match 'fresh operator save' -and $liveClosePre -match 'never accepted' -and $liveClosePre -match 'operator restart authorization')
+    $liveCloseForbidden = (@($liveContract.saveVerifiedClose.forbidden) -join ' ')
+    Assert-True 'live contract forbids self-declared restart flag and AI-authored close save' ($liveCloseForbidden -match 'GoalIncludesRestart' -and $liveCloseForbidden -match 'AI-authored save' -and $liveCloseForbidden -match 'operator restart authorization')
 }
 if ($null -ne $closeoutContract) {
     Assert-True 'closeout contract schema' ([string]$closeoutContract.schema -eq 'tbg.parent-objective-continuity/v1')
@@ -232,7 +243,14 @@ Require-Match 'live-game contract references interop master contract' $liveContr
 Require-Match 'execution entry points doc references interop enforcement' $entryDoc 'interoperability-enforcement\.md'
 Require-Match 'execution entry points contract references interop master contract' $entryContractRaw 'interoperability-enforcement\.contract\.json'
 Require-Match 'MoonWake adapter doc references interop enforcement' $moonDoc 'interoperability-enforcement\.md'
-Require-Match 'AGENTS names no-automation-kill rule' $agents 'Automation never closes or kills a running Bannerlord/launcher'
+Require-Match 'AGENTS names save-verified close rule' $agents 'SAVE_VERIFIED_CLOSE'
+Require-Match 'AGENTS names operator restart authorization' $agents 'operator restart authorization'
+Require-Match 'AGENTS forbids agents running Authorize-TbgRestart' $agents 'agents must never run `Authorize-TbgRestart\.cmd`'
+Require-Match 'AGENTS says -GoalIncludesRestart never authorizes by itself' $agents '-GoalIncludesRestart` never authorizes'
+Require-Match 'AGENTS names no-automation-kill rule' $agents 'hard-denied'
+Require-Match 'doc names save-verified close exception' $doc 'SAVE_VERIFIED_CLOSE'
+Require-Match 'live-game doc names save-verified close exception' $liveDoc 'SAVE_VERIFIED_CLOSE'
+Require-Match 'live-game doc names ForgeReload entry' $liveDoc 'ForgeReload\.cmd'
 Require-Match 'AGENTS names AI-authored save prefix' $agents 'TBG_AI_AUTHORED_'
 Require-Match 'live-game doc names no-automation-kill rule' $liveDoc 'BLOCKED_GAME_RUNNING'
 Require-Match 'live-game doc names AI-authored save prefix' $liveDoc 'TBG_AI_AUTHORED_'
@@ -548,8 +566,41 @@ $badArgs = @{
 $c = Invoke-TbgInteropCooperativeSteps @badArgs
 Assert-State 'steps: invalid poll budget holds invalid sequence' $c 'HOLD_INVALID_SEQUENCE'
 
-# ---------------- Host-effect boundary truth table ----------------
-$hardPrims = @('CLOSE_WINDOW', 'CLOSE_GAME', 'CLOSE_LAUNCHER', 'QUIT_GAME', 'QUIT_LAUNCHER', 'KILL_PROCESS', 'ALT_F4', 'CLICK_EXIT', 'DELETE_SAVE', 'FORCE_KILL', 'STOP_PROCESS')
+# ---------------- Operator restart authorization (regression: agent self-declared restart) ----------------
+$restartAuthDir = Join-Path ([IO.Path]::GetTempPath()) ('tbg-restart-auth-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force -Path $restartAuthDir | Out-Null
+$restartAuthValidPath = Join-Path $restartAuthDir 'operator-restart-authorization.json'
+$previousRestartAuthPath = $env:TBG_RESTART_AUTHORIZATION_PATH
+try {
+    $env:TBG_RESTART_AUTHORIZATION_PATH = Join-Path $restartAuthDir 'missing.json'
+    $a = Test-TbgOperatorRestartAuthorization -RepoRoot $RepoRoot
+    Assert-True 'restart authorization: missing artifact is invalid' ($a.valid -eq $false -and [string]$a.state -eq 'HOLD_RESTART_NOT_AUTHORIZED')
+    $g = Get-TbgInteropGateDecision ([pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'restart-reload'; primitive = 'RESTART_GAME'; entryPoint = 'ForgeStop.cmd'; goalSet = [pscustomobject]@{ operatorSaved = $true; operatorIdle = $true; restartWithLatestMods = $true } })
+    Assert-State 'gate: agent goal flag alone never authorizes restart' $g 'HOLD_RESTART_NOT_AUTHORIZED' 2
+    $g = Get-TbgInteropGateDecision ([pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'restart-reload'; primitive = 'RELOAD_MODS'; entryPoint = 'ForgeContinue.cmd'; goalSet = [pscustomobject]@{ operatorSaved = $true; operatorIdle = $true; restartWithLatestMods = $true; operatorRestartAuthorized = $true } })
+    Assert-State 'gate: self-claimed authorization in request payload is ignored' $g 'HOLD_RESTART_NOT_AUTHORIZED' 2
+    $g = Get-TbgInteropGateDecision ([pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'restart-reload'; primitive = 'SAVE_VERIFIED_CLOSE'; entryPoint = 'ForgeReload.cmd'; goalSet = [pscustomobject]@{ operatorSaved = $true; operatorIdle = $true; restartWithLatestMods = $true; operatorRestartAuthorized = $true } })
+    Assert-State 'gate: agent cannot self-authorize save-verified close' $g 'HOLD_RESTART_NOT_AUTHORIZED' 2
+    $fixture = New-TbgOperatorRestartAuthorization -RepoRoot $RepoRoot -Path $restartAuthValidPath
+    $a = Test-TbgOperatorRestartAuthorization -Path $restartAuthValidPath -RepoRoot $RepoRoot
+    Assert-True 'restart authorization: fresh operator artifact is valid' ($a.valid -eq $true -and [string]$a.id -eq [string]$fixture.id)
+    $a = Test-TbgOperatorRestartAuthorization -Path $restartAuthValidPath -RepoRoot (Join-Path $restartAuthDir 'other-repo')
+    Assert-True 'restart authorization: wrong repository is invalid' ($a.valid -eq $false)
+    $a = Test-TbgOperatorRestartAuthorization -Path $restartAuthValidPath -RepoRoot $RepoRoot -NowUtc ([datetime]::UtcNow.AddMinutes(20))
+    Assert-True 'restart authorization: expired artifact is invalid' ($a.valid -eq $false)
+    $badPhrasePath = Join-Path $restartAuthDir 'bad-phrase.json'
+    (Get-Content -LiteralPath $restartAuthValidPath -Raw) -replace 'AUTHORIZE RESTART AND RELOAD', 'I AGREE' | Set-Content -LiteralPath $badPhrasePath -Encoding UTF8
+    $a = Test-TbgOperatorRestartAuthorization -Path $badPhrasePath -RepoRoot $RepoRoot
+    Assert-True 'restart authorization: artifact without operator phrase is invalid' ($a.valid -eq $false)
+    $consumedPath = Join-Path $restartAuthDir 'consumed.json'
+    Copy-Item -LiteralPath $restartAuthValidPath -Destination $consumedPath
+    $null = Invoke-TbgConsumeOperatorRestartAuthorization -Path $consumedPath -Id ([string]$fixture.id)
+    $a = Test-TbgOperatorRestartAuthorization -Path $consumedPath -RepoRoot $RepoRoot
+    Assert-True 'restart authorization: used artifact is single-use and invalid' ($a.valid -eq $false -and $a.consumed -eq $true)
+    $env:TBG_RESTART_AUTHORIZATION_PATH = $restartAuthValidPath
+
+    # ---------------- Host-effect boundary truth table ----------------
+    $hardPrims = @('CLOSE_WINDOW', 'CLOSE_GAME', 'CLOSE_LAUNCHER', 'QUIT_GAME', 'QUIT_LAUNCHER', 'KILL_PROCESS', 'ALT_F4', 'CLICK_EXIT', 'DELETE_SAVE', 'FORCE_KILL', 'STOP_PROCESS')
 foreach ($prim in $hardPrims) {
     $d = Get-TbgHostEffectDecision -Lifecycle 'menus-dialogs' -Primitive $prim -OperatorSaved $true -OperatorIdle $true -GoalIncludesRestart $true -EntryPoint 'ForgeStop.cmd'
     Assert-State "host effect: $prim hard-denied even when saved idle and goal set" $d 'HOLD_DESTRUCTIVE_PRIMITIVE_DENIED' 2
@@ -573,18 +624,39 @@ $d = Get-TbgHostEffectDecision -Lifecycle 'launcher-start' -Primitive 'LAUNCH_GA
 Assert-State 'host effect: launch blocked while game or launcher runs' $d 'HOLD_GAME_RUNNING' 2
 $d = Get-TbgHostEffectDecision -Lifecycle 'launcher-start' -Primitive 'LAUNCH_GAME' -EntryPoint 'steam://rungameid/261550' -GameRunning $false
 Assert-State 'host effect: raw Steam launch denied' $d 'HOLD_LAUNCH_ENTRYPOINT_REQUIRED' 2
-$d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'RESTART_GAME' -OperatorSaved $true -OperatorIdle $true -GoalIncludesRestart $false -EntryPoint 'ForgeStop.cmd'
+$d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'RESTART_GAME' -OperatorSaved $true -OperatorIdle $true -GoalIncludesRestart $false -OperatorRestartAuthorized $true -EntryPoint 'ForgeStop.cmd'
 Assert-State 'host effect: restart denied when goal set lacks restart' $d 'HOLD_RESTART_NOT_AUTHORIZED' 2
-$d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'RESTART_GAME' -OperatorSaved $false -OperatorIdle $true -GoalIncludesRestart $true -EntryPoint 'ForgeStop.cmd'
-Assert-State 'host effect: restart denied when operator has not saved' $d 'HOLD_RESTART_NOT_AUTHORIZED' 2
-$d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'RESTART_GAME' -OperatorSaved $true -OperatorIdle $false -GoalIncludesRestart $true -EntryPoint 'ForgeStop.cmd'
-Assert-State 'host effect: restart denied when operator is not idle' $d 'HOLD_RESTART_NOT_AUTHORIZED' 2
-$d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'RESTART_GAME' -OperatorSaved $true -OperatorIdle $true -GoalIncludesRestart $true -EntryPoint 'ForgeStop.cmd'
-Assert-State 'host effect: restart allowed when saved idle goal and ForgeStop entry' $d 'ALLOW_RESTART_LOAD_LATEST_MODS' 0
-$d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'RESTART_GAME' -OperatorSaved $true -OperatorIdle $true -GoalIncludesRestart $true -EntryPoint 'computer-use-click'
+$d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'RESTART_GAME' -OperatorSaved $true -OperatorIdle $true -GoalIncludesRestart $true -OperatorRestartAuthorized $false -EntryPoint 'ForgeStop.cmd'
+Assert-State 'host effect: restart denied without operator restart authorization' $d 'HOLD_RESTART_NOT_AUTHORIZED' 2
+$d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'RESTART_GAME' -OperatorSaved $false -OperatorIdle $true -GoalIncludesRestart $true -OperatorRestartAuthorized $true -EntryPoint 'ForgeStop.cmd'
+Assert-State 'host effect: restart denied when operator has not saved' $d 'HOLD_RELOAD_SAVE_REQUIRED' 2
+$d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'RESTART_GAME' -OperatorSaved $true -OperatorIdle $false -GoalIncludesRestart $true -OperatorRestartAuthorized $true -EntryPoint 'ForgeStop.cmd'
+Assert-State 'host effect: restart denied when operator is not idle' $d 'HOLD_OPERATOR_NOT_IDLE' 2
+$d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'RESTART_GAME' -OperatorSaved $true -OperatorIdle $true -GoalIncludesRestart $true -OperatorRestartAuthorized $true -EntryPoint 'ForgeStop.cmd'
+Assert-State 'host effect: restart allowed when saved idle goal authorized and ForgeStop entry' $d 'ALLOW_RESTART_LOAD_LATEST_MODS' 0
+$d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'RESTART_GAME' -OperatorSaved $true -OperatorIdle $true -GoalIncludesRestart $true -OperatorRestartAuthorized $true -EntryPoint 'computer-use-click'
 Assert-State 'host effect: restart outside registered restart entries denied' $d 'HOLD_RESTART_ENTRYPOINT_REQUIRED' 2
-$d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'RELOAD_MODS' -OperatorSaved $false -OperatorIdle $true -GoalIncludesRestart $true
-Assert-State 'host effect: reload mods obeys the same gate' $d 'HOLD_RESTART_NOT_AUTHORIZED' 2
+$d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'RELOAD_MODS' -OperatorSaved $false -OperatorIdle $true -GoalIncludesRestart $true -OperatorRestartAuthorized $true
+Assert-State 'host effect: reload mods requires a fresh operator save' $d 'HOLD_RELOAD_SAVE_REQUIRED' 2
+$d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'RELOAD_MODS' -OperatorSaved $true -OperatorIdle $true -GoalIncludesRestart $true -OperatorRestartAuthorized $false
+Assert-State 'host effect: reload mods denied without operator restart authorization' $d 'HOLD_RESTART_NOT_AUTHORIZED' 2
+$d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'RELOAD_MODS' -OperatorSaved $true -OperatorIdle $true -GoalIncludesRestart $true -OperatorRestartAuthorized $true
+Assert-State 'host effect: reload mods allowed with authorization and save' $d 'ALLOW_RESTART_LOAD_LATEST_MODS' 0
+$d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'SAVE_VERIFIED_CLOSE' -OperatorSaved $false -OperatorIdle $true -GoalIncludesRestart $true -OperatorRestartAuthorized $true -EntryPoint 'ForgeReload.cmd'
+Assert-State 'host effect: save-verified close requires a fresh operator save' $d 'HOLD_RELOAD_SAVE_REQUIRED' 2
+$d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'SAVE_VERIFIED_CLOSE' -OperatorSaved $true -OperatorIdle $true -GoalIncludesRestart $true -OperatorRestartAuthorized $false -EntryPoint 'ForgeReload.cmd'
+Assert-State 'host effect: save-verified close denied without operator restart authorization' $d 'HOLD_RESTART_NOT_AUTHORIZED' 2
+$d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'SAVE_VERIFIED_CLOSE' -OperatorSaved $true -OperatorIdle $true -GoalIncludesRestart $true -OperatorRestartAuthorized $true -EntryPoint 'ForgeReload.cmd'
+Assert-State 'host effect: save-verified close allowed for ForgeReload with save idle goal and authorization' $d 'ALLOW_SAVE_VERIFIED_CLOSE' 0
+Assert-True 'host effect: save-verified close allowed flag' ($d.allowed -eq $true)
+$d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'SAVE_VERIFIED_CLOSE' -OperatorSaved $true -OperatorIdle $true -GoalIncludesRestart $false -OperatorRestartAuthorized $true -EntryPoint 'ForgeReload.cmd'
+Assert-State 'host effect: save-verified close denied without restart goal' $d 'HOLD_RESTART_NOT_AUTHORIZED' 2
+$d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'SAVE_VERIFIED_CLOSE' -OperatorSaved $true -OperatorIdle $false -GoalIncludesRestart $true -OperatorRestartAuthorized $true -EntryPoint 'ForgeReload.cmd'
+Assert-State 'host effect: save-verified close denied without operator idle' $d 'HOLD_OPERATOR_NOT_IDLE' 2
+$d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'SAVE_VERIFIED_CLOSE' -OperatorSaved $true -OperatorIdle $true -GoalIncludesRestart $true -OperatorRestartAuthorized $true -EntryPoint 'ForgeContinue.cmd'
+Assert-State 'host effect: save-verified close requires ForgeReload entry' $d 'HOLD_RESTART_ENTRYPOINT_REQUIRED' 2
+$d = Get-TbgHostEffectDecision -Lifecycle 'campaign-map' -Primitive 'SAVE_VERIFIED_CLOSE' -OperatorSaved $true -OperatorIdle $true -GoalIncludesRestart $true -OperatorRestartAuthorized $true -EntryPoint 'ForgeReload.cmd'
+Assert-State 'host effect: save-verified close denied outside restart-reload' $d 'HOLD_RESTART_ENTRYPOINT_REQUIRED' 2
 $d = Get-TbgHostEffectDecision -Lifecycle 'campaign-map' -Primitive 'OBSERVE'
 Assert-State 'host effect: observation is read-only' $d 'ALLOW_READ_ONLY' 0
 $d = Get-TbgHostEffectDecision -Lifecycle 'campaign-map' -Primitive 'FLY'
@@ -775,7 +847,11 @@ Assert-State 'gate: desktop effect without target identity holds' $d 'HOLD_TARGE
 $d = Get-TbgInteropGateDecision ([pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'restart-reload'; primitive = 'RESTART_GAME'; entryPoint = 'ForgeStop.cmd'; goalSet = [pscustomobject]@{ operatorSaved = $false; operatorIdle = $false; restartWithLatestMods = $false } })
 Assert-State 'gate: restart lifecycle holds without saved idle goal' $d 'HOLD_RESTART_NOT_AUTHORIZED' 2
 $d = Get-TbgInteropGateDecision ([pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'restart-reload'; primitive = 'RESTART_GAME'; entryPoint = 'ForgeStop.cmd'; goalSet = [pscustomobject]@{ operatorSaved = $true; operatorIdle = $true; restartWithLatestMods = $true } })
-Assert-State 'gate: restart lifecycle allows saved idle goal through ForgeStop' $d 'ALLOW_RESTART_LOAD_LATEST_MODS' 0
+Assert-State 'gate: restart lifecycle allows saved idle goal through ForgeStop with operator authorization' $d 'ALLOW_RESTART_LOAD_LATEST_MODS' 0
+$d = Get-TbgInteropGateDecision ([pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'restart-reload'; primitive = 'SAVE_VERIFIED_CLOSE'; entryPoint = 'ForgeReload.cmd'; goalSet = [pscustomobject]@{ operatorSaved = $false; operatorIdle = $true; restartWithLatestMods = $true } })
+Assert-State 'gate: save-verified close requires a fresh operator save' $d 'HOLD_RELOAD_SAVE_REQUIRED' 2
+$d = Get-TbgInteropGateDecision ([pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'restart-reload'; primitive = 'SAVE_VERIFIED_CLOSE'; entryPoint = 'ForgeReload.cmd'; goalSet = [pscustomobject]@{ operatorSaved = $true; operatorIdle = $true; restartWithLatestMods = $true } })
+Assert-State 'gate: save-verified close allows fresh operator save and authorization' $d 'ALLOW_SAVE_VERIFIED_CLOSE' 0
 $d = Get-TbgInteropGateDecision ([pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'session-stop'; primitive = 'FORGE_STOP'; entryPoint = 'ForgeStop.cmd' })
 Assert-State 'gate: session stop allows ForgeStop soft stop' $d 'ALLOW_OPERATOR_STOP' 0
 $d = Get-TbgInteropGateDecision ([pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'launcher-start'; primitive = 'LAUNCH_GAME'; entryPoint = 'Forge.cmd'; gameRunning = $false })
@@ -925,6 +1001,30 @@ $cli = Invoke-GateCli (([pscustomobject]@{ schema = 'tbg.interop-gate.request/v1
 Assert-True 'cli: premature closeout exits 3 with REJECTED_PREMATURE_TERMINATION' ($cli.ExitCode -eq 3 -and $null -ne $cli.Json -and [string]$cli.Json.state -eq 'REJECTED_PREMATURE_TERMINATION')
 $cli = Invoke-GateCli '{not json'
 Assert-True 'cli: malformed request exits 1 with HOLD_INVALID_REQUEST' ($cli.ExitCode -eq 1 -and $null -ne $cli.Json -and [string]$cli.Json.state -eq 'HOLD_INVALID_REQUEST')
+
+    # ---------------- Regression guards: authorization artifacts are human-only ----------------
+    $reloadSource = Get-Text 'scripts/forge-reload.ps1'
+    Require-Match 'ForgeReload requires operator restart authorization' $reloadSource 'Test-TbgOperatorRestartAuthorization'
+    Require-Match 'ForgeReload holds when no fresh operator save exists' $reloadSource 'HOLD_RELOAD_SAVE_REQUIRED'
+    Require-Match 'ForgeReload rejects AI-authored saves for close' $reloadSource "TBG_AI_AUTHORED_\*"
+    Assert-True 'ForgeReload never asks the mod to save for the close' ($reloadSource -notmatch 'PrepareReloadCloseNow')
+    $authScriptSource = Get-Text 'scripts/tbg/Authorize-TbgRestart.ps1'
+    Require-Match 'restart authorization command refuses redirected input' $authScriptSource 'IsInputRedirected'
+    Require-Match 'restart authorization command requires the typed phrase' $authScriptSource 'AUTHORIZE RESTART AND RELOAD'
+    Require-Match 'restart authorization command checks operator idle' $authScriptSource 'Get-TbgOperatorIdleMs'
+    $authPolicySource = Get-Text 'scripts/tbg/TbgRestartAuthorization.ps1'
+    Require-Match 'restart authorization policy is schema bound' $authPolicySource 'tbg.operator-restart-authorization/v1'
+    Require-Match 'restart authorization policy is single-use' $authPolicySource 'usedAtUtc'
+    $gateSource = Get-Text 'scripts/tbg/TbgInterop.ps1'
+    Require-Match 'gate reads the operator restart authorization artifact' $gateSource 'Test-TbgOperatorRestartAuthorization'
+    foreach ($fn in @('Test-TbgOperatorRestartAuthorization', 'New-TbgOperatorRestartAuthorization', 'Invoke-TbgConsumeOperatorRestartAuthorization')) {
+        Assert-True "restart authorization function $fn" ($null -ne (Get-Command $fn -ErrorAction SilentlyContinue))
+    }
+}
+finally {
+    if ($null -eq $previousRestartAuthPath) { Remove-Item Env:TBG_RESTART_AUTHORIZATION_PATH -ErrorAction SilentlyContinue } else { $env:TBG_RESTART_AUTHORIZATION_PATH = $previousRestartAuthPath }
+    Remove-Item -LiteralPath $restartAuthDir -Recurse -Force -ErrorAction SilentlyContinue
+}
 
 $result = [ordered]@{
     schema     = 'tbg.interoperability-enforcement.result.v1'
