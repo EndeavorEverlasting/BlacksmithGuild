@@ -20,7 +20,7 @@
     "double_check_ms": 200
   },
   "scopes": {
-    "SHARED_SESSION": "Resume only after 3000 ms continuous idle, same input epoch, fresh same-session samples, existing lock and exact authority",
+    "SHARED_SESSION": "Resume only after 3000 ms continuous idle, same input epoch, fresh same-session samples, existing lock and exact authority, and after operator-owned in-progress game activity (battle, mission, dialogue, trade, crafting, inventory) has ended",
     "ISOLATED_BACKGROUND": "Does not imply interactive effect admission; separately sandboxed independent work may continue if no operator contention"
   },
   "wire": {
@@ -34,12 +34,14 @@
     ["INITIAL", "WAIT_FOR_3000MS_IDLE", "less_than_three_seconds"],
     ["WAIT_FOR_3000MS_IDLE", "RESUME_CANDIDATE", "idle>=3000_and_fresh_same_session"],
     ["RESUME_CANDIDATE", "YIELD_OPERATOR_INPUT", "input_epoch_changed"],
+    ["ANY", "YIELD_OPERATOR_IN_PROGRESS", "battle_mission_trade_crafting_inventory_or_operator_in_progress"],
+    ["ANY", "YIELD_OPERATOR_DIALOGUE_ACTIVE", "conversation_or_town_dialogue_active"],
     ["RESUME_CANDIDATE", "EFFECT_CALLBACK_RETURNED", "after_independent_authority_and_broker_lock_and_second_probe"],
     ["ANY", "HOLD_OPERATOR_STOP", "operator_hold"],
     ["ANY", "HOLD_SESSION_UNAVAILABLE", "session_locked_logged_out_unknown"],
     ["EFFECT_CALLBACK_RETURNED", "UNKNOWN_EFFECT_NO_RETRY", "callback_throws_or_provider_unverified"]
   ],
-  "yieldDispositions": ["WAIT_FOR_3000MS_IDLE", "YIELD_OPERATOR_INPUT", "YIELD_OR_RECHECK", "PAUSED_WAITING_IDLE"],
+  "yieldDispositions": ["WAIT_FOR_3000MS_IDLE", "YIELD_OPERATOR_INPUT", "YIELD_OR_RECHECK", "PAUSED_WAITING_IDLE", "YIELD_OPERATOR_IN_PROGRESS", "YIELD_OPERATOR_DIALOGUE_ACTIVE"],
   "holdDispositions": [
     "HOLD_OPERATOR_STOP", "HOLD_SESSION_UNAVAILABLE", "HOLD_SESSION_CHANGED", "HOLD_WORK_OR_AUTHORITY",
     "HOLD_STALE_OR_INVALID_PROBE", "HOLD_SCOPE_OR_SESSION", "HOLD_UNOBSERVED", "HOLD_PRIOR_EPOCH_INVALID",
@@ -61,11 +63,14 @@
     "host_must_recheck_pre_effect": true,
     "unknown_effect_no_blind_retry": true,
     "raw_input_source_cannot_distinguish_agent_injected_from_human": true,
-    "shared_concurrent_workers_require_single_broker": true
+    "shared_concurrent_workers_require_single_broker": true,
+    "operator_in_progress_game_activity_yields": true,
+    "dialogue_never_accepts_agent_input": true,
+    "disabled_ui_controls_never_clicked": true
   },
   "implementation": {
     "policy": "scripts/tbg/TbgInterop.ps1",
-    "functions": ["Get-TbgInteropIdleDecision", "Invoke-TbgInteropEffectBoundary", "Invoke-TbgInteropCooperativeSteps"],
+    "functions": ["Get-TbgInteropIdleDecision", "Get-TbgLiveGameContextDecision", "Get-TbgUiAffordanceDecision", "Invoke-TbgInteropEffectBoundary", "Invoke-TbgInteropCooperativeSteps"],
     "gate": "scripts/tbg/Invoke-TbgInteropGate.ps1",
     "operatorEntry": "Invoke-InteropGate.cmd",
     "validator": "scripts/tbg/Test-TbgInteropEnforcement.ps1",

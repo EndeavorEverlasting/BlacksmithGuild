@@ -10,7 +10,7 @@
   "operatorEntry": "Invoke-InteropGate.cmd",
   "gateScript": "scripts/tbg/Invoke-TbgInteropGate.ps1",
   "policyLibrary": "scripts/tbg/TbgInterop.ps1",
-  "purpose": "Enforce the MoonWake interoperability standard across every TBG lifecycle: operator-first cooperative idle arbitration, host-effect boundary, per-primitive window admission, hard-denied close/destructive primitives, parent-objective continuity, closeout refusal, and the RGL console overlay ban (internal transport only, started from the TBG console, closed after every command). One deterministic gate decides; no lifecycle invents its own rule.",
+  "purpose": "Enforce the MoonWake interoperability standard across every TBG lifecycle: operator-first cooperative idle arbitration, host-effect boundary, per-primitive window admission, hard-denied close/destructive primitives, parent-objective continuity, closeout refusal, the RGL console overlay ban (internal transport only, started from the TBG console, closed after every command), and gameplay-state/UI-affordance admission (yield for battles, dialogue, trade, crafting, inventory; activate only a visible enabled control from the current screen; never click a disabled/grayed item; never select an NPC dialogue option). One deterministic gate decides; no lifecycle invents its own rule.",
   "consoleOverlayPolicy": {
     "schema": "tbg.console-overlay-policy/v1",
     "incident": "2026-12-27 agent typed into the raw RGL Command line console over the game screen and left the overlay visible as a receipt.",
@@ -32,6 +32,48 @@
     "holds": ["HOLD_RGL_CONSOLE_NOT_TBG_ROUTED", "HOLD_RGL_OVERLAY_LEFT_OPEN", "HOLD_RGL_OVERLAY_NOT_USER_FACING"],
     "transportFiles": ["scripts/tbg/TbgNativeConsole.cs", "scripts/tbg/TbgNativeConsoleTransport.ps1", "src/BlacksmithGuild/DevTools/NativeConsoleTransportService.cs", "src/BlacksmithGuild/DevTools/DevCommandFileInbox.cs", "scripts/tbg/Invoke-TbgHeroPoints.ps1", "scripts/tbg/Invoke-TbgTrainer.ps1", "scripts/tbg/TbgHome.html", "scripts/tbg/Start-TbgHome.ps1", "scripts/tbg/TbgHomeStore.ps1"],
     "rule": "The RGL Command line console is an internal transport only and is hidden by default. Default TBG native commands run through the hidden mod-side backend (RunNativeConsoleCommands), which calls Bannerlord's command dispatcher directly without opening or focusing RGL. Only an explicit -ShowConsole opt-in may force the visible RGL console for one bounded transaction, and it closes completely in the same transaction (including errors). User-facing receipts render on the TBG console or in-game message feed; an RGL overlay must never remain over the game screen."
+  },
+  "liveGameContextPolicy": {
+    "schema": "tbg.live-game-context-policy/v1",
+    "incident": "2026-12-27 agent sent blind Escape/Space/click input during a live battle and town dialogue, selected an NPC dialogue option, and tried to click a grayed-out Save And Exit while the operator was interacting with a town member.",
+    "requiredForDesktopEffects": true,
+    "requiredForRglTransport": false,
+    "activitySource": "scripts/tbg/TbgSessionGuard.ps1#Get-TbgLiveGameActivityFromStatus reads the fresh BlacksmithGuild_Status.json stateMachine and session fields",
+    "safeActivities": ["LAUNCHER", "LAUNCHER_DIALOG", "MAIN_MENU", "CHARACTER_CREATION", "CAMPAIGN_MAP", "PAUSE_MENU", "SETTLEMENT_MENU", "SAVE_DIALOG", "EXIT_CONFIRMATION", "IN_GAME_NOTICE"],
+    "lifecycleSafeActivities": {
+      "launcher-dialogs": ["LAUNCHER_DIALOG", "LAUNCHER", "MAIN_MENU"],
+      "main-menu-new-campaign": ["MAIN_MENU"],
+      "character-creation": ["CHARACTER_CREATION"],
+      "campaign-map": ["CAMPAIGN_MAP", "PAUSE_MENU", "SETTLEMENT_MENU"],
+      "menus-dialogs": ["SAVE_DIALOG", "EXIT_CONFIRMATION", "IN_GAME_NOTICE", "PAUSE_MENU", "SETTLEMENT_MENU"]
+    },
+    "operatorInProgressActivities": ["MISSION", "BATTLE", "TRADE", "CRAFTING", "INVENTORY"],
+    "dialogueActivities": ["DIALOGUE", "CONVERSATION"],
+    "inProgressFlags": ["missionActive", "battleActive", "tradeActive", "craftingActive", "inventoryActive", "operatorInProgress"],
+    "dialogueFlags": ["conversationActive", "dialogueActive"],
+    "yieldStates": {
+      "inProgress": "YIELD_OPERATOR_IN_PROGRESS",
+      "dialogue": "YIELD_OPERATOR_DIALOGUE_ACTIVE"
+    },
+    "holdStates": ["HOLD_GAME_CONTEXT_REQUIRED", "HOLD_GAME_CONTEXT_UNKNOWN"],
+    "rule": "Every desktop effect must carry a gameContext read from the current game status. If a battle/mission, conversation/dialogue, town dialogue, trade, crafting, inventory, or any operator-owned in-progress screen is active, automation yields and sends no input until the operator finishes and the game returns to a safe surface. In a battle or mission, let the operator finish the battle first; then re-observe idle, save state and a safe surface before any effect. Missing or unknown gameContext holds; it never defaults to safe. Agents never select NPC dialogue options on the operator's behalf."
+  },
+  "uiAffordancePolicy": {
+    "schema": "tbg.ui-affordance-policy/v1",
+    "requiredForDesktopEffectPrimitives": ["CLICK", "DOUBLE_CLICK", "RIGHT_CLICK", "KEY", "HOTKEY", "TYPE", "PASTE", "MOVE", "SCROLL", "DRAG", "SEND_KEYS"],
+    "requiredFields": ["controlName", "controlState", "actionKind", "observedFromCurrentScreen"],
+    "enabledState": "enabled",
+    "disabledStates": ["disabled", "grayed", "grayed_out", "inactive", "blocked", "not_available"],
+    "dialogueActionKinds": ["DIALOGUE_OPTION", "NPC_DIALOGUE_OPTION", "DIALOGUE_CHOICE", "CONVERSATION_OPTION"],
+    "holdStates": {
+      "missingOrUnobserved": "HOLD_UI_AFFORDANCE_REQUIRED",
+      "disabled": "HOLD_UI_CONTROL_DISABLED",
+      "unknownState": "HOLD_UI_CONTROL_STATE_UNKNOWN",
+      "dialogueOption": "HOLD_OPERATOR_DIALOGUE_ACTION_DENIED"
+    },
+    "allowedState": "UI_AFFORDANCE_BOUND",
+    "namedVisibleAffordances": ["town menu Leave item", "bottom-left ellipsis menu button", "enabled Save button in the Save dialog"],
+    "rule": "Before every activation, read the current screen and bind one named, visible control with its state. Activate only a control explicitly observed as enabled. A disabled or grayed-out item is never actionable: never click it, never retry it with Escape or another key. Prefer a named visible affordance over a blind key sequence; to leave a town menu use Leave, and to reach the game menu use the visible bottom-left ellipsis button. Agent input never selects an NPC dialogue or conversation option. Missing, unobserved, disabled, or unknown controls hold."
   },
   "upstreamStandard": {
     "repository": "EndeavorEverlasting/Moonwake",
@@ -86,7 +128,7 @@
     { "id": "git-evidence-commit-push", "kind": "isolated", "ownerDoc": "docs/conventions/interoperability-enforcement.md", "requiredInterop": ["host-effect-boundary", "parent-objective-continuity"], "allowedPrimitives": ["GIT_COMMIT", "GIT_PUSH", "READ", "READ_ONLY", "OBSERVE", "VALIDATE"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
     { "id": "closeout-report", "kind": "closeout", "ownerDoc": "docs/conventions/interoperability-enforcement.md", "requiredInterop": ["parent-objective-continuity"], "allowedPrimitives": ["CLOSEOUT"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" }
   ],
-  "yieldDispositions": ["WAIT_FOR_3000MS_IDLE", "YIELD_OPERATOR_INPUT", "YIELD_OR_RECHECK", "PAUSED_WAITING_IDLE"],
+  "yieldDispositions": ["WAIT_FOR_3000MS_IDLE", "YIELD_OPERATOR_INPUT", "YIELD_OR_RECHECK", "PAUSED_WAITING_IDLE", "YIELD_OPERATOR_IN_PROGRESS", "YIELD_OPERATOR_DIALOGUE_ACTIVE"],
   "holdDispositions": [
     "HOLD_OPERATOR_STOP", "HOLD_SESSION_UNAVAILABLE", "HOLD_SESSION_CHANGED", "HOLD_WORK_OR_AUTHORITY",
     "HOLD_STALE_OR_INVALID_PROBE", "HOLD_SCOPE_OR_SESSION", "HOLD_UNOBSERVED", "HOLD_PRIOR_EPOCH_INVALID",
@@ -98,7 +140,9 @@
     "HOLD_TARGET_NOT_ALLOWED", "HOLD_TARGET_MISMATCH", "HOLD_TARGET_UNOBSERVED",
     "HOLD_GOAL_SET_DOES_NOT_AUTHORIZE_COMPUTER_USE", "HOLD_UNCLASSIFIED_PRIMITIVE",
     "HOLD_OPERATOR_CONFIRMATION_REQUIRED", "HOLD_OPERATOR_NOT_IDLE",
-    "HOLD_RGL_CONSOLE_NOT_TBG_ROUTED", "HOLD_RGL_OVERLAY_LEFT_OPEN", "HOLD_RGL_OVERLAY_NOT_USER_FACING"
+    "HOLD_RGL_CONSOLE_NOT_TBG_ROUTED", "HOLD_RGL_OVERLAY_LEFT_OPEN", "HOLD_RGL_OVERLAY_NOT_USER_FACING",
+    "HOLD_GAME_CONTEXT_REQUIRED", "HOLD_GAME_CONTEXT_UNKNOWN", "HOLD_UI_AFFORDANCE_REQUIRED",
+    "HOLD_UI_CONTROL_STATE_UNKNOWN", "HOLD_UI_CONTROL_DISABLED", "HOLD_OPERATOR_DIALOGUE_ACTION_DENIED"
   ],
   "globalInvariants": {
     "idlePresenceNeverGrantsAuthority": true,
@@ -116,18 +160,28 @@
     "rglDefaultHiddenBackend": true,
     "rglVisibleOnlyByExplicitOptIn": true,
     "rglOverlayNeverUserFacing": true,
-    "rglConsoleClosedAfterEveryCommand": true
+    "rglConsoleClosedAfterEveryCommand": true,
+    "operatorInProgressYields": true,
+    "battleOrDialogueNeverReceivesInput": true,
+    "disabledUiControlsNeverClicked": true,
+    "currentScreenAffordanceRequired": true,
+    "npcDialogueNeverSelectedByAgent": true,
+    "missingGameContextHolds": true
   },
   "sessionGuard": {
     "path": "scripts/tbg/TbgSessionGuard.ps1",
     "operatorIdleThresholdMs": 3000,
     "aiAuthoredSavePrefix": "TBG_AI_AUTHORED_",
     "automatedGameTerminationAllowed": false,
-    "humanSavesUntouched": true
+    "humanSavesUntouched": true,
+    "liveGameActivityHelper": "Get-TbgLiveGameActivityFromStatus",
+    "gameContextHelper": "Get-TbgLiveGameContextDecision",
+    "uiAffordanceHelper": "Get-TbgUiAffordanceDecision"
   },
   "requiredArtifacts": [
     "docs/conventions/interoperability-enforcement.md",
     ".tbg/workflows/interoperability-enforcement.contract.json",
+    ".tbg/workflows/live-game-computer-use.contract.json",
     ".tbg/workflows/operator-idle-interop.contract.json",
     ".tbg/workflows/host-effect-boundary.contract.json",
     ".tbg/workflows/desktop-window-admission.contract.json",

@@ -7,7 +7,7 @@
   "lane": "launcher-lifecycle",
   "authority": "docs/conventions/live-game-computer-use.md",
   "validator": "scripts/tbg/Test-TbgLiveGameComputerUse.ps1",
-  "purpose": "Govern computer use inside an existing Bannerlord session across all life cycles, and gate restart-with-latest-mods by the application and mod on operator saved, operator idle, and goal set including restart.",
+  "purpose": "Govern computer use inside an existing Bannerlord session across all life cycles, yield whenever the operator is in battle/mission or dialogue or another in-progress gameplay state, activate only visible enabled controls read from the current screen, and gate restart-with-latest-mods by the application and mod on operator saved, operator idle, and goal set including restart.",
   "computerUse": {
     "allowedInsideExistingSession": true,
     "scope": "inside an existing Bannerlord session (game or its launcher already open)",
@@ -36,21 +36,58 @@
         "id": "campaign-map",
         "surfaces": ["Campaign map", "Pause menu", "Party and settlement menus"],
         "allowed": true,
-        "note": "act on the goal set's game work within task workflow authority"
+        "note": "act on the goal set's game work within task workflow authority only after current game status is on a safe surface; yield in battle, mission, dialogue, trade, crafting, or inventory"
       },
       {
         "id": "menus-dialogs",
         "surfaces": ["Save dialog", "Exit confirmation", "In-game prompts"],
         "allowed": true,
-        "note": "answer game-asked prompts; agent input never confirms a stop or restart on its own"
+        "note": "answer only current-screen game-asked non-dialogue prompts with an enabled named control; never select NPC dialogue options; never click a disabled/grayed control; agent input never confirms a stop or restart on its own"
       }
     ],
     "stillForbidden": [
       "starting or restarting a game with computer use outside the registered entry points",
       "starting a second game while Bannerlord or its launcher is running",
       "pressing Alt+F4, killing the process, or clicking Exit/Quit to leave a session",
-      "force-enabling BlacksmithGuild in LauncherData.xml"
+      "force-enabling BlacksmithGuild in LauncherData.xml",
+      "sending input during a battle, mission, tournament, conversation, town dialogue, trade, crafting, or inventory screen",
+      "selecting an NPC dialogue option or conversation choice on the operator's behalf",
+      "clicking a disabled or grayed-out control, or retrying it through Escape or another key",
+      "activating any control without current-screen observation of its name and enabled state"
     ]
+  },
+  "operatorInProgressPolicy": {
+    "schema": "tbg.live-game-operator-progress-policy/v1",
+    "activityHelper": "scripts/tbg/TbgSessionGuard.ps1#Get-TbgLiveGameActivityFromStatus",
+    "policyFunction": "scripts/tbg/TbgInterop.ps1#Get-TbgLiveGameContextDecision",
+    "inProgressActivities": ["MISSION", "BATTLE", "TRADE", "CRAFTING", "INVENTORY"],
+    "dialogueActivities": ["DIALOGUE", "CONVERSATION"],
+    "inProgressFlags": ["missionActive", "battleActive", "tradeActive", "craftingActive", "inventoryActive", "operatorInProgress"],
+    "dialogueFlags": ["conversationActive", "dialogueActive"],
+    "lifecycleSafeActivities": {
+      "launcher-dialogs": ["LAUNCHER_DIALOG", "LAUNCHER", "MAIN_MENU"],
+      "main-menu-new-campaign": ["MAIN_MENU"],
+      "character-creation": ["CHARACTER_CREATION"],
+      "campaign-map": ["CAMPAIGN_MAP", "PAUSE_MENU", "SETTLEMENT_MENU"],
+      "menus-dialogs": ["SAVE_DIALOG", "EXIT_CONFIRMATION", "IN_GAME_NOTICE", "PAUSE_MENU", "SETTLEMENT_MENU"]
+    },
+    "yieldStates": ["YIELD_OPERATOR_IN_PROGRESS", "YIELD_OPERATOR_DIALOGUE_ACTIVE"],
+    "holdStates": ["HOLD_GAME_CONTEXT_REQUIRED", "HOLD_GAME_CONTEXT_UNKNOWN"],
+    "battleRule": "When the operator is in a battle or mission, let the operator finish. Do not send input, do not open or close menus, and do not press Escape or Space. Re-observe after the battle ends and the game is back on a safe surface with 3000 ms operator idle.",
+    "dialogueRule": "When a conversation or town dialogue is active, yield. Never choose an NPC dialogue option, even an enabled 'Sorry, I can't do that right now' item. Never click Save And Exit while the game reports an ongoing conversation; it is disabled.",
+    "missingContextRule": "Missing or unknown game context holds; it never defaults to safe. The gate requires gameContext on every desktop effect."
+  },
+  "uiAffordancePolicy": {
+    "schema": "tbg.live-game-ui-affordance-policy/v1",
+    "policyFunction": "scripts/tbg/TbgInterop.ps1#Get-TbgUiAffordanceDecision",
+    "requiredForPrimitives": ["CLICK", "DOUBLE_CLICK", "RIGHT_CLICK", "KEY", "HOTKEY", "TYPE", "PASTE", "MOVE", "SCROLL", "DRAG", "SEND_KEYS"],
+    "requiredFields": ["controlName", "controlState", "actionKind", "observedFromCurrentScreen"],
+    "enabledState": "enabled",
+    "disabledStates": ["disabled", "grayed", "grayed_out", "inactive", "blocked", "not_available"],
+    "dialogueActionKinds": ["DIALOGUE_OPTION", "NPC_DIALOGUE_OPTION", "DIALOGUE_CHOICE", "CONVERSATION_OPTION"],
+    "holdStates": ["HOLD_UI_AFFORDANCE_REQUIRED", "HOLD_UI_CONTROL_STATE_UNKNOWN", "HOLD_UI_CONTROL_DISABLED", "HOLD_OPERATOR_DIALOGUE_ACTION_DENIED"],
+    "preferredAffordances": ["town menu Leave item", "bottom-left ellipsis menu button", "enabled Save button in the Save dialog"],
+    "rule": "Read the current screen before every activation and name the target control. Click only an enabled visible control. A grayed-out or disabled control is never an option: do not click it, do not retry with Escape or Space. Prefer the named visible Leave affordance in the town menu or the bottom-left ellipsis menu button over blind key sequences. Never select an NPC dialogue option."
   },
   "saveAuthorship": {
     "aiAuthoredSavePrefix": "TBG_AI_AUTHORED_",
@@ -91,14 +128,17 @@
     "executionEntryPoints": ".tbg/workflows/execution-entry-points.contract.json",
     "executionEntryPointsDoc": "docs/conventions/execution-entry-points.md",
     "executionEntryPointsValidator": "scripts/tbg/Test-TbgExecutionEntryPoints.ps1",
-    "attachContract": ".tbg/workflows/character-build-attach.contract.json"
+    "attachContract": ".tbg/workflows/character-build-attach.contract.json",
+    "interoperabilityEnforcementContract": ".tbg/workflows/interoperability-enforcement.contract.json"
   },
   "interoperabilityEnforcement": {
     "contract": ".tbg/workflows/interoperability-enforcement.contract.json",
     "gate": "scripts/tbg/Invoke-TbgInteropGate.ps1",
     "operatorEntry": "Invoke-InteropGate.cmd",
     "hardDeniedPrimitives": ["CLOSE_WINDOW", "CLOSE_GAME", "CLOSE_LAUNCHER", "QUIT_GAME", "KILL_PROCESS", "ALT_F4", "CLICK_EXIT", "DELETE_SAVE"],
-    "rule": "Every computer-use action in every lifecycle passes the interoperability gate first. A HOLD is never sidestepped; a yield is a checkpoint, not a failure; closing the game is never completion."
+    "yieldStates": ["YIELD_OPERATOR_IN_PROGRESS", "YIELD_OPERATOR_DIALOGUE_ACTIVE"],
+    "holdStates": ["HOLD_GAME_CONTEXT_REQUIRED", "HOLD_GAME_CONTEXT_UNKNOWN", "HOLD_UI_AFFORDANCE_REQUIRED", "HOLD_UI_CONTROL_STATE_UNKNOWN", "HOLD_UI_CONTROL_DISABLED", "HOLD_OPERATOR_DIALOGUE_ACTION_DENIED"],
+    "rule": "Every computer-use action in every lifecycle passes the interoperability gate first with current gameContext and UI affordance state. A HOLD is never sidestepped; a yield is a checkpoint, not a failure; closing the game is never completion."
   },
   "requiredArtifacts": [
     "docs/conventions/live-game-computer-use.md",

@@ -26,9 +26,19 @@
       "process name is on the allowlist",
       "the lifecycle is a desktop lifecycle registered in the interoperability lifecycle table",
       "the active goal set authorizes computer use in that lifecycle",
-      "operator-idle interop returns RESUME_CANDIDATE with a fresh probe (<=500 ms), a 3000 ms idle threshold, and a 200 ms second-sample double check under the shared lock"
+      "operator-idle interop returns RESUME_CANDIDATE with a fresh probe (<=500 ms), a 3000 ms idle threshold, and a 200 ms second-sample double check under the shared lock",
+      "gameContext is present from the current game status and is on a safe activity; never a battle/mission, conversation/dialogue, town dialogue, trade, crafting, inventory, or unknown activity",
+      "ui binds one named visible control with actionKind, observedFromCurrentScreen=true, and controlState=enabled; disabled/grayed and dialogue-option controls are never activated"
     ],
-    "anyHumanInputOrFocusChangeStops": "YIELD_OR_RECHECK or YIELD_OPERATOR_INPUT; the effect does not run",
+    "anyHumanInputOrFocusChangeStops": "YIELD_OR_RECHECK, YIELD_OPERATOR_INPUT, YIELD_OPERATOR_IN_PROGRESS, or YIELD_OPERATOR_DIALOGUE_ACTIVE; the effect does not run",
+    "gameplayAndAffordanceAdmission": {
+      "gameContextHelpers": ["Get-TbgLiveGameContextDecision", "Get-TbgLiveGameActivityFromStatus"],
+      "uiAffordanceHelper": "Get-TbgUiAffordanceDecision",
+      "operatorInProgressYields": ["YIELD_OPERATOR_IN_PROGRESS", "YIELD_OPERATOR_DIALOGUE_ACTIVE"],
+      "gameContextHolds": ["HOLD_GAME_CONTEXT_REQUIRED", "HOLD_GAME_CONTEXT_UNKNOWN"],
+      "uiAffordanceHolds": ["HOLD_UI_AFFORDANCE_REQUIRED", "HOLD_UI_CONTROL_STATE_UNKNOWN", "HOLD_UI_CONTROL_DISABLED", "HOLD_OPERATOR_DIALOGUE_ACTION_DENIED"],
+      "rule": "Window admission is never sufficient by itself: a safe surface, an enabled current-screen affordance, and 3000 ms operator idle must all agree before the host adapter runs one bounded effect."
+    },
     "targetStates": { "HOLD_TARGET_UNOBSERVED": "no target identity supplied", "HOLD_TARGET_NOT_ALLOWED": "process is not allowlisted", "HOLD_TARGET_MISMATCH": "foreground PID/HWND differs from intended target" }
   },
   "hardDeniedPrimitives": [
@@ -41,10 +51,10 @@
   "notProvenByAdmission": ["operator authorship of the goal set", "save completion", "provider readback", "game mode or campaign state", "independent live certification"],
   "implementation": {
     "policy": "scripts/tbg/TbgInterop.ps1",
-    "functions": ["Get-TbgWindowAdmissionDecision", "Get-TbgInteropGateDecision"],
+    "functions": ["Get-TbgWindowAdmissionDecision", "Get-TbgLiveGameContextDecision", "Get-TbgUiAffordanceDecision", "Get-TbgInteropGateDecision", "Get-TbgLiveGameActivityFromStatus"],
     "gate": "scripts/tbg/Invoke-TbgInteropGate.ps1",
     "validator": "scripts/tbg/Test-TbgInteropEnforcement.ps1"
   },
   "proofCeiling": "SOURCE_AND_SYNTHETIC_POLICY_TESTS_NOT_LIVE_INPUT_CERTIFICATION",
-  "proofBoundary": "Window admission is a deterministic policy check over host-supplied identity and samples. It does not enumerate windows or certify a live session."
+  "proofBoundary": "Window admission is a deterministic policy check over host-supplied identity, samples, gameContext, and UI affordance state. It does not enumerate windows, read status files, or certify a live session."
 }

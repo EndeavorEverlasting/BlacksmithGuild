@@ -135,3 +135,83 @@ function Assert-TbgAiAuthoredSaveName {
     }
     return $SaveName
 }
+
+function Get-TbgLiveGameActivityFromStatus {
+    param([string]$StatusPath)
+    $result = [ordered]@{
+        schema             = 'tbg.live-game-activity/v1'
+        observed           = $false
+        activity           = 'UNKNOWN'
+        observedAtUtc      = [DateTime]::UtcNow.ToString('o')
+        statusUpdatedUtc   = $null
+        activeStateName    = $null
+        gameplaySurface    = $null
+        phase              = $null
+        missionActive      = $false
+        battleActive       = $false
+        conversationActive = $false
+        dialogueActive     = $false
+        tradeActive        = $false
+        craftingActive     = $false
+        inventoryActive    = $false
+        operatorInProgress = $false
+        reason             = ''
+    }
+    if ([string]::IsNullOrWhiteSpace($StatusPath) -or -not (Test-Path -LiteralPath $StatusPath -PathType Leaf)) {
+        $result.reason = 'status file not found; game activity is unknown and no input is allowed'
+        return [pscustomobject]$result
+    }
+    try {
+        $raw = Get-Content -LiteralPath $StatusPath -Raw -ErrorAction Stop
+        $status = $raw | ConvertFrom-Json -ErrorAction Stop
+    }
+    catch {
+        $result.reason = 'status file could not be parsed; game activity is unknown and no input is allowed'
+        return [pscustomobject]$result
+    }
+    $state = $null
+    $session = $null
+    if ($null -ne $status) {
+        if ($status.PSObject.Properties.Name -contains 'stateMachine') { $state = $status.stateMachine }
+        if ($status.PSObject.Properties.Name -contains 'session') { $session = $status.session }
+    }
+    if ($null -eq $state) {
+        $result.reason = 'status has no stateMachine; game activity is unknown and no input is allowed'
+        return [pscustomobject]$result
+    }
+    $activeState = [string]$state.activeStateName
+    $surface = [string]$state.gameplaySurface
+    $phase = ''
+    $settlementMenuOpen = $false
+    if ($null -ne $session) {
+        $phase = [string]$session.phase
+        $settlementMenuOpen = ($session.settlementMenuOpen -eq $true)
+    }
+    $result.observed = $true
+    $result.statusUpdatedUtc = [string]$status.updatedAt
+    $result.activeStateName = $activeState
+    $result.gameplaySurface = $surface
+    $result.phase = $phase
+    $result.battleActive = ($state.isBattle -eq $true) -or ($activeState -in @('BattleState', 'MissionState')) -or ($surface -in @('battle', 'mission'))
+    $result.missionActive = ($state.isMissionActive -eq $true) -or ($state.isTournament -eq $true) -or $result.battleActive
+    $result.conversationActive = ($state.isConversation -eq $true) -or ($activeState -in @('ConversationState')) -or ($surface -in @('dialogue', 'conversation'))
+    $result.dialogueActive = $result.conversationActive
+    $result.tradeActive = ($state.isTrading -eq $true) -or ($activeState -in @('TradeState', 'BarterState')) -or ($surface -in @('trade', 'barter'))
+    $result.craftingActive = ($state.isSmithing -eq $true) -or ($activeState -in @('CraftingState', 'SmithingState')) -or ($surface -in @('crafting', 'smithing'))
+    $result.inventoryActive = ($activeState -in @('InventoryState')) -or ($surface -eq 'inventory')
+    $result.operatorInProgress = ($result.missionActive -or $result.battleActive -or $result.conversationActive -or $result.tradeActive -or $result.craftingActive -or $result.inventoryActive)
+    if ($result.conversationActive) { $result.activity = 'DIALOGUE' }
+    elseif ($result.battleActive -or $result.missionActive) { $result.activity = 'MISSION' }
+    elseif ($result.tradeActive) { $result.activity = 'TRADE' }
+    elseif ($result.craftingActive) { $result.activity = 'CRAFTING' }
+    elseif ($result.inventoryActive) { $result.activity = 'INVENTORY' }
+    elseif ($settlementMenuOpen -or $surface -eq 'settlement_menu') { $result.activity = 'SETTLEMENT_MENU' }
+    elseif (($state.isMapMenuOpen -eq $true) -or ($surface -in @('pause_menu', 'map_menu'))) { $result.activity = 'PAUSE_MENU' }
+    elseif (($state.isMapStateActive -eq $true -or $state.isCampaignLoaded -eq $true) -and ($surface -eq 'campaign_map' -or $activeState -eq 'MapState') -and -not $settlementMenuOpen) { $result.activity = 'CAMPAIGN_MAP' }
+    elseif ([string]$state.gameLifecycle -eq 'main_menu') { $result.activity = 'MAIN_MENU' }
+    else {
+        $result.activity = 'UNKNOWN'
+        $result.reason = 'status activity did not match a registered surface; hold and re-observe'
+    }
+    return [pscustomobject]$result
+}

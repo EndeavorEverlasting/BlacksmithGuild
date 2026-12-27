@@ -2,9 +2,9 @@
 
 **Problem:** TBG had live-game computer-use and entry-point rules, but it had no interoperability contracts. A lifecycle could close the game or act on the shared desktop without operator-first idle arbitration, without per-primitive window admission, and without a closeout gate. MoonWake already proves this standard; TBG now adopts it.
 
-**Rule:** Every TBG lifecycle consults one deterministic gate: `Invoke-InteropGate.cmd` (`scripts/tbg/Invoke-TbgInteropGate.ps1`, policy `scripts/tbg/TbgInterop.ps1`). The gate decides; it never clicks, closes, launches, or mutates anything. The RGL Command line console is an internal transport only, started from the TBG console path and always closed after every command; it is never a user-facing overlay or receipt surface. Close and destructive primitives are hard-denied to agents in every lifecycle. Automation never closes or kills a running Bannerlord or launcher: preflight, watchdog, F7, and cert paths fail closed with `BLOCKED_GAME_RUNNING` instead of terminating it. A human operator saves in game before closing; soft `ForgeStop.cmd` never closes the game. Any save created by an AI agent, script, mod automation, or runner must use the prefix `TBG_AI_AUTHORED_` so its authorship cannot be confused with human-created saves; human saves stay untouched. The game stops only through a human-confirmed `ForgeStop.cmd`, restarts only through the restart gate (operator has saved, operator is idle, goal set includes restart), and closing the game is never completion.
+**Rule:** Every TBG lifecycle consults one deterministic gate: `Invoke-InteropGate.cmd` (`scripts/tbg/Invoke-TbgInteropGate.ps1`, policy `scripts/tbg/TbgInterop.ps1`). The gate decides; it never clicks, closes, launches, or mutates anything. No desktop effect is admitted while the operator is in a battle/mission, conversation/dialogue, town dialogue, trade, crafting, inventory, or any operator-owned in-progress state: automation yields and sends no input until the operator finishes and the game returns to a safe surface. Every activation must bind one visible, named control read from the current screen whose state is explicitly `enabled`; a disabled or grayed-out control is never clicked, and agent input never selects an NPC dialogue option. The RGL Command line console is an internal transport only, started from the TBG console path and always closed after every command; it is never a user-facing overlay or receipt surface. Close and destructive primitives are hard-denied to agents in every lifecycle. Automation never closes or kills a running Bannerlord or launcher: preflight, watchdog, F7, and cert paths fail closed with `BLOCKED_GAME_RUNNING` instead of terminating it. A human operator saves in game before closing; soft `ForgeStop.cmd` never closes the game. Any save created by an AI agent, script, mod automation, or runner must use the prefix `TBG_AI_AUTHORED_` so its authorship cannot be confused with human-created saves; human saves stay untouched. The game stops only through a human-confirmed `ForgeStop.cmd`, restarts only through the restart gate (operator has saved, operator is idle, goal set includes restart), and closing the game is never completion.
 
-Machine-readable contracts: `.tbg/workflows/interoperability-enforcement.contract.json` plus `.tbg/workflows/operator-idle-interop.contract.json`, `.tbg/workflows/host-effect-boundary.contract.json`, `.tbg/workflows/desktop-window-admission.contract.json`, and `.tbg/workflows/parent-objective-continuity.contract.json`. Validator: `scripts/tbg/Test-TbgInteropEnforcement.ps1`. Skill: `.tbg/skills/interoperability-enforcement/SKILL.md`.
+Machine-readable contracts: `.tbg/workflows/interoperability-enforcement.contract.json` plus `.tbg/workflows/live-game-computer-use.contract.json`, `.tbg/workflows/operator-idle-interop.contract.json`, `.tbg/workflows/host-effect-boundary.contract.json`, `.tbg/workflows/desktop-window-admission.contract.json`, and `.tbg/workflows/parent-objective-continuity.contract.json`. Validators: `scripts/tbg/Test-TbgInteropEnforcement.ps1` and `scripts/tbg/Test-TbgLiveGameComputerUse.ps1`. Skill: `.tbg/skills/interoperability-enforcement/SKILL.md`.
 
 Related: [`live-game-computer-use.md`](live-game-computer-use.md) · [`execution-entry-points.md`](execution-entry-points.md) · [`moonwake-contract-adapters.md`](moonwake-contract-adapters.md) · `AGENTS.md`
 
@@ -32,6 +32,42 @@ When the operator touches the keyboard or mouse, or resumes active use of the sh
 | Callback threw or readback failed | `UNKNOWN_EFFECT_NO_RETRY`; next step is null |
 
 A **yield** is a checkpoint, not a failure: it consumes no attempt budget and blocks no other lane. A **hold** is a host, session or authority gate: never sidestep it by choosing another interface. Idle presence is never authority: `RESUME_CANDIDATE` carries `can_execute_effect=false`, and the trusted host owns the probe, lock, authority and effect.
+
+### 2.1 Operator-owned in-progress game states (battle, dialogue, trade, crafting, inventory)
+
+**Incident (2026-12-27):** while the operator was playing, an agent sent blind Escape/Space/foreground-click input during a battle and through a town dialogue. It selected the NPC dialogue option "Sorry, I can't do that right now" and then tried to click the grayed-out "Save And Exit" item while the pause menu reported that the option was disabled due to an ongoing conversation. Idle input age alone was not enough: the operator was in active gameplay, not idle at a ready screen.
+
+Every desktop effect must include `gameContext` read from the fresh `BlacksmithGuild_Status.json` through `Get-TbgLiveGameActivityFromStatus` (`scripts/tbg/TbgSessionGuard.ps1`) and checked by `Get-TbgLiveGameContextDecision` (`scripts/tbg/TbgInterop.ps1`). The request names `activity` and the in-progress flags (`missionActive`, `battleActive`, `conversationActive`, `dialogueActive`, `tradeActive`, `craftingActive`, `inventoryActive`, `operatorInProgress`). Missing context is `HOLD_GAME_CONTEXT_REQUIRED`; an unregistered activity is `HOLD_GAME_CONTEXT_UNKNOWN`; neither ever defaults to safe.
+
+| Current game activity or flag | Decision | Exit | What automation does |
+|---|---|---|---|
+| Battle, mission, tournament (`isMissionActive`, `isBattle`, `isTournament`, `MISSION`, `BATTLE`) | `YIELD_OPERATOR_IN_PROGRESS` | 0 | Let the operator finish the battle. Send no input, do not open or close menus, do not press Escape or Space. Re-observe after it ends. |
+| Conversation or town dialogue (`isConversation`, `DIALOGUE`, `CONVERSATION`, `conversationActive`) | `YIELD_OPERATOR_DIALOGUE_ACTIVE` | 0 | Wait until the operator ends the conversation. Never select an NPC dialogue option. |
+| Trade, crafting/smithing, inventory, or `operatorInProgress=true` | `YIELD_OPERATOR_IN_PROGRESS` | 0 | Let the operator finish. Send no input. |
+| Safe surface (`LAUNCHER_DIALOG`, `MAIN_MENU`, `CHARACTER_CREATION`, `CAMPAIGN_MAP`, `PAUSE_MENU`, `SETTLEMENT_MENU`, `SAVE_DIALOG`, `EXIT_CONFIRMATION`, `IN_GAME_NOTICE`) | `GAME_CONTEXT_SAFE`; continue to UI and idle checks | 0 | A safe context is not authority: UI affordance, target admission, 3000 ms idle, and goal authority must still pass. |
+| Missing or unknown context | `HOLD_GAME_CONTEXT_REQUIRED` / `HOLD_GAME_CONTEXT_UNKNOWN` | 2 | Re-read status and the screen; send no input. |
+
+Activity mapping from `BlacksmithGuild_Status.json`: `stateMachine.isConversation` or `ConversationState` -> `DIALOGUE`; `isMissionActive`, `isBattle`, `isTournament` -> `MISSION`; `isTrading` -> `TRADE`; `isSmithing` or `CraftingState` -> `CRAFTING`; `InventoryState` -> `INVENTORY`; `session.settlementMenuOpen` -> `SETTLEMENT_MENU`; `isMapMenuOpen` -> `PAUSE_MENU`; campaign map -> `CAMPAIGN_MAP`. Safe activities are also lifecycle-scoped: `launcher-dialogs` accepts `LAUNCHER_DIALOG` / `LAUNCHER` / `MAIN_MENU`; `main-menu-new-campaign` accepts `MAIN_MENU`; `character-creation` accepts `CHARACTER_CREATION`; `campaign-map` accepts `CAMPAIGN_MAP` / `PAUSE_MENU` / `SETTLEMENT_MENU`; `menus-dialogs` accepts `SAVE_DIALOG` / `EXIT_CONFIRMATION` / `IN_GAME_NOTICE` / `PAUSE_MENU` / `SETTLEMENT_MENU`. A safe activity for another lifecycle holds with `HOLD_GAME_CONTEXT_UNKNOWN`. Anyone may observe read-only. After a yield, return to the same lifecycle only after a fresh observation shows a safe activity, the operator has been idle for 3000 ms, and the save/restart preconditions are still true.
+
+### 2.2 Current-screen UI affordance (enabled controls only; never dialogue options)
+
+Every desktop activation primitive (`CLICK`, `DOUBLE_CLICK`, `RIGHT_CLICK`, `KEY`, `HOTKEY`, `TYPE`, `PASTE`, `MOVE`, `SCROLL`, `DRAG`, `SEND_KEYS`) must include a `ui` object read from the current screen: `controlName`, `controlState`, `actionKind`, and `observedFromCurrentScreen: true`. `Get-TbgUiAffordanceDecision` returns:
+
+| UI state | Decision | Exit |
+|---|---|---|
+| `controlName` or `actionKind` missing, or `observedFromCurrentScreen` not true | `HOLD_UI_AFFORDANCE_REQUIRED` | 2 |
+| `actionKind` is `DIALOGUE_OPTION`, `NPC_DIALOGUE_OPTION`, `DIALOGUE_CHOICE`, or `CONVERSATION_OPTION` | `HOLD_OPERATOR_DIALOGUE_ACTION_DENIED` | 2 |
+| `controlState` is `disabled`, `grayed`, `grayed_out`, `inactive`, `blocked`, or `not_available` | `HOLD_UI_CONTROL_DISABLED` | 2 |
+| `controlState` is missing or not explicitly `enabled` | `HOLD_UI_CONTROL_STATE_UNKNOWN` | 2 |
+| Named control is explicitly `enabled` and observed on the current screen | `UI_AFFORDANCE_BOUND`; continue to target and idle checks | 0 |
+
+Rules:
+
+- **Read before acting.** Take a fresh screenshot or current-screen read for every activation. A remembered control, old screenshot, or tooltip is never current state.
+- **Disabled means never actionable.** Do not click a grayed-out control. Do not "retry" it with Escape, Space, Enter, or another key. Do not click an enabled-looking dialogue item to dismiss a menu.
+- **Never choose NPC dialogue options.** Dialogue choices belong to the operator. If a conversation is active, yield (`YIELD_OPERATOR_DIALOGUE_ACTIVE`). Even when the operator is idle, an action whose `actionKind` is a dialogue option is denied (`HOLD_OPERATOR_DIALOGUE_ACTION_DENIED`).
+- **Prefer named visible affordances.** To leave a town menu, use its visible `Leave` item. To open the game menu, use the visible bottom-left ellipsis button. Do not fumble with repeated Escape/Space guesses. Save/exit menu items that are disabled by an ongoing conversation stay untouched; wait for the conversation to end and re-read the screen.
+- **Click/exit authority is unchanged.** Hard-denied close/exit primitives remain denied; an enabled UI item does not override `HOLD_DESTRUCTIVE_PRIMITIVE_DENIED` or the restart gate.
 
 ## 3. Host-effect boundary and hard-denied primitives
 
@@ -77,7 +113,7 @@ Enforced in `src/BlacksmithGuild/DevTools/NativeConsoleTransportService.cs` (hid
 
 ## 4. Desktop window admission
 
-Admission is per primitive and re-checked after every step: the foreground PID equals the intended target PID; the foreground HWND equals the intended HWND when several windows exist; the process is on the allowlist (`Bannerlord`, `TaleWorlds.MountAndBlade.Launcher`, `TaleWorlds.MountAndBlade`, `MountAndBlade`); the lifecycle is a registered desktop lifecycle; the goal set authorizes computer use; and the idle interop returns `RESUME_CANDIDATE` with a fresh probe and the double check. A missing target is `HOLD_TARGET_UNOBSERVED`; a non-allowlisted process is `HOLD_TARGET_NOT_ALLOWED`; a PID/HWND mismatch is `HOLD_TARGET_MISMATCH`. A window title, tab, screenshot or remembered location is never identity.
+Admission is per primitive and re-checked after every step: the foreground PID equals the intended target PID; the foreground HWND equals the intended HWND when several windows exist; the process is on the allowlist (`Bannerlord`, `TaleWorlds.MountAndBlade.Launcher`, `TaleWorlds.MountAndBlade`, `MountAndBlade`); the lifecycle is a registered desktop lifecycle; the goal set authorizes computer use; `gameContext` is a safe activity from current status (no battle, mission, dialogue, trade, crafting, inventory, or unknown state); `ui` binds one named visible control observed enabled on the current screen; and the idle interop returns `RESUME_CANDIDATE` with a fresh probe and the double check. A missing target is `HOLD_TARGET_UNOBSERVED`; a non-allowlisted process is `HOLD_TARGET_NOT_ALLOWED`; a PID/HWND mismatch is `HOLD_TARGET_MISMATCH`. A window title, tab, screenshot or remembered location is never identity. The gate checks only the supplied evidence; reading fresh status and the screen remains the caller's duty.
 
 ## 5. Parent-objective continuity and closeout refusal
 
@@ -116,12 +152,14 @@ Invoke-InteropGate.cmd -RequestFile <path>
 <request.json> | Invoke-InteropGate.cmd
 ```
 
-Request: `{"schema":"tbg.interop-gate.request/v1","lifecycle":"character-creation","primitive":"CLICK","goalSet":{"authorizesComputerUse":true,"operatorSaved":false,"operatorIdle":false,"restartWithLatestMods":false},"target":{"processName":"Bannerlord","foregroundPid":44112,"intendedPid":44112,"foregroundHwnd":"0x1A2B","intendedHwnd":"0x1A2B"},"sessionRef":"console-1","nowMs":1000,"observation":{"session_ref":"console-1","sampled_ms":900,"input_epoch":7,"idle_ms":3200,"session_state":"ACTIVE","operator_hold":false},"priorInputEpoch":7}`
+Request: `{"schema":"tbg.interop-gate.request/v1","lifecycle":"character-creation","primitive":"CLICK","goalSet":{"authorizesComputerUse":true,"operatorSaved":false,"operatorIdle":false,"restartWithLatestMods":false},"gameContext":{"activity":"CHARACTER_CREATION","missionActive":false,"conversationActive":false,"tradeActive":false,"craftingActive":false,"inventoryActive":false,"operatorInProgress":false},"ui":{"controlName":"Final skills Done","controlState":"enabled","actionKind":"UI_BUTTON","observedFromCurrentScreen":true},"target":{"processName":"Bannerlord","foregroundPid":44112,"intendedPid":44112,"foregroundHwnd":"0x1A2B","intendedHwnd":"0x1A2B"},"sessionRef":"console-1","nowMs":1000,"observation":{"session_ref":"console-1","sampled_ms":900,"input_epoch":7,"idle_ms":3200,"session_state":"ACTIVE","operator_hold":false},"priorInputEpoch":7}`
+
+`gameContext` and `ui` are required for every desktop effect except `RGL_CONSOLE_TRANSPORT` (which keeps its own route checks). For a battle or dialogue, the gate returns exit `0` with `yield=true` and `allowed=false`; poll again after the activity ends. For a grayed-out control it returns exit `2` with `HOLD_UI_CONTROL_DISABLED`.
 
 Exit codes: `0` no hold (allowed decision or yield checkpoint; check `allowed`, `yield`, `state`); `1` invalid request; `2` `HOLD_*` or `HOLD_RECONCILE_UNKNOWN_EFFECT`; `3` `REJECTED_PREMATURE_TERMINATION`.
 
 ## 8. Hook-up points and proof boundary
 
-The gate is referenced by `AGENTS.md`, the live-game computer-use contract, the execution-entry-points contract, the MoonWake adapter contract, `.githooks/pre-push`, and the `interoperability-enforcement` CI workflow. Validation covers static contracts, a policy truth table, synthetic host callbacks, and gate CLI fixtures for every lifecycle.
+The gate is referenced by `AGENTS.md`, the live-game computer-use contract, the execution-entry-points contract, the MoonWake adapter contract, `.githooks/pre-push`, and the `interoperability-enforcement` CI workflow. Validation covers static contracts, a policy truth table (including battle/dialogue/trade/crafting/inventory yields and disabled/grayed/dialogue-option holds), status-to-activity mapping from synthetic `BlacksmithGuild_Status.json` fixtures, synthetic host callbacks, and gate CLI fixtures for every lifecycle.
 
-Proof ceiling: source-level policy, synthetic callbacks, and central guard scripts. NOT proven here: live game close/restart behavior, real in-game 3000 ms input measurement, provider readback. The running Bannerlord PID is not touched by validation.
+Proof ceiling: source-level policy, synthetic status fixtures, synthetic callbacks, and central guard scripts. NOT proven here: live game close/restart behavior, real in-game 3000 ms input measurement, live screen reading, provider readback. The running Bannerlord PID is not touched by validation.

@@ -9,7 +9,7 @@ $script:TbgInteropIdleMs = 3000
 $script:TbgInteropFreshMs = 500
 $script:TbgInteropConfirmMs = 200
 
-$script:TbgInteropYieldDispositions = @('WAIT_FOR_3000MS_IDLE', 'YIELD_OPERATOR_INPUT', 'YIELD_OR_RECHECK', 'PAUSED_WAITING_IDLE')
+$script:TbgInteropYieldDispositions = @('WAIT_FOR_3000MS_IDLE', 'YIELD_OPERATOR_INPUT', 'YIELD_OR_RECHECK', 'PAUSED_WAITING_IDLE', 'YIELD_OPERATOR_IN_PROGRESS', 'YIELD_OPERATOR_DIALOGUE_ACTIVE')
 $script:TbgInteropHoldDispositions = @(
     'HOLD_OPERATOR_STOP', 'HOLD_SESSION_UNAVAILABLE', 'HOLD_SESSION_CHANGED', 'HOLD_WORK_OR_AUTHORITY',
     'HOLD_STALE_OR_INVALID_PROBE', 'HOLD_SCOPE_OR_SESSION', 'HOLD_UNOBSERVED', 'HOLD_PRIOR_EPOCH_INVALID',
@@ -22,6 +22,8 @@ $script:TbgInteropHoldDispositions = @(
     'HOLD_GOAL_SET_DOES_NOT_AUTHORIZE_COMPUTER_USE', 'HOLD_UNCLASSIFIED_PRIMITIVE',
     'HOLD_OPERATOR_CONFIRMATION_REQUIRED', 'HOLD_OPERATOR_NOT_IDLE',
     'HOLD_RGL_CONSOLE_NOT_TBG_ROUTED', 'HOLD_RGL_OVERLAY_LEFT_OPEN', 'HOLD_RGL_OVERLAY_NOT_USER_FACING',
+    'HOLD_GAME_CONTEXT_REQUIRED', 'HOLD_GAME_CONTEXT_UNKNOWN', 'HOLD_UI_AFFORDANCE_REQUIRED',
+    'HOLD_UI_CONTROL_STATE_UNKNOWN', 'HOLD_UI_CONTROL_DISABLED', 'HOLD_OPERATOR_DIALOGUE_ACTION_DENIED',
     'HOLD_UNKNOWN_CONTRACT_OR_CONTEXT'
 )
 
@@ -36,6 +38,18 @@ $script:TbgInteropDesktopEffectPrimitives = @(
 )
 $script:TbgInteropAllowedWindowProcesses = @('Bannerlord', 'TaleWorlds.MountAndBlade.Launcher', 'TaleWorlds.MountAndBlade', 'MountAndBlade')
 $script:TbgInteropRegisteredLaunchEntries = @('Forge.cmd', 'ForgeContinue.cmd', 'RunCharacterBuildAttach.cmd')
+$script:TbgInteropUiAffordancePrimitives = @('CLICK', 'DOUBLE_CLICK', 'RIGHT_CLICK', 'KEY', 'HOTKEY', 'TYPE', 'PASTE', 'MOVE', 'SCROLL', 'DRAG', 'SEND_KEYS')
+$script:TbgInteropSafeGameActivities = @('LAUNCHER', 'LAUNCHER_DIALOG', 'MAIN_MENU', 'CHARACTER_CREATION', 'CAMPAIGN_MAP', 'PAUSE_MENU', 'SETTLEMENT_MENU', 'SAVE_DIALOG', 'EXIT_CONFIRMATION', 'IN_GAME_NOTICE')
+$script:TbgInteropOperatorInProgressActivities = @('MISSION', 'BATTLE', 'TRADE', 'CRAFTING', 'INVENTORY')
+$script:TbgInteropDialogueActivities = @('DIALOGUE', 'CONVERSATION')
+$script:TbgInteropDialogueActionKinds = @('DIALOGUE_OPTION', 'NPC_DIALOGUE_OPTION', 'DIALOGUE_CHOICE', 'CONVERSATION_OPTION')
+$script:TbgInteropLifecycleSafeActivities = @{
+    'launcher-dialogs' = @('LAUNCHER_DIALOG', 'LAUNCHER', 'MAIN_MENU')
+    'main-menu-new-campaign' = @('MAIN_MENU')
+    'character-creation' = @('CHARACTER_CREATION')
+    'campaign-map' = @('CAMPAIGN_MAP', 'PAUSE_MENU', 'SETTLEMENT_MENU')
+    'menus-dialogs' = @('SAVE_DIALOG', 'EXIT_CONFIRMATION', 'IN_GAME_NOTICE', 'PAUSE_MENU', 'SETTLEMENT_MENU')
+}
 
 # Lifecycle table: every TBG lifecycle consults the same gate.
 $script:TbgInteropLifecycleTable = [ordered]@{
@@ -284,7 +298,7 @@ function Invoke-TbgInteropCooperativeSteps {
                 $epoch = $decision.input_epoch
                 break
             }
-            if ($state -in @('WAIT_FOR_3000MS_IDLE', 'YIELD_OPERATOR_INPUT', 'YIELD_OR_RECHECK')) {
+            if ($script:TbgInteropYieldDispositions -contains $state -and $state -ne 'PAUSED_WAITING_IDLE') {
                 if ($null -eq $decision.input_epoch) {
                     $base.state = 'HOLD_SOURCE_UNCERTAIN'
                     $base.next_step = $index
@@ -510,6 +524,117 @@ function Get-TbgParentObjectiveCloseout {
     return $result
 }
 
+function Get-TbgLiveGameContextDecision {
+    param($GameContext, [string]$Lifecycle = '')
+    $decision = [ordered]@{
+        schema   = 'tbg.live-game-context.decision/v1'
+        lifecycle = $Lifecycle
+        state    = ''
+        allowed  = $false
+        exitCode = 2
+        activity = ''
+        reasons  = @()
+    }
+    if ($null -eq $GameContext) {
+        $decision.state = 'HOLD_GAME_CONTEXT_REQUIRED'
+        $decision.reasons = @('desktop effects require explicit gameContext (activity and in-progress flags); never act without current game state')
+        return $decision
+    }
+    $activity = ([string](Get-TbgInteropField $GameContext 'activity')).Trim().ToUpperInvariant()
+    $decision.activity = $activity
+    if ([string]::IsNullOrWhiteSpace($activity)) {
+        $decision.state = 'HOLD_GAME_CONTEXT_REQUIRED'
+        $decision.reasons = @('gameContext.activity is required')
+        return $decision
+    }
+    $mission = ((Get-TbgInteropField $GameContext 'missionActive') -eq $true) -or ((Get-TbgInteropField $GameContext 'battleActive') -eq $true)
+    $conversation = ((Get-TbgInteropField $GameContext 'conversationActive') -eq $true) -or ((Get-TbgInteropField $GameContext 'dialogueActive') -eq $true)
+    $operatorInProgress = ((Get-TbgInteropField $GameContext 'operatorInProgress') -eq $true) -or ((Get-TbgInteropField $GameContext 'tradeActive') -eq $true) -or ((Get-TbgInteropField $GameContext 'craftingActive') -eq $true) -or ((Get-TbgInteropField $GameContext 'inventoryActive') -eq $true)
+    if ($conversation -or ($script:TbgInteropDialogueActivities -contains $activity)) {
+        $decision.state = 'YIELD_OPERATOR_DIALOGUE_ACTIVE'
+        $decision.exitCode = 0
+        $decision.reasons = @('operator dialogue or conversation is active; no input, no dialogue-option selection; wait until the conversation ends')
+        return $decision
+    }
+    if ($mission -or $operatorInProgress -or ($script:TbgInteropOperatorInProgressActivities -contains $activity)) {
+        $decision.state = 'YIELD_OPERATOR_IN_PROGRESS'
+        $decision.exitCode = 0
+        $decision.reasons = @('battle, mission, trade, crafting, inventory, or other operator-owned progress is active; let the operator finish; no input')
+        return $decision
+    }
+    if ($script:TbgInteropSafeGameActivities -contains $activity) {
+        if (-not [string]::IsNullOrWhiteSpace($Lifecycle)) {
+            $allowedActivities = $null
+            if ($script:TbgInteropLifecycleSafeActivities.ContainsKey($Lifecycle)) { $allowedActivities = $script:TbgInteropLifecycleSafeActivities[$Lifecycle] }
+            if ($null -ne $allowedActivities -and ($allowedActivities -notcontains $activity)) {
+                $decision.state = 'HOLD_GAME_CONTEXT_UNKNOWN'
+                $decision.reasons = @("game activity '$activity' is not a safe activity for lifecycle '$Lifecycle'; hold and re-observe")
+                return $decision
+            }
+        }
+        $decision.state = 'GAME_CONTEXT_SAFE'
+        $decision.allowed = $true
+        $decision.exitCode = 0
+        return $decision
+    }
+    $decision.state = 'HOLD_GAME_CONTEXT_UNKNOWN'
+    $decision.reasons = @("game activity '$activity' is not a registered safe activity; hold and re-observe")
+    return $decision
+}
+
+function Get-TbgUiAffordanceDecision {
+    param($Ui, [string]$Primitive = '', [string]$Lifecycle = '')
+    $prim = $Primitive.Trim().ToUpperInvariant()
+    $decision = [ordered]@{
+        schema    = 'tbg.ui-affordance.decision/v1'
+        lifecycle = $Lifecycle
+        primitive = $prim
+        state     = ''
+        allowed   = $false
+        exitCode  = 2
+        reasons   = @()
+    }
+    if ($script:TbgInteropUiAffordancePrimitives -notcontains $prim) {
+        $decision.state = 'UI_AFFORDANCE_NOT_APPLICABLE'
+        $decision.allowed = $true
+        $decision.exitCode = 0
+        return $decision
+    }
+    if ($null -eq $Ui) {
+        $decision.state = 'HOLD_UI_AFFORDANCE_REQUIRED'
+        $decision.reasons = @('activation requires a current-screen UI affordance: controlName, controlState, actionKind, observedFromCurrentScreen=true')
+        return $decision
+    }
+    $actionKind = ([string](Get-TbgInteropField $Ui 'actionKind')).Trim().ToUpperInvariant()
+    if ($script:TbgInteropDialogueActionKinds -contains $actionKind) {
+        $decision.state = 'HOLD_OPERATOR_DIALOGUE_ACTION_DENIED'
+        $decision.reasons = @('agent input never selects an NPC dialogue or conversation option; leave dialogue choices to the operator')
+        return $decision
+    }
+    $controlName = ([string](Get-TbgInteropField $Ui 'controlName')).Trim()
+    $controlState = ([string](Get-TbgInteropField $Ui 'controlState')).Trim().ToUpperInvariant()
+    $observed = (Get-TbgInteropField $Ui 'observedFromCurrentScreen') -eq $true
+    if ([string]::IsNullOrWhiteSpace($controlName) -or [string]::IsNullOrWhiteSpace($actionKind) -or -not $observed) {
+        $decision.state = 'HOLD_UI_AFFORDANCE_REQUIRED'
+        $decision.reasons = @('controlName, actionKind, and observedFromCurrentScreen=true are required from the current screen')
+        return $decision
+    }
+    if (@('DISABLED', 'GRAYED', 'GRAYED_OUT', 'INACTIVE', 'BLOCKED', 'NOT_AVAILABLE') -contains $controlState) {
+        $decision.state = 'HOLD_UI_CONTROL_DISABLED'
+        $decision.reasons = @("control '$controlName' is disabled or grayed out; a disabled item is never actionable; do not click it or retry by another key")
+        return $decision
+    }
+    if ($controlState -ne 'ENABLED') {
+        $decision.state = 'HOLD_UI_CONTROL_STATE_UNKNOWN'
+        $decision.reasons = @("control '$controlName' state '$controlState' is not explicitly enabled; re-read the screen")
+        return $decision
+    }
+    $decision.state = 'UI_AFFORDANCE_BOUND'
+    $decision.allowed = $true
+    $decision.exitCode = 0
+    return $decision
+}
+
 function New-TbgInteropGateDecision {
     param([string]$Lifecycle, [string]$Primitive, [string]$State, [int]$ExitCode, $Allowed = $false, [string[]]$Reasons = @(), [hashtable]$Extra = @{})
     $yield = $script:TbgInteropYieldDispositions -contains $State
@@ -595,6 +720,21 @@ function Get-TbgInteropGateDecision {
         }
         if (-not ((Get-TbgInteropField $goalSet 'authorizesComputerUse') -eq $true)) {
             return (New-TbgInteropGateDecision $lifecycle $primitive 'HOLD_GOAL_SET_DOES_NOT_AUTHORIZE_COMPUTER_USE' 2 '' @('the active goal set must authorize computer use in this lifecycle') $extra)
+        }
+        if ($primitive -ne 'RGL_CONSOLE_TRANSPORT') {
+            $gameContextDecision = Get-TbgLiveGameContextDecision -GameContext (Get-TbgInteropField $Request 'gameContext') -Lifecycle $lifecycle
+            if ($gameContextDecision.state -ne 'GAME_CONTEXT_SAFE') {
+                $contextYield = $script:TbgInteropYieldDispositions -contains $gameContextDecision.state
+                $contextExit = if ($contextYield) { 0 } else { [int]$gameContextDecision.exitCode }
+                $extra['gameContext'] = [string]$gameContextDecision.activity
+                return (New-TbgInteropGateDecision $lifecycle $primitive $gameContextDecision.state $contextExit $false @($gameContextDecision.reasons) $extra)
+            }
+            $extra['gameContext'] = 'GAME_CONTEXT_SAFE'
+            $uiDecision = Get-TbgUiAffordanceDecision -Ui (Get-TbgInteropField $Request 'ui') -Primitive $primitive -Lifecycle $lifecycle
+            if (-not $uiDecision.allowed) {
+                return (New-TbgInteropGateDecision $lifecycle $primitive $uiDecision.state 2 '' @($uiDecision.reasons) $extra)
+            }
+            $extra['uiAffordance'] = [string]$uiDecision.state
         }
         $targetDecision = Get-TbgWindowAdmissionDecision -Target (Get-TbgInteropField $Request 'target') -Primitive $primitive -Lifecycle $lifecycle
         if (-not $targetDecision.allowed) {

@@ -68,8 +68,9 @@ $idleContract = Get-JsonFile '.tbg/workflows/operator-idle-interop.contract.json
 $hostContract = Get-JsonFile '.tbg/workflows/host-effect-boundary.contract.json'
 $windowContract = Get-JsonFile '.tbg/workflows/desktop-window-admission.contract.json'
 $closeoutContract = Get-JsonFile '.tbg/workflows/parent-objective-continuity.contract.json'
+$liveContract = Get-JsonFile '.tbg/workflows/live-game-computer-use.contract.json'
 
-foreach ($f in @('docs/conventions/interoperability-enforcement.md', '.tbg/workflows/interoperability-enforcement.contract.json', '.tbg/workflows/operator-idle-interop.contract.json', '.tbg/workflows/host-effect-boundary.contract.json', '.tbg/workflows/desktop-window-admission.contract.json', '.tbg/workflows/parent-objective-continuity.contract.json', 'scripts/tbg/TbgInterop.ps1', 'scripts/tbg/Invoke-TbgInteropGate.ps1', 'Invoke-InteropGate.cmd', 'scripts/tbg/Test-TbgInteropEnforcement.ps1', '.tbg/skills/interoperability-enforcement/SKILL.md', '.github/workflows/interoperability-enforcement.yml')) {
+foreach ($f in @('docs/conventions/interoperability-enforcement.md', '.tbg/workflows/interoperability-enforcement.contract.json', '.tbg/workflows/live-game-computer-use.contract.json', '.tbg/workflows/operator-idle-interop.contract.json', '.tbg/workflows/host-effect-boundary.contract.json', '.tbg/workflows/desktop-window-admission.contract.json', '.tbg/workflows/parent-objective-continuity.contract.json', 'scripts/tbg/TbgInterop.ps1', 'scripts/tbg/TbgSessionGuard.ps1', 'scripts/tbg/Invoke-TbgInteropGate.ps1', 'Invoke-InteropGate.cmd', 'scripts/tbg/Test-TbgInteropEnforcement.ps1', '.tbg/skills/interoperability-enforcement/SKILL.md', '.github/workflows/interoperability-enforcement.yml')) {
     Assert-True "file present $f" (Test-Path -LiteralPath (Join-Path $RepoRoot $f) -PathType Leaf)
 }
 Require-Match 'doc covers all lifecycles' $doc 'all lifecycles'
@@ -90,7 +91,17 @@ Require-Match 'doc requires RGL close after every command' $doc 'closes it compl
 Require-Match 'doc routes receipts to TBG console or in-game feed' $doc 'TBG console.*in-game feed'
 Require-Match 'doc names RGL transport primitive' $doc 'RGL_CONSOLE_TRANSPORT'
 Require-Match 'doc names RGL holds' $doc 'HOLD_RGL_OVERLAY_LEFT_OPEN'
+Require-Match 'doc yields during operator in-progress game activity' $doc 'YIELD_OPERATOR_IN_PROGRESS'
+Require-Match 'doc yields during dialogue' $doc 'YIELD_OPERATOR_DIALOGUE_ACTIVE'
+Require-Match 'doc holds missing or unknown game context' $doc 'HOLD_GAME_CONTEXT_REQUIRED'
+Require-Match 'doc forbids clicking disabled controls' $doc 'HOLD_UI_CONTROL_DISABLED'
+Require-Match 'doc forbids NPC dialogue option selection' $doc 'Never choose NPC dialogue options'
+Require-Match 'doc prefers visible Leave and bottom-left ellipsis affordances' $doc 'bottom-left ellipsis'
+Require-Match 'doc records the battle-dialogue disabled-control incident' $doc 'Sorry, I can'
 if ($null -ne $skillText) {
+    Require-Match 'skill yields during battle and dialogue' $skillText 'YIELD_OPERATOR_IN_PROGRESS'
+    Require-Match 'skill forbids disabled controls and dialogue options' $skillText 'HOLD_UI_CONTROL_DISABLED'
+    Require-Match 'skill requires current screen status read' $skillText 'Get-TbgLiveGameActivityFromStatus'
     foreach ($section in @('## Use when', '## Do not use when', '## Read first', '## Owned scope', '## Forbidden scope', '## Done gate')) {
         if ($skillText -match [regex]::Escape($section)) { Add-Pass "skill has $section" } else { Add-Failure "skill has $section" }
     }
@@ -121,12 +132,25 @@ if ($null -ne $master) {
     $registryIds = @($script:TbgInteropLifecycleTable.Keys)
     $registryMissing = @($expectedLifecycles | Where-Object { $registryIds -notcontains $_ })
     Assert-True 'policy lifecycle table matches master contract' ($registryMissing.Count -eq 0 -and $registryIds.Count -eq $expectedLifecycles.Count)
-    foreach ($inv in @('idlePresenceNeverGrantsAuthority', 'closeDestructiveHardDeniedEveryLifecycle', 'gateNeverExecutesEffect', 'unknownEffectNoBlindRetry', 'closeGameIsNeverCompletion', 'yieldIsCheckpointNotFailure', 'holdNeverSidestepped', 'bindingDoesNotFuseAuthority', 'automationNeverClosesRunningGame', 'saveBeforeClose', 'rglConsoleInternalTransportOnly', 'rglOverlayNeverUserFacing', 'rglConsoleClosedAfterEveryCommand')) {
+    foreach ($inv in @('idlePresenceNeverGrantsAuthority', 'closeDestructiveHardDeniedEveryLifecycle', 'gateNeverExecutesEffect', 'unknownEffectNoBlindRetry', 'closeGameIsNeverCompletion', 'yieldIsCheckpointNotFailure', 'holdNeverSidestepped', 'bindingDoesNotFuseAuthority', 'automationNeverClosesRunningGame', 'saveBeforeClose', 'rglConsoleInternalTransportOnly', 'rglOverlayNeverUserFacing', 'rglConsoleClosedAfterEveryCommand', 'operatorInProgressYields', 'battleOrDialogueNeverReceivesInput', 'disabledUiControlsNeverClicked', 'currentScreenAffordanceRequired', 'npcDialogueNeverSelectedByAgent', 'missingGameContextHolds')) {
         Assert-True "master invariant $inv" ($master.globalInvariants.$inv -eq $true)
     }
     Assert-True 'master contract yields declared' (@($master.yieldDispositions) -contains 'WAIT_FOR_3000MS_IDLE')
     Assert-True 'master contract holds declared' (@($master.holdDispositions) -contains 'HOLD_DESTRUCTIVE_PRIMITIVE_DENIED')
     Assert-True 'master contract holds RGL overlay violations' (@($master.holdDispositions) -contains 'HOLD_RGL_CONSOLE_NOT_TBG_ROUTED' -and @($master.holdDispositions) -contains 'HOLD_RGL_OVERLAY_LEFT_OPEN' -and @($master.holdDispositions) -contains 'HOLD_RGL_OVERLAY_NOT_USER_FACING')
+    Assert-True 'master contract yields for operator in-progress battle and dialogue' (@($master.yieldDispositions) -contains 'YIELD_OPERATOR_IN_PROGRESS' -and @($master.yieldDispositions) -contains 'YIELD_OPERATOR_DIALOGUE_ACTIVE')
+    Assert-True 'master contract holds missing context, disabled controls, dialogue options' (@($master.holdDispositions) -contains 'HOLD_GAME_CONTEXT_REQUIRED' -and @($master.holdDispositions) -contains 'HOLD_GAME_CONTEXT_UNKNOWN' -and @($master.holdDispositions) -contains 'HOLD_UI_AFFORDANCE_REQUIRED' -and @($master.holdDispositions) -contains 'HOLD_UI_CONTROL_STATE_UNKNOWN' -and @($master.holdDispositions) -contains 'HOLD_UI_CONTROL_DISABLED' -and @($master.holdDispositions) -contains 'HOLD_OPERATOR_DIALOGUE_ACTION_DENIED')
+    $lgp = $master.liveGameContextPolicy
+    Assert-True 'master contract liveGameContextPolicy schema and enforcement' ([string]$lgp.schema -eq 'tbg.live-game-context-policy/v1' -and $lgp.requiredForDesktopEffects -eq $true -and $lgp.requiredForRglTransport -eq $false)
+    Assert-True 'master contract liveGameContextPolicy lists in-progress and dialogue activities' (@($lgp.operatorInProgressActivities) -contains 'MISSION' -and @($lgp.operatorInProgressActivities) -contains 'TRADE' -and @($lgp.operatorInProgressActivities) -contains 'CRAFTING' -and @($lgp.operatorInProgressActivities) -contains 'INVENTORY' -and @($lgp.dialogueActivities) -contains 'DIALOGUE')
+    Assert-True 'master contract liveGameContextPolicy keeps rule for battle finish and no dialogue options' ([string]$lgp.rule -match 'finish the battle' -and [string]$lgp.rule -match 'never select NPC dialogue options')
+    Assert-True 'master contract liveGameContextPolicy has per-lifecycle safe activities' ([string]$lgp.lifecycleSafeActivities.'campaign-map' -ne '' -and @($lgp.lifecycleSafeActivities.'campaign-map') -contains 'CAMPAIGN_MAP' -and @($lgp.lifecycleSafeActivities.'character-creation') -contains 'CHARACTER_CREATION')
+    $uap = $master.uiAffordancePolicy
+    Assert-True 'master contract uiAffordancePolicy schema' ([string]$uap.schema -eq 'tbg.ui-affordance-policy/v1')
+    Assert-True 'master contract uiAffordancePolicy requires current-screen enabled control' (@($uap.requiredFields) -contains 'controlName' -and @($uap.requiredFields) -contains 'controlState' -and @($uap.requiredFields) -contains 'actionKind' -and @($uap.requiredFields) -contains 'observedFromCurrentScreen' -and [string]$uap.enabledState -eq 'enabled')
+    Assert-True 'master contract uiAffordancePolicy rejects disabled/grayed controls' (@($uap.disabledStates) -contains 'disabled' -and @($uap.disabledStates) -contains 'grayed_out' -and [string]$uap.holdStates.disabled -eq 'HOLD_UI_CONTROL_DISABLED')
+    Assert-True 'master contract uiAffordancePolicy rejects dialogue options' (@($uap.dialogueActionKinds) -contains 'DIALOGUE_OPTION' -and @($uap.dialogueActionKinds) -contains 'NPC_DIALOGUE_OPTION' -and [string]$uap.holdStates.dialogueOption -eq 'HOLD_OPERATOR_DIALOGUE_ACTION_DENIED')
+    Assert-True 'master contract uiAffordancePolicy names visible Leave and ellipsis affordances' ([string]$uap.rule -match 'Leave' -and [string]$uap.rule -match 'ellipsis')
     $cop = $master.consoleOverlayPolicy
     Assert-True 'master contract consoleOverlayPolicy schema' ([string]$cop.schema -eq 'tbg.console-overlay-policy/v1')
     Assert-True 'master contract RGL internal transport only' ($cop.rglConsoleIsInternalTransportOnly -eq $true -and $cop.rglOverlayNeverUserFacing -eq $true -and $cop.rglOverlayMustCloseAfterEveryCommand -eq $true -and $cop.rglOverlayCloseIncludesErrors -eq $true -and $cop.noKeepOpenOrPinOption -eq $true)
@@ -145,6 +169,8 @@ if ($null -ne $idleContract) {
     Assert-True 'idle contract no blind retry' ($idleContract.invariants.unknown_effect_no_blind_retry -eq $true)
     Assert-True 'idle contract no raw input capture' ($idleContract.invariants.no_capture_raw_input -eq $true)
     Assert-True 'idle contract upstream equivalence' ([string]$idleContract.upstreamEquivalent.schema -eq 'moonwake.operator-idle-interop/v1')
+    Assert-True 'idle contract yields for in-progress game activity and dialogue' (@($idleContract.yieldDispositions) -contains 'YIELD_OPERATOR_IN_PROGRESS' -and @($idleContract.yieldDispositions) -contains 'YIELD_OPERATOR_DIALOGUE_ACTIVE')
+    Assert-True 'idle contract invariants cover in-progress, dialogue, and disabled controls' ($idleContract.invariants.operator_in_progress_game_activity_yields -eq $true -and $idleContract.invariants.dialogue_never_accepts_agent_input -eq $true -and $idleContract.invariants.disabled_ui_controls_never_clicked -eq $true)
 }
 if ($null -ne $hostContract) {
     Assert-True 'host effect contract schema' ([string]$hostContract.schema -eq 'tbg.host-effect-boundary/v1')
@@ -165,6 +191,20 @@ if ($null -ne $windowContract) {
     Assert-True 'window admission allowlists Bannerlord and launcher' (($allow -contains 'Bannerlord') -and ($allow -contains 'TaleWorlds.MountAndBlade.Launcher'))
     Assert-True 'window admission hard-denies close primitives' (@($windowContract.hardDeniedPrimitives) -contains 'CLOSE_WINDOW' -and @($windowContract.hardDeniedPrimitives) -contains 'QUIT_GAME')
     Assert-True 'window admission closing semantics' ([string]$windowContract.closingSemantics -match 'never means closing')
+    $reqText = @($windowContract.admission.requirements) -join ' '
+    Assert-True 'window admission requires safe gameContext and enabled current-screen UI' ($reqText -match 'gameContext' -and $reqText -match 'controlState=enabled' -and $reqText -match 'dialogue')
+    $ga = $windowContract.admission.gameplayAndAffordanceAdmission
+    Assert-True 'window admission binds gameplay and affordance helpers' (@($ga.gameContextHelpers) -contains 'Get-TbgLiveGameContextDecision' -and [string]$ga.uiAffordanceHelper -eq 'Get-TbgUiAffordanceDecision')
+    Assert-True 'window admission lists in-progress yields and disabled UI holds' (@($ga.operatorInProgressYields) -contains 'YIELD_OPERATOR_IN_PROGRESS' -and @($ga.uiAffordanceHolds) -contains 'HOLD_UI_CONTROL_DISABLED')
+}
+if ($null -ne $liveContract) {
+    Assert-True 'live contract has operatorInProgressPolicy' ([string]$liveContract.operatorInProgressPolicy.schema -eq 'tbg.live-game-operator-progress-policy/v1')
+    Assert-True 'live contract yields in battle and dialogue' (@($liveContract.operatorInProgressPolicy.yieldStates) -contains 'YIELD_OPERATOR_IN_PROGRESS' -and @($liveContract.operatorInProgressPolicy.yieldStates) -contains 'YIELD_OPERATOR_DIALOGUE_ACTIVE')
+    Assert-True 'live contract battle rule lets operator finish' ([string]$liveContract.operatorInProgressPolicy.battleRule -match 'finish' -and [string]$liveContract.operatorInProgressPolicy.battleRule -match 'Re-observe')
+    Assert-True 'live contract dialogue rule forbids selecting options and disabled Save And Exit' ([string]$liveContract.operatorInProgressPolicy.dialogueRule -match 'Never choose an NPC dialogue option' -and [string]$liveContract.operatorInProgressPolicy.dialogueRule -match 'Save And Exit')
+    Assert-True 'live contract uiAffordancePolicy forbids disabled and dialogue options' ([string]$liveContract.uiAffordancePolicy.schema -eq 'tbg.live-game-ui-affordance-policy/v1' -and @($liveContract.uiAffordancePolicy.holdStates) -contains 'HOLD_UI_CONTROL_DISABLED' -and @($liveContract.uiAffordancePolicy.holdStates) -contains 'HOLD_OPERATOR_DIALOGUE_ACTION_DENIED')
+    Assert-True 'live contract still forbids in-progress input, dialogue options, disabled clicks' (@($liveContract.computerUse.stillForbidden) -match 'battle' -and @($liveContract.computerUse.stillForbidden) -match 'NPC dialogue option' -and @($liveContract.computerUse.stillForbidden) -match 'grayed-out')
+    Assert-True 'live contract interoperability lists new yields and holds' (@($liveContract.interoperabilityEnforcement.yieldStates) -contains 'YIELD_OPERATOR_IN_PROGRESS' -and @($liveContract.interoperabilityEnforcement.holdStates) -contains 'HOLD_UI_CONTROL_DISABLED')
 }
 if ($null -ne $closeoutContract) {
     Assert-True 'closeout contract schema' ([string]$closeoutContract.schema -eq 'tbg.parent-objective-continuity/v1')
@@ -203,9 +243,9 @@ Require-Match 'skill names AI-authored save prefix' $skillText 'TBG_AI_AUTHORED_
 Require-Match 'pre-push hook runs interop validator' $prePush 'Test-TbgInteropEnforcement\.ps1'
 Require-Match 'interop workflow runs interop validator' (Get-Text '.github/workflows/interoperability-enforcement.yml') 'Test-TbgInteropEnforcement\.ps1'
 
-$expectedFunctions = @('Get-TbgInteropIdleDecision', 'Invoke-TbgInteropEffectBoundary', 'Invoke-TbgInteropCooperativeSteps', 'Get-TbgRglConsoleTransportDecision', 'Get-TbgHostEffectDecision', 'Get-TbgWindowAdmissionDecision', 'Get-TbgParentObjectiveCloseout', 'Get-TbgInteropGateDecision')
+$expectedFunctions = @('Get-TbgInteropIdleDecision', 'Invoke-TbgInteropEffectBoundary', 'Invoke-TbgInteropCooperativeSteps', 'Get-TbgRglConsoleTransportDecision', 'Get-TbgHostEffectDecision', 'Get-TbgWindowAdmissionDecision', 'Get-TbgLiveGameContextDecision', 'Get-TbgUiAffordanceDecision', 'Get-TbgParentObjectiveCloseout', 'Get-TbgInteropGateDecision')
 foreach ($fn in $expectedFunctions) { Assert-True "policy function $fn" ($null -ne (Get-Command $fn -ErrorAction SilentlyContinue)) }
-foreach ($fn in @('Get-TbgOperatorIdleMs', 'Get-TbgOperatorIdleReadiness', 'Assert-TbgOperatorIdleForGameEffect', 'Get-TbgGameSessionProcesses', 'Assert-TbgNoRunningGameForAutomation', 'Test-TbgAiAuthoredSaveName', 'New-TbgAiAuthoredSaveName', 'Assert-TbgAiAuthoredSaveName')) {
+foreach ($fn in @('Get-TbgOperatorIdleMs', 'Get-TbgOperatorIdleReadiness', 'Assert-TbgOperatorIdleForGameEffect', 'Get-TbgGameSessionProcesses', 'Assert-TbgNoRunningGameForAutomation', 'Test-TbgAiAuthoredSaveName', 'New-TbgAiAuthoredSaveName', 'Assert-TbgAiAuthoredSaveName', 'Get-TbgLiveGameActivityFromStatus')) {
     Assert-True "session guard function $fn" ($null -ne (Get-Command $fn -ErrorAction SilentlyContinue))
 }
 Assert-True 'AI save name prefixes plain base' ((New-TbgAiAuthoredSaveName -BaseName 'DevStart') -eq 'TBG_AI_AUTHORED_DevStart')
@@ -584,13 +624,38 @@ $d = Get-TbgParentObjectiveCloseout -Lanes @() -RequestedDisposition 'WAIT' -Cov
 Assert-State 'closeout: only PAUSE or DONE requests closeout' $d 'NO_CLOSEOUT_REQUESTED' 0
 
 # ---------------- Gate decision and lifecycle routing ----------------
+function New-GameContext {
+    param([string]$Activity = 'CHARACTER_CREATION', [bool]$Mission = $false, [bool]$Battle = $false, [bool]$Conversation = $false, [bool]$Trade = $false, [bool]$Crafting = $false, [bool]$Inventory = $false, [bool]$OperatorInProgress = $false)
+    return [pscustomobject]@{
+        activity = $Activity; missionActive = $Mission; battleActive = $Battle; conversationActive = $Conversation; dialogueActive = $Conversation
+        tradeActive = $Trade; craftingActive = $Crafting; inventoryActive = $Inventory; operatorInProgress = $OperatorInProgress
+    }
+}
+function New-UiEvidence {
+    param([string]$ControlName = 'Visible enabled control', [string]$ControlState = 'enabled', [string]$ActionKind = 'UI_BUTTON', [bool]$Observed = $true)
+    return [pscustomobject]@{ controlName = $ControlName; controlState = $ControlState; actionKind = $ActionKind; observedFromCurrentScreen = $Observed }
+}
 function New-DesktopRequest {
-    param([string]$Lifecycle = 'character-creation', [string]$Primitive = 'CLICK', [bool]$Authorizes = $true, [int]$Idle = 3200, [int]$Epoch = 7, [int]$Prior = 7, [int]$Now = 1000, [int]$Sampled = 900)
+    param([string]$Lifecycle = 'character-creation', [string]$Primitive = 'CLICK', [bool]$Authorizes = $true, [int]$Idle = 3200, [int]$Epoch = 7, [int]$Prior = 7, [int]$Now = 1000, [int]$Sampled = 900, [AllowNull()]$GameContext = 'DEFAULT', [AllowNull()]$Ui = 'DEFAULT')
+    if ($GameContext -eq 'DEFAULT') {
+        $activity = 'CHARACTER_CREATION'
+        switch ($Lifecycle) {
+            'launcher-dialogs' { $activity = 'LAUNCHER_DIALOG' }
+            'main-menu-new-campaign' { $activity = 'MAIN_MENU' }
+            'character-creation' { $activity = 'CHARACTER_CREATION' }
+            'campaign-map' { $activity = 'CAMPAIGN_MAP' }
+            'menus-dialogs' { $activity = 'SAVE_DIALOG' }
+        }
+        $GameContext = New-GameContext -Activity $activity
+    }
+    if ($Ui -eq 'DEFAULT') { $Ui = New-UiEvidence }
     return [pscustomobject]@{
         schema    = 'tbg.interop-gate.request/v1'
         lifecycle = $Lifecycle
         primitive = $Primitive
         goalSet   = [pscustomobject]@{ authorizesComputerUse = $Authorizes; operatorSaved = $false; operatorIdle = $false; restartWithLatestMods = $false }
+        gameContext = $GameContext
+        ui        = $Ui
         target    = [pscustomobject]@{ processName = 'Bannerlord'; foregroundPid = 44112; intendedPid = 44112; foregroundHwnd = '0x1A2B'; intendedHwnd = '0x1A2B' }
         sessionRef = 'console-1'
         nowMs     = $Now
@@ -630,6 +695,79 @@ $rglReq | Add-Member -NotePropertyName consoleRoute -NotePropertyValue ([pscusto
 $d = Get-TbgInteropGateDecision $rglReq
 Assert-State 'gate: valid TBG console RGL transport returns RESUME_CANDIDATE' $d 'RESUME_CANDIDATE' 0
 Assert-True 'gate: RGL transport keeps operator idle arbitration and admission' ($d.allowed -eq $false -and $d.consoleRoute -eq 'TBG_CONSOLE_TRANSPORT_CLOSED_AFTER_COMMAND')
+$rglReq = New-DesktopRequest -Primitive 'RGL_CONSOLE_TRANSPORT' -GameContext $null -Ui $null
+$rglReq | Add-Member -NotePropertyName consoleRoute -NotePropertyValue ([pscustomobject]@{ startedBy = 'TBG_CONSOLE'; closeAfterCommand = $true; receiptSurface = 'TBG_CONSOLE'; rawRglOverlay = $false }) -Force
+$d = Get-TbgInteropGateDecision $rglReq
+Assert-State 'gate: RGL transport keeps its own route and does not require gameContext/ui' $d 'RESUME_CANDIDATE' 0
+
+# ---------------- Gameplay context and UI affordance governance ----------------
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -GameContext $null)
+Assert-State 'gate: missing gameContext holds, never defaults to safe' $d 'HOLD_GAME_CONTEXT_REQUIRED' 2
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -GameContext (New-GameContext -Activity ''))
+Assert-State 'gate: blank game activity holds' $d 'HOLD_GAME_CONTEXT_REQUIRED' 2
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -GameContext (New-GameContext -Activity 'MISSION' -Mission $true))
+Assert-State 'gate: battle/mission yields operator in progress' $d 'YIELD_OPERATOR_IN_PROGRESS' 0
+Assert-True 'gate: battle yield is a checkpoint, not allowed effect' ($d.yield -eq $true -and $d.allowed -eq $false -and $d.can_execute_effect -eq $false)
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -GameContext (New-GameContext -Activity 'DIALOGUE' -Conversation $true))
+Assert-State 'gate: dialogue yields operator dialogue active' $d 'YIELD_OPERATOR_DIALOGUE_ACTIVE' 0
+Assert-True 'gate: dialogue yield is a checkpoint, not allowed effect' ($d.yield -eq $true -and $d.allowed -eq $false -and $d.can_execute_effect -eq $false)
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -GameContext (New-GameContext -Activity 'CAMPAIGN_MAP' -Conversation $true))
+Assert-State 'gate: conversation flag overrides safe activity label' $d 'YIELD_OPERATOR_DIALOGUE_ACTIVE' 0
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -GameContext (New-GameContext -Activity 'CAMPAIGN_MAP' -Mission $true))
+Assert-State 'gate: mission flag overrides safe activity label' $d 'YIELD_OPERATOR_IN_PROGRESS' 0
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -GameContext (New-GameContext -Activity 'CAMPAIGN_MAP' -Battle $true))
+Assert-State 'gate: battle flag overrides safe activity label' $d 'YIELD_OPERATOR_IN_PROGRESS' 0
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -GameContext (New-GameContext -Activity 'CAMPAIGN_MAP' -Trade $true))
+Assert-State 'gate: trade flag yields operator in progress' $d 'YIELD_OPERATOR_IN_PROGRESS' 0
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -GameContext (New-GameContext -Activity 'CAMPAIGN_MAP' -Crafting $true))
+Assert-State 'gate: crafting flag yields operator in progress' $d 'YIELD_OPERATOR_IN_PROGRESS' 0
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -GameContext (New-GameContext -Activity 'CAMPAIGN_MAP' -Inventory $true))
+Assert-State 'gate: inventory flag yields operator in progress' $d 'YIELD_OPERATOR_IN_PROGRESS' 0
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -GameContext (New-GameContext -Activity 'CAMPAIGN_MAP' -OperatorInProgress $true))
+Assert-State 'gate: operatorInProgress flag yields operator in progress' $d 'YIELD_OPERATOR_IN_PROGRESS' 0
+foreach ($case in @(
+    @{ name = 'battle'; activity = 'BATTLE' },
+    @{ name = 'trade'; activity = 'TRADE' },
+    @{ name = 'crafting'; activity = 'CRAFTING' },
+    @{ name = 'inventory'; activity = 'INVENTORY' })) {
+    $d = Get-TbgInteropGateDecision (New-DesktopRequest -GameContext (New-GameContext -Activity $case.activity))
+    Assert-State "gate: $($case.name) activity yields operator in progress" $d 'YIELD_OPERATOR_IN_PROGRESS' 0
+}
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -GameContext (New-GameContext -Activity 'UNKNOWN'))
+Assert-State 'gate: unknown game activity holds' $d 'HOLD_GAME_CONTEXT_UNKNOWN' 2
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -Lifecycle 'campaign-map' -GameContext (New-GameContext -Activity 'CHARACTER_CREATION'))
+Assert-State 'gate: safe activity for another lifecycle holds for this lifecycle' $d 'HOLD_GAME_CONTEXT_UNKNOWN' 2
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -Lifecycle 'menus-dialogs' -GameContext (New-GameContext -Activity 'SAVE_DIALOG' -Conversation $true))
+Assert-State 'gate: menus-dialogs during conversation yields, does not click through' $d 'YIELD_OPERATOR_DIALOGUE_ACTIVE' 0
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -Lifecycle 'menus-dialogs' -GameContext (New-GameContext -Activity 'PAUSE_MENU') -Ui (New-UiEvidence -ControlName 'Resume' -ControlState 'enabled' -ActionKind 'UI_BUTTON'))
+Assert-State 'gate: menus-dialogs safe pause menu still passes UI and idle checks' $d 'RESUME_CANDIDATE' 0
+
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -Ui $null)
+Assert-State 'gate: missing UI affordance holds' $d 'HOLD_UI_AFFORDANCE_REQUIRED' 2
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -Ui (New-UiEvidence -Observed $false))
+Assert-State 'gate: unobserved current-screen control holds' $d 'HOLD_UI_AFFORDANCE_REQUIRED' 2
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -Ui (New-UiEvidence -ControlName ''))
+Assert-State 'gate: unnamed control holds' $d 'HOLD_UI_AFFORDANCE_REQUIRED' 2
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -Ui (New-UiEvidence -ActionKind ''))
+Assert-State 'gate: missing action kind holds' $d 'HOLD_UI_AFFORDANCE_REQUIRED' 2
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -Lifecycle 'menus-dialogs' -Ui (New-UiEvidence -ControlName 'Save And Exit' -ControlState 'disabled' -ActionKind 'UI_BUTTON'))
+Assert-State 'gate: disabled Save And Exit is never clicked' $d 'HOLD_UI_CONTROL_DISABLED' 2
+Assert-True 'gate: disabled control reason names the disabled state' ([string]($d.reasons -join ' ') -match 'disabled or grayed out')
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -Lifecycle 'menus-dialogs' -Ui (New-UiEvidence -ControlName 'Save And Exit' -ControlState 'grayed_out' -ActionKind 'UI_BUTTON'))
+Assert-State 'gate: grayed-out control holds' $d 'HOLD_UI_CONTROL_DISABLED' 2
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -Ui (New-UiEvidence -ControlState 'maybe'))
+Assert-State 'gate: unknown control state holds' $d 'HOLD_UI_CONTROL_STATE_UNKNOWN' 2
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -Ui (New-UiEvidence -ControlState ''))
+Assert-State 'gate: missing control state holds' $d 'HOLD_UI_CONTROL_STATE_UNKNOWN' 2
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -Lifecycle 'campaign-map' -GameContext (New-GameContext -Activity 'SETTLEMENT_MENU') -Ui (New-UiEvidence -ControlName "Sorry, I can't do that right now" -ControlState 'enabled' -ActionKind 'DIALOGUE_OPTION'))
+Assert-State 'gate: NPC dialogue option is denied even when enabled' $d 'HOLD_OPERATOR_DIALOGUE_ACTION_DENIED' 2
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -Ui (New-UiEvidence -ActionKind 'NPC_DIALOGUE_OPTION'))
+Assert-State 'gate: NPC dialogue action kind is denied' $d 'HOLD_OPERATOR_DIALOGUE_ACTION_DENIED' 2
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -Ui (New-UiEvidence -ActionKind 'DIALOGUE_CHOICE'))
+Assert-State 'gate: dialogue choice action kind is denied' $d 'HOLD_OPERATOR_DIALOGUE_ACTION_DENIED' 2
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -Lifecycle 'campaign-map' -GameContext (New-GameContext -Activity 'SETTLEMENT_MENU') -Ui (New-UiEvidence -ControlName 'Leave' -ControlState 'enabled' -ActionKind 'MENU_COMMAND'))
+Assert-State 'gate: named visible enabled Leave affordance returns RESUME_CANDIDATE' $d 'RESUME_CANDIDATE' 0
+Assert-True 'gate: valid control carries UI_AFFORDANCE_BOUND evidence' ($d.uiAffordance -eq 'UI_AFFORDANCE_BOUND' -and $d.gameContext -eq 'GAME_CONTEXT_SAFE')
 $req = New-DesktopRequest
 $req.target = $null
 $d = Get-TbgInteropGateDecision $req
@@ -652,6 +790,61 @@ $d = Get-TbgInteropGateDecision ([pscustomobject]@{ schema = 'bad'; lifecycle = 
 Assert-State 'gate: wrong request schema fails closed' $d 'HOLD_INVALID_REQUEST' 1
 $d = Get-TbgInteropGateDecision $null
 Assert-State 'gate: missing request fails closed' $d 'HOLD_INVALID_REQUEST' 1
+
+# ---------------- Status-to-activity helper (synthetic fixtures only) ----------------
+$statusTempDir = Join-Path ([IO.Path]::GetTempPath()) ('tbg-interop-status-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $statusTempDir -Force | Out-Null
+try {
+    function Write-TbgStatusFixture {
+        param([string]$Name, [hashtable]$Overrides = @{}, [hashtable]$SessionOverrides = @{})
+        $state = [ordered]@{
+            activeStateName = 'MapState'; gameplaySurface = 'campaign_map'; gameLifecycle = 'campaign_loaded'; isCampaignLoaded = $true; isMapStateActive = $true
+            isMissionActive = $false; isBattle = $false; isConversation = $false; isTournament = $false; isSmithing = $false; isTrading = $false; isMapMenuOpen = $false
+        }
+        foreach ($key in $Overrides.Keys) { $state[$key] = $Overrides[$key] }
+        $session = [ordered]@{ phase = 'MapActive'; settlementMenuOpen = $false }
+        foreach ($key in $SessionOverrides.Keys) { $session[$key] = $SessionOverrides[$key] }
+        $fixture = [ordered]@{ updatedAt = '2026-12-27T08:00:00Z'; stateMachine = $state; session = $session }
+        $path = Join-Path $statusTempDir ($Name + '.json')
+        [IO.File]::WriteAllText($path, ($fixture | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+        return $path
+    }
+    $a = Get-TbgLiveGameActivityFromStatus -StatusPath (Write-TbgStatusFixture 'battle' -Overrides @{ activeStateName = 'MissionState'; gameplaySurface = 'mission'; isMissionActive = $true; isBattle = $true })
+    Assert-True 'status: battle maps to MISSION with battle and mission flags' ($a.observed -eq $true -and $a.activity -eq 'MISSION' -and $a.battleActive -eq $true -and $a.missionActive -eq $true -and $a.operatorInProgress -eq $true)
+    Assert-State 'status: battle snapshot yields in campaign-map gate' (Get-TbgLiveGameContextDecision -GameContext $a -Lifecycle 'campaign-map') 'YIELD_OPERATOR_IN_PROGRESS' 0
+    $a = Get-TbgLiveGameActivityFromStatus -StatusPath (Write-TbgStatusFixture 'dialogue' -Overrides @{ activeStateName = 'ConversationState'; isConversation = $true })
+    Assert-True 'status: conversation maps to DIALOGUE' ($a.activity -eq 'DIALOGUE' -and $a.conversationActive -eq $true -and $a.operatorInProgress -eq $true)
+    Assert-State 'status: dialogue snapshot yields in menus-dialogs gate' (Get-TbgLiveGameContextDecision -GameContext $a -Lifecycle 'menus-dialogs') 'YIELD_OPERATOR_DIALOGUE_ACTIVE' 0
+    $a = Get-TbgLiveGameActivityFromStatus -StatusPath (Write-TbgStatusFixture 'trade' -Overrides @{ activeStateName = 'TradeState'; isTrading = $true })
+    Assert-True 'status: trading maps to TRADE' ($a.activity -eq 'TRADE' -and $a.tradeActive -eq $true -and $a.operatorInProgress -eq $true)
+    Assert-State 'status: trade snapshot yields' (Get-TbgLiveGameContextDecision -GameContext $a -Lifecycle 'campaign-map') 'YIELD_OPERATOR_IN_PROGRESS' 0
+    $a = Get-TbgLiveGameActivityFromStatus -StatusPath (Write-TbgStatusFixture 'smithing' -Overrides @{ activeStateName = 'CraftingState'; gameplaySurface = 'smithing'; isSmithing = $true })
+    Assert-True 'status: smithing maps to CRAFTING' ($a.activity -eq 'CRAFTING' -and $a.craftingActive -eq $true -and $a.operatorInProgress -eq $true)
+    Assert-State 'status: crafting snapshot yields' (Get-TbgLiveGameContextDecision -GameContext $a -Lifecycle 'campaign-map') 'YIELD_OPERATOR_IN_PROGRESS' 0
+    $a = Get-TbgLiveGameActivityFromStatus -StatusPath (Write-TbgStatusFixture 'inventory' -Overrides @{ activeStateName = 'InventoryState'; gameplaySurface = 'inventory' })
+    Assert-True 'status: inventory maps to INVENTORY' ($a.activity -eq 'INVENTORY' -and $a.inventoryActive -eq $true -and $a.operatorInProgress -eq $true)
+    Assert-State 'status: inventory snapshot yields' (Get-TbgLiveGameContextDecision -GameContext $a -Lifecycle 'campaign-map') 'YIELD_OPERATOR_IN_PROGRESS' 0
+    $a = Get-TbgLiveGameActivityFromStatus -StatusPath (Write-TbgStatusFixture 'settlement' -Overrides @{ gameplaySurface = 'settlement_menu' } -SessionOverrides @{ settlementMenuOpen = $true })
+    Assert-True 'status: settlement menu maps to SETTLEMENT_MENU' ($a.activity -eq 'SETTLEMENT_MENU' -and $a.operatorInProgress -eq $false)
+    Assert-State 'status: settlement menu is safe for campaign-map only after UI and idle checks' (Get-TbgLiveGameContextDecision -GameContext $a -Lifecycle 'campaign-map') 'GAME_CONTEXT_SAFE' 0
+    Assert-State 'status: settlement menu is not a character-creation activity' (Get-TbgLiveGameContextDecision -GameContext $a -Lifecycle 'character-creation') 'HOLD_GAME_CONTEXT_UNKNOWN' 2
+    $a = Get-TbgLiveGameActivityFromStatus -StatusPath (Write-TbgStatusFixture 'pause' -Overrides @{ gameplaySurface = 'pause_menu'; isMapMenuOpen = $true })
+    Assert-True 'status: pause menu maps to PAUSE_MENU' ($a.activity -eq 'PAUSE_MENU' -and $a.operatorInProgress -eq $false)
+    Assert-State 'status: pause menu is safe for menus-dialogs' (Get-TbgLiveGameContextDecision -GameContext $a -Lifecycle 'menus-dialogs') 'GAME_CONTEXT_SAFE' 0
+    $a = Get-TbgLiveGameActivityFromStatus -StatusPath (Write-TbgStatusFixture 'map')
+    Assert-True 'status: campaign map maps to CAMPAIGN_MAP' ($a.activity -eq 'CAMPAIGN_MAP' -and $a.operatorInProgress -eq $false)
+    Assert-State 'status: campaign map is safe for campaign-map' (Get-TbgLiveGameContextDecision -GameContext $a -Lifecycle 'campaign-map') 'GAME_CONTEXT_SAFE' 0
+    $a = Get-TbgLiveGameActivityFromStatus -StatusPath (Join-Path $statusTempDir 'missing.json')
+    Assert-True 'status: missing status file stays unobserved and UNKNOWN' ($a.observed -eq $false -and $a.activity -eq 'UNKNOWN')
+    Assert-State 'status: missing status snapshot holds' (Get-TbgLiveGameContextDecision -GameContext $a -Lifecycle 'campaign-map') 'HOLD_GAME_CONTEXT_UNKNOWN' 2
+    $badPath = Join-Path $statusTempDir 'invalid.json'
+    [IO.File]::WriteAllText($badPath, '{not-json', (New-Object System.Text.UTF8Encoding($false)))
+    $a = Get-TbgLiveGameActivityFromStatus -StatusPath $badPath
+    Assert-True 'status: invalid status file stays unobserved and UNKNOWN' ($a.observed -eq $false -and $a.activity -eq 'UNKNOWN')
+}
+finally {
+    Remove-Item -LiteralPath $statusTempDir -Recurse -Force -ErrorAction SilentlyContinue
+}
 
 # Every registered lifecycle routes through the gate and refuses hard-denied primitives
 foreach ($lifecycle in $registryIds) {

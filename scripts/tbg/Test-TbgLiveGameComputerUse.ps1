@@ -57,6 +57,15 @@ Require-Match 'doc names goal set includes restart' $doc 'goal set includes rest
 Require-Match 'doc names ForgeStop for permitted restart' $doc 'ForgeStop\.cmd'
 Require-Match 'doc keeps launcher checkbox authority' $doc 'LauncherData\.xml'
 Require-Match 'doc names its contract' $doc 'live-game-computer-use\.contract\.json'
+Require-Match 'doc yields during operator in-progress game activity' $doc 'YIELD_OPERATOR_IN_PROGRESS'
+Require-Match 'doc yields during dialogue and names dialogue yield' $doc 'YIELD_OPERATOR_DIALOGUE_ACTIVE'
+Require-Match 'doc lets operator finish a battle' $doc 'finish the battle'
+Require-Match 'doc forbids clicking disabled or grayed controls' $doc 'disabled or grayed-out'
+Require-Match 'doc forbids NPC dialogue option selection' $doc 'Never select an NPC dialogue option'
+Require-Match 'doc names bottom-left ellipsis and Leave affordances' $doc 'bottom-left ellipsis'
+Require-Match 'doc records disabled Save And Exit during conversation' $doc 'Save And Exit'
+Require-Match 'doc names UI disabled hold' $doc 'HOLD_UI_CONTROL_DISABLED'
+Require-Match 'doc names dialogue-option hold' $doc 'HOLD_OPERATOR_DIALOGUE_ACTION_DENIED'
 
 if ($contract) {
     if ($contract.schema -eq 'tbg.live-game-computer-use.contract.v1') { Add-Pass 'contract schema' } else { Add-Failure 'contract schema' }
@@ -77,6 +86,18 @@ if ($contract) {
     if ($contract.restartGate.failClosedWhenGoalAbsent -eq $true) { Add-Pass 'restart gate fails closed when goal absent' } else { Add-Failure 'restart gate fails closed when goal absent' }
     if (@($contract.restartGate.forbiddenWhenHeld).Count -ge 3) { Add-Pass 'restart gate lists forbidden actions while held' } else { Add-Failure 'restart gate lists forbidden actions while held' }
     if ([string]$contract.crossReferences.executionEntryPoints -eq '.tbg/workflows/execution-entry-points.contract.json') { Add-Pass 'contract cross-references execution entry points' } else { Add-Failure 'contract cross-references execution entry points' }
+    $forbiddenText = @($contract.computerUse.stillForbidden) -join ' '
+    if ($forbiddenText -match 'battle' -and $forbiddenText -match 'NPC dialogue option' -and $forbiddenText -match 'grayed-out') { Add-Pass 'contract forbids in-progress input, dialogue options, and disabled-control clicks' } else { Add-Failure 'contract forbids in-progress input, dialogue options, and disabled-control clicks' }
+    $op = $contract.operatorInProgressPolicy
+    if ($null -ne $op -and [string]$op.schema -eq 'tbg.live-game-operator-progress-policy/v1') { Add-Pass 'contract has operatorInProgressPolicy' } else { Add-Failure 'contract has operatorInProgressPolicy' }
+    if ($null -ne $op -and (@($op.yieldStates) -contains 'YIELD_OPERATOR_IN_PROGRESS') -and (@($op.yieldStates) -contains 'YIELD_OPERATOR_DIALOGUE_ACTIVE')) { Add-Pass 'operator progress policy yields for battle and dialogue' } else { Add-Failure 'operator progress policy yields for battle and dialogue' }
+    if ($null -ne $op -and ([string]$op.battleRule -match 'finish') -and ([string]$op.dialogueRule -match 'Never choose an NPC dialogue option') -and ([string]$op.dialogueRule -match 'Save And Exit')) { Add-Pass 'operator progress policy battle rule and dialogue rule' } else { Add-Failure 'operator progress policy battle rule and dialogue rule' }
+    if ($null -ne $op -and (@($op.lifecycleSafeActivities.'campaign-map') -contains 'CAMPAIGN_MAP') -and (@($op.lifecycleSafeActivities.'menus-dialogs') -contains 'SAVE_DIALOG')) { Add-Pass 'operator progress policy maps safe activities per lifecycle' } else { Add-Failure 'operator progress policy maps safe activities per lifecycle' }
+    $ui = $contract.uiAffordancePolicy
+    if ($null -ne $ui -and [string]$ui.schema -eq 'tbg.live-game-ui-affordance-policy/v1') { Add-Pass 'contract has uiAffordancePolicy' } else { Add-Failure 'contract has uiAffordancePolicy' }
+    if ($null -ne $ui -and (@($ui.requiredFields) -contains 'observedFromCurrentScreen') -and [string]$ui.enabledState -eq 'enabled' -and (@($ui.disabledStates) -contains 'grayed_out')) { Add-Pass 'UI affordance policy requires current-screen enabled state and rejects grayed controls' } else { Add-Failure 'UI affordance policy requires current-screen enabled state and rejects grayed controls' }
+    if ($null -ne $ui -and (@($ui.dialogueActionKinds) -contains 'DIALOGUE_OPTION') -and (@($ui.holdStates) -contains 'HOLD_OPERATOR_DIALOGUE_ACTION_DENIED') -and ([string]$ui.rule -match 'Leave') -and ([string]$ui.rule -match 'ellipsis')) { Add-Pass 'UI affordance policy forbids dialogue options and prefers named Leave/ellipsis controls' } else { Add-Failure 'UI affordance policy forbids dialogue options and prefers named Leave/ellipsis controls' }
+    if ($null -ne $contract.interoperabilityEnforcement -and (@($contract.interoperabilityEnforcement.yieldStates) -contains 'YIELD_OPERATOR_IN_PROGRESS') -and (@($contract.interoperabilityEnforcement.holdStates) -contains 'HOLD_UI_CONTROL_DISABLED')) { Add-Pass 'interoperability enforcement lists new yields and holds' } else { Add-Failure 'interoperability enforcement lists new yields and holds' }
 }
 
 for ($mask = 0; $mask -lt 8; $mask++) {
