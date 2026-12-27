@@ -33,6 +33,9 @@
 
 # Preview the request without sending anything
 .\Level-TbgTroop.cmd -Troop "Imperial Recruit" -Count 1 -DryRun
+
+# Train Troops quest: convert all borrowed troops to Veteran Borrowed Troops
+.\Level-TbgTroop.cmd -Troop "Borrowed Troop" -Count 20
 ```
 
 `-Troop` accepts an exact troop id or a party display name. Ambiguous names fail and list candidate ids instead of guessing.
@@ -43,7 +46,7 @@
 2. Resolves its upgrade target. If the troop has one target, it is used automatically. If it has two targets, `-Target` is required.
 3. Reads the native XP and gold costs from `CharacterObject.GetUpgradeXpCost` and `GetUpgradeGoldCost`.
 4. Adds only the missing XP needed for the requested count. Existing stack XP is preserved.
-5. Calls the game's native `PartyUpgraderCampaignBehavior.UpgradeTroop` with `TroopUpgradeArgs`, so the promotion performs normal roster conversion and upgrade effects.
+5. Converts the roster with the same sequence as the native party screen: spends the upgrade XP, moves the troop counts, then raises `CampaignEventDispatcher.OnPlayerUpgradedTroops`. This fires the same event as the party screen Done button, so Leadership XP applies once and quest tracking updates. Example: `Train Troops for <notable>` (`LandlordTrainingForRetainersIssueQuest`) converts `borrowed_troop` to `veteran_borrowed_troop`, updates `Trained Troops x/20`, and opens the "Send the troops back" choice when all borrowed troops are upgraded.
 6. Default promotion does not deduct gold. Add `-ChargeGold` to charge the native gold cost; this fails closed if the party lacks gold.
 7. Reports before/after roster counts, XP, gold, and native costs in `BlacksmithGuild_TroopLevelingResult.json`.
 

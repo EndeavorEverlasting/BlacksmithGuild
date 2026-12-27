@@ -2,13 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using BlacksmithGuild.DevTools;
 using BlacksmithGuild.DevTools.Reporting;
 using TaleWorlds.CampaignSystem;
-using TaleWorlds.CampaignSystem.CampaignBehaviors;
+using TaleWorlds.CampaignSystem.Actions;
 using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.CampaignSystem.Roster;
 using TaleWorlds.Library;
@@ -329,15 +328,6 @@ namespace BlacksmithGuild.Trainer
                 return Fail(result, $"target '{request.Target}' is not an upgrade target for {result.TroopName}. Valid targets: {string.Join(", ", targetOptions)}.", "Blocked");
             }
 
-            var upgradeArgsCtor = typeof(PartyUpgraderCampaignBehavior)
-                .GetNestedType("TroopUpgradeArgs", BindingFlags.Public | BindingFlags.NonPublic);
-            var upgradeMethod = typeof(PartyUpgraderCampaignBehavior)
-                .GetMethod("UpgradeTroop", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-            if (upgradeArgsCtor == null || upgradeMethod == null)
-            {
-                return Fail(result, "native PartyUpgraderCampaignBehavior.UpgradeTroop API is unavailable", "Blocked");
-            }
-
             var xpCostPerTroop = 0;
             var nativeGoldCostPerTroop = 0;
             try
@@ -382,43 +372,26 @@ namespace BlacksmithGuild.Trainer
                 return Fail(result, $"not enough gold for native upgrade cost: need {totalGoldCharge}, have {goldBefore} (drop -ChargeGold to promote without charging gold)", "Blocked");
             }
 
-            var behavior = Campaign.Current.GetCampaignBehavior<PartyUpgraderCampaignBehavior>()
-                ?? new PartyUpgraderCampaignBehavior();
-            object upgradeArgs;
-            try
-            {
-                upgradeArgs = Activator.CreateInstance(
-                    upgradeArgsCtor,
-                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-                    null,
-                    new object[]
-                    {
-                        character,
-                        targetCharacter,
-                        request.Count,
-                        chargeGold,
-                        xpCostPerTroop,
-                        1f
-                    },
-                    null);
-            }
-            catch (Exception ex)
-            {
-                return Fail(result, $"could not build native upgrade request: {ex.Message}", "Failed");
-            }
-
             var targetCountBefore = roster.GetElementNumber(targetCharacter);
             try
             {
-                upgradeMethod.Invoke(behavior, new object[] { party.Party, rosterIndex, upgradeArgs });
-            }
-            catch (TargetInvocationException ex)
-            {
-                return Fail(result, $"native UpgradeTroop failed: {ex.InnerException?.Message ?? ex.Message}", "Failed");
+                // Same sequence as the native party screen: spend the upgrade XP, convert the
+                // roster counts, apply the gold cost when requested, then raise the native
+                // PlayerUpgradedTroops event. That event drives Leadership XP and quest tracking
+                // (for example the Train Troops borrowed-troop counter).
+                roster.SetElementXp(rosterIndex, roster.GetElementXp(rosterIndex) - totalXpCost);
+                roster.AddToCounts(character, -request.Count);
+                roster.AddToCounts(targetCharacter, request.Count);
+                if (totalGoldCharge > 0)
+                {
+                    GiveGoldAction.ApplyBetweenCharacters(Hero.MainHero, null, totalGoldCharge, disableNotification: true);
+                }
+
+                CampaignEventDispatcher.Instance.OnPlayerUpgradedTroops(character, targetCharacter, request.Count);
             }
             catch (Exception ex)
             {
-                return Fail(result, $"native UpgradeTroop failed: {ex.Message}", "Failed");
+                return Fail(result, $"native troop upgrade failed: {ex.Message}", "Failed");
             }
 
             var sourceCountAfter = roster.GetElementNumber(character);
@@ -429,7 +402,7 @@ namespace BlacksmithGuild.Trainer
             {
                 return Fail(
                     result,
-                    $"native UpgradeTroop did not match expected roster delta: {result.TroopId} {sourceCountBefore}->{sourceCountAfter} (expected {expectedSourceAfter}), {targetCharacter.StringId} {targetCountBefore}->{targetCountAfter} (expected {expectedTargetAfter})",
+                    $"troop upgrade did not match expected roster delta: {result.TroopId} {sourceCountBefore}->{sourceCountAfter} (expected {expectedSourceAfter}), {targetCharacter.StringId} {targetCountBefore}->{targetCountAfter} (expected {expectedTargetAfter})",
                     "Failed");
             }
 

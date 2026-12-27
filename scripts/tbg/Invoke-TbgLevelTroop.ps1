@@ -196,7 +196,7 @@ if ($DryRun) {
 Assert-TbgTroopLevelingSurface
 $null = Wait-TbgOperatorIdleForGameEffect -Purpose 'troop_leveling_inbox'
 Set-Content -LiteralPath $configPath -Value $payload -Encoding UTF8
-Write-Host "Wrote troop leveling request: $configPath (mode=$Mode, troop='$($payload.troop)', count=$Count)" -ForegroundColor Green
+Write-Host "Wrote troop leveling request: $configPath (mode=$Mode, troop='$($Troop.Trim())', count=$Count)" -ForegroundColor Green
 Write-Host 'Sending LevelTroopNow to the running mod file inbox. The game stays open.' -ForegroundColor Cyan
 & (Join-Path $repoRoot 'forge.ps1') -Command LevelTroopNow -Wait
 $exitCode = $LASTEXITCODE
