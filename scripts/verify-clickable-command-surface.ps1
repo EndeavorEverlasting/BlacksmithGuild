@@ -194,6 +194,9 @@ Assert-Contains -Path 'scripts/dev-command-names.ps1' -Pattern "'LevelTroopNow'"
 Assert-Contains -Path 'scripts/dev-command-names.ps1' -Pattern "'ShowTroopLevelingCandidates'"
 Assert-Contains -Path 'src/BlacksmithGuild/Trainer/TroopLevelingService.cs' -Pattern 'LevelTroopNow'
 Assert-Contains -Path 'src/BlacksmithGuild/Trainer/TroopLevelingService.cs' -Pattern 'OnPlayerUpgradedTroops'
+Assert-Contains -Path 'src/BlacksmithGuild/Trainer/TroopLevelingService.cs' -Pattern 'tbg.train_troops'
+Assert-Contains -Path 'src/BlacksmithGuild/Trainer/TroopLevelingService.cs' -Pattern 'CommandLineArgumentFunction'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/NativeConsoleTransportService.cs' -Pattern 'tbg.train_troops'
 Assert-Contains -Path 'src/BlacksmithGuild/DevTools/DevCommandRegistry.cs' -Pattern 'TroopLevelingService.LevelTroopNowCommand'
 Assert-Contains -Path 'src/BlacksmithGuild/DevTools/DevCommandRegistry.cs' -Pattern 'TroopLevelingService.ShowCandidatesCommand'
 Assert-Contains -Path 'docs/clickable-command-surface.md' -Pattern 'Level-TbgTroop.cmd'

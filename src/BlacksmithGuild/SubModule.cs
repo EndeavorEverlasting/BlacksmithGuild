@@ -10,6 +10,7 @@ using BlacksmithGuild.Trainer;
 using System.Collections.Generic;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.Core;
+using TaleWorlds.Library;
 using TaleWorlds.MountAndBlade;
 
 namespace BlacksmithGuild
@@ -36,6 +37,14 @@ namespace BlacksmithGuild
             FocusContinuityService.OnModuleLoad();
             ForgeStatus.SetStep("module_load", "PASS");
             HotkeyTraceService.LogVersionAtStartup();
+            try
+            {
+                CommandLineFunctionality.CollectCommandLineFunctions();
+            }
+            catch
+            {
+            }
+
             AutoCharacterCreationPatches.TryApply();
             ModuleMismatchAutoConfirmService.TryApply();
             CompanionSmithingQueuePatches.TryApply();
@@ -73,6 +82,7 @@ namespace BlacksmithGuild
             base.OnApplicationTick(dt);
 
             PendingReloadWatcher.Poll(dt);
+            ReloadSaveService.Poll(dt);
             FocusContinuityService.Poll(dt);
             CampaignSetupStateTracker.Poll(dt);
             CampaignMapReadyOrchestrator.OnApplicationTick(dt);

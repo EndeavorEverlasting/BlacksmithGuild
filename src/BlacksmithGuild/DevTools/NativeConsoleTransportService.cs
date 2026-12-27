@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 using BlacksmithGuild;
 using BlacksmithGuild.DevTools.Reporting;
+using BlacksmithGuild.Trainer;
 using TaleWorlds.Library;
 
 namespace BlacksmithGuild.DevTools
@@ -44,6 +46,10 @@ namespace BlacksmithGuild.DevTools
                 "campaign.add_influence",
                 "campaign.add_renown_to_clan"
             };
+
+        public const string SetClanRenownCommand = "tbg.set_clan_renown";
+        public const string SetClanTierCommand = "tbg.set_clan_tier";
+        public const string TrainTroopsCommand = "tbg.train_troops";
 
         private const int MaxCommandsPerRequest = 64;
         private const int MaxCommandLength = 512;
@@ -133,6 +139,21 @@ namespace BlacksmithGuild.DevTools
                 entry.name = name;
                 entry.arguments = SplitArguments(argumentText);
 
+                if (name.StartsWith("tbg.", StringComparison.OrdinalIgnoreCase))
+                {
+                    entry.found = true;
+                    if (!TryRunTrainerCommand(name, entry.arguments, out var trainerDetail))
+                    {
+                        entry.error = trainerDetail;
+                        failure = trainerDetail;
+                        break;
+                    }
+
+                    DebugLogger.Test($"[TBG NATIVE-CONSOLE] {trainerDetail}", showInGame: false);
+                    executed++;
+                    continue;
+                }
+
                 if (!AllowedCommands.Contains(name))
                 {
                     entry.error = "command not whitelisted for hidden backend";
@@ -180,6 +201,58 @@ namespace BlacksmithGuild.DevTools
             ForgeStatus.SetTest(RunCommand, "FAIL", failure);
             DebugLogger.Test($"[TBG NATIVE-CONSOLE] {failure}", showInGame: false);
             return DevCommandResult.Failed;
+        }
+
+        private static bool TryRunTrainerCommand(string name, List<string> arguments, out string detail)
+        {
+            detail = null;
+            if (string.Equals(name, TrainTroopsCommand, StringComparison.OrdinalIgnoreCase))
+            {
+                if (arguments != null && arguments.Exists(a => !string.IsNullOrWhiteSpace(a)))
+                {
+                    detail = $"Command '{name}' takes no arguments.";
+                    return false;
+                }
+
+                return TroopLevelingService.TryTrainTroops(out detail);
+            }
+
+            if (!string.Equals(name, SetClanRenownCommand, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(name, SetClanTierCommand, StringComparison.OrdinalIgnoreCase))
+            {
+                detail = $"TBG backend command '{name}' is not recognized.";
+                return false;
+            }
+
+            if (arguments == null || arguments.Count != 1)
+            {
+                detail = $"Command '{name}' needs exactly one numeric argument.";
+                return false;
+            }
+
+            if (string.Equals(name, SetClanRenownCommand, StringComparison.OrdinalIgnoreCase))
+            {
+                if (!float.TryParse(arguments[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var target))
+                {
+                    detail = $"Command '{name}' needs a numeric renown target (got '{arguments[0]}').";
+                    return false;
+                }
+
+                if (!ClanTierTrainerService.TrySetPlayerClanRenown(target, out detail))
+                {
+                    return false;
+                }
+
+                return true;
+            }
+
+            if (!int.TryParse(arguments[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var tier))
+            {
+                detail = $"Command '{name}' needs a whole-number clan tier (got '{arguments[0]}').";
+                return false;
+            }
+
+            return ClanTierTrainerService.TrySetPlayerClanTier(tier, out detail);
         }
 
         private static List<string> SplitArguments(string argumentText)

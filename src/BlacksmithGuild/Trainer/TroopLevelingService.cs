@@ -23,6 +23,7 @@ namespace BlacksmithGuild.Trainer
     {
         public const string LevelTroopNowCommand = "LevelTroopNow";
         public const string ShowCandidatesCommand = "ShowTroopLevelingCandidates";
+        public const string TrainTroopsConsoleCommand = "tbg.train_troops";
         public const string ConfigFileName = "BlacksmithGuild_TroopLeveling.json";
         public const string ResultFileName = "BlacksmithGuild_TroopLevelingResult.json";
         public const string CandidatesFileName = "BlacksmithGuild_PartyTroopLevels.json";
@@ -106,12 +107,100 @@ namespace BlacksmithGuild.Trainer
                     return Fail(result, $"unknown mode '{request.Mode}' (use Promote or GrantXp)", "Blocked");
                 }
 
-                return Promote(result, party, roster, rosterIndex, character, request);
+                return Promote(result, party, roster, rosterIndex, character, request.Target, request.Count, request.ChargeGold);
             }
             catch (Exception ex)
             {
                 return Fail(result, ex.Message, "Failed");
             }
+        }
+
+        /// <summary>
+        /// Native console / hidden TBG backend command: converts every healthy Borrowed Troop
+        /// in the player party to a Veteran Borrowed Troop and updates the Train Troops quest.
+        /// </summary>
+        public static bool TryTrainTroops(out string detail)
+        {
+            _lastFailReason = null;
+            detail = null;
+            try
+            {
+                if (!CanUse(out var blockDetail))
+                {
+                    detail = blockDetail;
+                    return false;
+                }
+
+                var party = MobileParty.MainParty;
+                var roster = party.MemberRoster;
+                if (roster == null)
+                {
+                    detail = "main party roster is unavailable";
+                    return false;
+                }
+
+                if (!TryFindTroopStack(roster, "borrowed_troop", out var rosterIndex, out var character, out _))
+                {
+                    detail = "no Borrowed Troops are in the player party";
+                    return false;
+                }
+
+                var healthy = roster.GetElementNumber(rosterIndex) - roster.GetElementWoundedNumber(rosterIndex);
+                if (healthy <= 0)
+                {
+                    detail = $"no healthy {SafeName(character)} ready to promote";
+                    return false;
+                }
+
+                var result = new TroopLevelingResult
+                {
+                    GeneratedUtc = DateTime.UtcNow.ToString("o"),
+                    Source = TrainTroopsConsoleCommand,
+                    Status = "Failed",
+                    Mode = "Promote",
+                    TroopQuery = "borrowed_troop",
+                    TargetQuery = "veteran_borrowed_troop",
+                    Count = healthy,
+                    TroopId = character.StringId,
+                    TroopName = SafeName(character),
+                    PartyCountBefore = roster.GetElementNumber(rosterIndex),
+                    TargetCountBefore = roster.GetElementNumber(rosterIndex),
+                    XpBefore = roster.GetElementXp(rosterIndex),
+                    XpAfter = roster.GetElementXp(rosterIndex),
+                    GoldBefore = SafeGold(),
+                    GoldAfter = SafeGold()
+                };
+
+                var commandResult = Promote(
+                    result,
+                    party,
+                    roster,
+                    rosterIndex,
+                    character,
+                    "veteran_borrowed_troop",
+                    healthy,
+                    false);
+                detail = result.Detail;
+                return commandResult == DevCommandResult.Success;
+            }
+            catch (Exception ex)
+            {
+                detail = ex.Message;
+                return false;
+            }
+        }
+
+        [CommandLineFunctionality.CommandLineArgumentFunction("train_troops", "tbg")]
+        public static string TrainTroopsNativeConsoleCommand(List<string> arguments)
+        {
+            if (arguments != null && arguments.Exists(a => !string.IsNullOrWhiteSpace(a)))
+            {
+                return "Usage: tbg.train_troops (no arguments). Converts all Borrowed Troops in the player party to Veteran Borrowed Troops.";
+            }
+
+            return TryTrainTroops(out var detail)
+                ? "Train Troops: " + detail
+                : "Train Troops failed: " + detail;
         }
 
         public static DevCommandResult ShowTroopLevelingCandidates()
@@ -249,9 +338,11 @@ namespace BlacksmithGuild.Trainer
             TroopRoster roster,
             int rosterIndex,
             CharacterObject character,
-            TroopLevelingRequest request)
+            string targetQuery,
+            int count,
+            bool chargeGoldRequested)
         {
-            if (request.Count <= 0)
+            if (count <= 0)
             {
                 return Fail(result, "count must be 1 or greater", "Blocked");
             }
@@ -264,9 +355,9 @@ namespace BlacksmithGuild.Trainer
                 return Fail(result, $"no healthy {result.TroopName} ready to promote (healthy={healthy})", "Blocked");
             }
 
-            if (request.Count > healthy)
+            if (count > healthy)
             {
-                return Fail(result, $"count {request.Count} exceeds healthy {result.TroopName} count {healthy}", "Blocked");
+                return Fail(result, $"count {count} exceeds healthy {result.TroopName} count {healthy}", "Blocked");
             }
 
             var targets = character.UpgradeTargets;
@@ -287,7 +378,7 @@ namespace BlacksmithGuild.Trainer
                 }
 
                 targetOptions.Add($"{candidate.StringId} ({SafeName(candidate)})");
-                if (string.IsNullOrWhiteSpace(request.Target))
+                if (string.IsNullOrWhiteSpace(targetQuery))
                 {
                     if (targetIndex == -1)
                     {
@@ -299,7 +390,7 @@ namespace BlacksmithGuild.Trainer
                         targetIndex = -2;
                     }
                 }
-                else if (MatchesCharacter(candidate, request.Target))
+                else if (MatchesCharacter(candidate, targetQuery))
                 {
                     if (targetIndex >= 0)
                     {
@@ -320,12 +411,12 @@ namespace BlacksmithGuild.Trainer
 
             if (targetIndex == -3)
             {
-                return Fail(result, $"target '{request.Target}' matches more than one upgrade target for {result.TroopName}: {string.Join(", ", targetOptions)}.", "Blocked");
+                return Fail(result, $"target '{targetQuery}' matches more than one upgrade target for {result.TroopName}: {string.Join(", ", targetOptions)}.", "Blocked");
             }
 
             if (targetIndex < 0 || targetCharacter == null)
             {
-                return Fail(result, $"target '{request.Target}' is not an upgrade target for {result.TroopName}. Valid targets: {string.Join(", ", targetOptions)}.", "Blocked");
+                return Fail(result, $"target '{targetQuery}' is not an upgrade target for {result.TroopName}. Valid targets: {string.Join(", ", targetOptions)}.", "Blocked");
             }
 
             var xpCostPerTroop = 0;
@@ -345,7 +436,7 @@ namespace BlacksmithGuild.Trainer
                 return Fail(result, $"invalid native upgrade cost xp={xpCostPerTroop} gold={nativeGoldCostPerTroop}", "Failed");
             }
 
-            var totalXpCost = xpCostPerTroop * request.Count;
+            var totalXpCost = xpCostPerTroop * count;
             var xpBefore = roster.GetElementXp(rosterIndex);
             var xpGranted = Math.Max(0, totalXpCost - xpBefore);
             if (xpGranted > 0)
@@ -360,8 +451,8 @@ namespace BlacksmithGuild.Trainer
             }
 
             var goldBefore = SafeGold();
-            var chargeGold = request.ChargeGold ? nativeGoldCostPerTroop : 0;
-            var totalGoldCharge = chargeGold * request.Count;
+            var chargeGold = chargeGoldRequested ? nativeGoldCostPerTroop : 0;
+            var totalGoldCharge = chargeGold * count;
             if (chargeGold > 0 && goldBefore < totalGoldCharge)
             {
                 result.XpBefore = xpBefore;
@@ -380,14 +471,14 @@ namespace BlacksmithGuild.Trainer
                 // PlayerUpgradedTroops event. That event drives Leadership XP and quest tracking
                 // (for example the Train Troops borrowed-troop counter).
                 roster.SetElementXp(rosterIndex, roster.GetElementXp(rosterIndex) - totalXpCost);
-                roster.AddToCounts(character, -request.Count);
-                roster.AddToCounts(targetCharacter, request.Count);
+                roster.AddToCounts(character, -count);
+                roster.AddToCounts(targetCharacter, count);
                 if (totalGoldCharge > 0)
                 {
                     GiveGoldAction.ApplyBetweenCharacters(Hero.MainHero, null, totalGoldCharge, disableNotification: true);
                 }
 
-                CampaignEventDispatcher.Instance.OnPlayerUpgradedTroops(character, targetCharacter, request.Count);
+                CampaignEventDispatcher.Instance.OnPlayerUpgradedTroops(character, targetCharacter, count);
             }
             catch (Exception ex)
             {
@@ -396,8 +487,8 @@ namespace BlacksmithGuild.Trainer
 
             var sourceCountAfter = roster.GetElementNumber(character);
             var targetCountAfter = roster.GetElementNumber(targetCharacter);
-            var expectedSourceAfter = sourceCountBefore - request.Count;
-            var expectedTargetAfter = targetCountBefore + request.Count;
+            var expectedSourceAfter = sourceCountBefore - count;
+            var expectedTargetAfter = targetCountBefore + count;
             if (sourceCountAfter != expectedSourceAfter || targetCountAfter != expectedTargetAfter)
             {
                 return Fail(
@@ -428,10 +519,10 @@ namespace BlacksmithGuild.Trainer
             result.TargetCountAfter = targetCountAfter;
             result.Status = "Ok";
             result.Detail =
-                $"promoted {request.Count} {result.TroopName} ({result.TroopId}) -> {result.TargetName} ({result.TargetId}); " +
+                $"promoted {count} {result.TroopName} ({result.TroopId}) -> {result.TargetName} ({result.TargetId}); " +
                 $"xp {xpBefore}->{result.XpAfter} (granted {xpGranted}, native cost/troop {xpCostPerTroop}); " +
                 $"gold charged {totalGoldCharge} (native cost/troop {nativeGoldCostPerTroop})";
-            Complete(result, $"Promoted {request.Count} {result.TroopName} -> {result.TargetName}");
+            Complete(result, $"Promoted {count} {result.TroopName} -> {result.TargetName}");
             return DevCommandResult.Success;
         }
 

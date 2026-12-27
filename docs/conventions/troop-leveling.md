@@ -60,6 +60,16 @@
 - The mechanism uses native roster/upgrade APIs and never edits installed game files or writes saves.
 - Live mutation changes party roster composition (and optionally gold), so use a disposable save unless accepted.
 
+## Native console command (Train Troops)
+
+In the Bannerlord command line console (and through the hidden TBG console backend), type:
+
+```text
+tbg.train_troops
+```
+
+It converts every healthy `Borrowed Troop` in the player party to a `Veteran Borrowed Troop`, raises the native `PlayerUpgradedTroops` event, updates the `Train Troops` quest counter, and opens the "Send the troops back" choice when no borrowed troops remain. It takes no arguments and does not charge gold. The command is registered with `CommandLineArgumentFunction`; the running game needs a mod build that includes it.
+
 ## Report fields
 
 `BlacksmithGuild_TroopLevelingResult.json` includes `status`, `detail`, `mode`, `troopId`, `troopName`, `targetId`, `targetName`, `count`, `promoted`, `xpBefore`, `xpGranted`, `xpAfter`, `nativeXpCostPerTroop`, `nativeGoldCostPerTroop`, `goldBefore`, `goldCharged`, `goldAfter`, `partyCountBefore`, `partyCountAfter`, `targetCountBefore`, `targetCountAfter`.
