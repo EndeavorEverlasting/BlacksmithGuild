@@ -28,11 +28,16 @@ if ($FixtureKind -ne '') {
         'MODULE_MISMATCH' { 'Yes' }
         'CAUTION' { 'Confirm' }
     }
+    # Test scaffolding only: keep the fixture completely off the operator desktop. It must never
+    # appear over the running game or look like a product dialog.
     $form = New-Object System.Windows.Forms.Form
-    $form.Text = 'Mount & Blade II: Bannerlord'
+    $form.Text = 'TBG-DIALOG-FIXTURE'
+    $form.FormBorderStyle = 'None'
     $form.ClientSize = New-Object System.Drawing.Size(640, 360)
-    $form.StartPosition = 'CenterScreen'
-    $form.TopMost = $true
+    $form.StartPosition = 'Manual'
+    $form.Location = New-Object System.Drawing.Point(-32000, -32000)
+    $form.ShowInTaskbar = $false
+    $form.TopMost = $false
     $label = New-Object System.Windows.Forms.Label
     $label.Name = 'DialogHeading'
     $label.Text = switch ($FixtureKind) {

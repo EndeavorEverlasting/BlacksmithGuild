@@ -21,7 +21,7 @@ An agent handles open research, design, and novel failures. It never handles a k
 
 ## Live launcher wiring
 
-The deterministic dialog host is `scripts/tbg/TbgLauncherDialogs.ps1` (`Get-TbgLauncherDialogDetection`, `Invoke-TbgLauncherDialogResponse`). It detects and clicks the known dialog in the launcher process and proves the dialog cleared within 2000 ms.
+The deterministic dialog host is `scripts/tbg/TbgLauncherDialogs.ps1` (`Get-TbgLauncherDialogDetection`, `Invoke-TbgLauncherDialogResponse`). It detects and clicks the known dialog in the launcher process and proves the dialog cleared within 2000 ms. TBG adds no new launcher dialog UI: the existing Module Mismatch warning is auto-confirmed (`Yes`) in the launch path and by the in-game `ModuleMismatchAutoConfirmService`; it is routed to a solution and never turns into an operator warning. Test fixtures are off-screen and are not product art.
 
 `scripts/launcher-frozen-context-nav.ps1` (used by `Forge.cmd`, `ForgeContinue.cmd`, and `install-mod.ps1 -Launch`) calls `Invoke-FrozenLauncherDialogSweep` before PLAY/CONTINUE, every 250 ms while waiting for spawn, and after spawn while waiting for Phase 1. Every response logs `LAUNCH_STATE=dialog_response ruleId=TBG-BOOT-04..07 dialog=... elapsedMs=... slaMs=2000`. A known dialog that cannot be cleared is `HOLD_LAUNCHER_DIALOG_UNRESPONDED`. `scripts/launcher-auto-nav.ps1` keeps its existing scoped UIA handlers for the same four dialogs on its launch path.
 
