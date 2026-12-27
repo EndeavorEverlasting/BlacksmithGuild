@@ -106,7 +106,6 @@ namespace BlacksmithGuild.DevTools
                 LastFailReason = parseError;
                 WriteResult("Failed", parseError, null, null, 0, commands?.Count ?? 0);
                 ForgeStatus.SetTest(RunCommand, "FAIL", parseError);
-                InGameNotice.Fail(ModDisplay.CompactLine("TBG Console", parseError));
                 DebugLogger.Test($"[TBG NATIVE-CONSOLE] {parseError}", showInGame: false);
                 return DevCommandResult.Failed;
             }
@@ -179,7 +178,6 @@ namespace BlacksmithGuild.DevTools
 
             LastFailReason = failure;
             ForgeStatus.SetTest(RunCommand, "FAIL", failure);
-            InGameNotice.Fail(ModDisplay.CompactLine("TBG Console", failure));
             DebugLogger.Test($"[TBG NATIVE-CONSOLE] {failure}", showInGame: false);
             return DevCommandResult.Failed;
         }
@@ -305,7 +303,6 @@ namespace BlacksmithGuild.DevTools
                         }
                         builder.Append("],");
                         builder.Append($"\"found\":{(entry.found ? "true" : "false")},");
-                        builder.Append("\"output\":[],");
                         builder.Append($"\"error\":\"{Escape(entry.error ?? string.Empty)}\"");
                         builder.Append("}");
                     }
