@@ -6,6 +6,7 @@ param(
 $ErrorActionPreference = 'Continue'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $repoRoot
+. (Join-Path $PSScriptRoot 'tbg\TbgSessionGuard.ps1')
 
 $summaryPath = Join-Path $repoRoot 'docs\evidence\live-cert\f7-bisect-summary.json'
 $results = @()
@@ -13,9 +14,7 @@ $results = @()
 foreach ($mask in $Masks) {
     Write-Host ''
     Write-Host "========== HOOK MASK $mask ==========" -ForegroundColor Cyan
-    Get-Process -Name Bannerlord,TaleWorlds.MountAndBlade.Launcher -ErrorAction SilentlyContinue |
-        Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 4
+    Assert-TbgNoRunningGameForAutomation -Purpose 'f7_hook_mask_bisect' | Out-Null
 
     $started = Get-Date
     & (Join-Path $repoRoot 'Run-F7GateContinue.cmd') -HookMask $mask -TimeoutSeconds 300 -StableSeconds 60

@@ -32,8 +32,13 @@ try {
     Request-TbgIntentionalTermination -Process $fakeProc -Reason 'test' -BannerlordRoot $tmpLifecycle -SessionAuthorityMode AttachOnly
     throw 'AttachOnly must refuse termination'
 } catch {
-    if ($_.Exception.Message -notmatch 'forbids terminating') { throw $_ }
+    if ($_.Exception.Message -notmatch 'HOLD_DESTRUCTIVE_PRIMITIVE_DENIED') { throw $_ }
 }
+
+# FreshTestLaunch reflection still records marker data, but automated preflight must never kill a running game.
+$lifecycleSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'process-lifecycle-authority.ps1') -Raw
+if ($lifecycleSource -notmatch 'BLOCKED_GAME_RUNNING') { throw 'preflight must fail closed with BLOCKED_GAME_RUNNING' }
+if ($lifecycleSource -match 'Stop-Process|CloseMainWindow|\.Kill\(') { throw 'process-lifecycle-authority must never terminate Bannerlord/launcher automatically' }
 
 # FreshTestLaunch permits marker before termination entry
 $script:TbgProcessLifecycle = $null

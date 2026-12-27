@@ -16,6 +16,7 @@
     "note": "A disposable-looking filename is never sufficient mutation authority. Automated reuse requires the canonical save-compatibility gate to classify the exact save bytes against the current game version, and newly cloned owned saves are re-observed before pinning."
   },
   "namePatterns": [
+    "TBG_AI_AUTHORED_*.sav",
     "BlacksmithGuild_DevStart*.sav",
     "BlacksmithGuildDevStart*.sav",
     "BlacksmithGuild_Disposable_*.sav",
@@ -26,10 +27,10 @@
   "ownedCanonical": {
     "id": "tbg-owned-devstart",
     "leafName": "BlacksmithGuild_DevStart.sav",
-    "role": "canonical TBG-owned disposable save; DevSaveResolver prefix mirror",
+    "role": "legacy pinned TBG-owned disposable save; new automation-created saves are named TBG_AI_AUTHORED_*",
     "preferredRoot": ["Mount and Blade II Bannerlord", "Game Saves", "Native"],
-    "createPrefix": "BlacksmithGuild_Disposable_",
-    "note": "When a fresh owned save is needed, the updater clones an already exact-version automation-eligible disposable save, reclassifies the new bytes, and only then records the active pin."
+    "createPrefix": "TBG_AI_AUTHORED_Disposable_",
+    "note": "When a fresh owned save is needed, the updater clones an already exact-version automation-eligible disposable save, names it with the TBG_AI_AUTHORED_ prefix so AI authorship is unmistakable, reclassifies the new bytes, and only then records the active pin."
   },
   "cohorts": [
     {
@@ -42,7 +43,7 @@
     {
       "id": "tbg-disposable-generated",
       "classification": "Disposable",
-      "match": ["BlacksmithGuild_Disposable_*.sav", "TBG_Disposable_*.sav"],
+      "match": ["TBG_AI_AUTHORED_*.sav", "BlacksmithGuild_Disposable_*.sav", "TBG_Disposable_*.sav"],
       "purpose": "Agent-generated disposable saves created by the updater for isolated automation runs.",
       "knownMembers": []
     },

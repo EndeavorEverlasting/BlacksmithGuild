@@ -1,0 +1,391 @@
+﻿# TBG Home: external local app for profile, settings, live status, and native-console receipts.
+# The server listens only on 127.0.0.1. Profile/settings/receipts stay outside the game
+# under %LOCALAPPDATA%\TheBlacksmithGuild\Home (override with TBG_HOME_DIR).
+param(
+    [int]$Port = 8738,
+    [switch]$OpenBrowser,
+    [switch]$Serve,
+    [switch]$NoBrowser,
+    [switch]$Stop,
+    [string]$RepoRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+)
+
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'TbgHomeStore.ps1')
+. (Join-Path $RepoRoot 'scripts\bannerlord-paths.ps1')
+
+$homePaths = Initialize-TbgHomeStore
+$baseUrl = "http://127.0.0.1:$Port/"
+
+function Write-TbgHomeLog {
+    param([string]$Message)
+    try {
+        $line = "[{0}] {1}" -f ([DateTime]::UtcNow.ToString('o')), $Message
+        [System.IO.File]::AppendAllText($homePaths.serverLog, $line + "`n", (New-Object System.Text.UTF8Encoding($false)))
+    }
+    catch { }
+}
+
+function Get-TbgHomePowerShellPath {
+    $command = Get-Command pwsh -ErrorAction SilentlyContinue
+    if ($null -ne $command) { return $command.Source }
+    $command = Get-Command powershell -ErrorAction SilentlyContinue
+    if ($null -ne $command) { return $command.Source }
+    throw 'Could not locate pwsh or powershell.'
+}
+
+function Test-TbgHomeServer {
+    param([string]$Url = $baseUrl, [int]$TimeoutSec = 2)
+    try {
+        $response = Invoke-RestMethod -Uri ($Url.TrimEnd('/') + '/api/health') -TimeoutSec $TimeoutSec -ErrorAction Stop
+        return ($null -ne $response -and $response.ok -eq $true)
+    }
+    catch {
+        return $false
+    }
+}
+
+function Get-TbgBannerlordRootSafe {
+    try { return (Get-BannerlordRootFromRepo -RepoRoot $RepoRoot) }
+    catch { return '' }
+}
+
+function Invoke-TbgHomeChildScript {
+    param([string]$ScriptPath, [string[]]$Arguments)
+    if (-not (Test-Path -LiteralPath $ScriptPath -PathType Leaf)) {
+        throw "Required script not found: $ScriptPath"
+    }
+    $pwshPath = Get-TbgHomePowerShellPath
+    $output = & $pwshPath -NoProfile -ExecutionPolicy Bypass -File $ScriptPath @Arguments 2>&1 | Out-String
+    return [pscustomobject]@{
+        exitCode = $LASTEXITCODE
+        output   = $output.Trim()
+        arguments = $Arguments
+    }
+}
+
+function Get-TbgHomeProperty {
+    param($Object, [string]$Name, $Default = $null)
+    if ($null -eq $Object) { return $Default }
+    if ($Object -is [System.Collections.IDictionary]) {
+        if ($Object.Contains($Name)) { return $Object[$Name] }
+        return $Default
+    }
+    $property = $Object.PSObject.Properties[$Name]
+    if ($null -eq $property) { return $Default }
+    return $property.Value
+}
+
+function Send-TbgHomeJson {
+    param($Context, [int]$StatusCode, $Payload)
+    $json = $Payload | ConvertTo-Json -Depth 15
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
+    $Context.Response.StatusCode = $StatusCode
+    $Context.Response.ContentType = 'application/json; charset=utf-8'
+    $Context.Response.Headers['Cache-Control'] = 'no-store'
+    $Context.Response.OutputStream.Write($bytes, 0, $bytes.Length)
+    $Context.Response.Close()
+}
+
+function Send-TbgHomeHtml {
+    param($Context, [string]$Html)
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($Html)
+    $Context.Response.StatusCode = 200
+    $Context.Response.ContentType = 'text/html; charset=utf-8'
+    $Context.Response.Headers['Cache-Control'] = 'no-store'
+    $Context.Response.OutputStream.Write($bytes, 0, $bytes.Length)
+    $Context.Response.Close()
+}
+
+function Read-TbgHomeRequestBody {
+    param($Context)
+    if ([int]$Context.Request.ContentLength64 -gt 65536) {
+        throw 'Request body is larger than 64 KB.'
+    }
+    $reader = New-Object System.IO.StreamReader($Context.Request.InputStream, [System.Text.Encoding]::UTF8)
+    try {
+        $raw = $reader.ReadToEnd()
+    }
+    finally {
+        $reader.Dispose()
+    }
+    if ([string]::IsNullOrWhiteSpace($raw)) { return @{} }
+    return ($raw | ConvertFrom-Json -AsHashtable)
+}
+
+function Invoke-TbgHomeLiveAction {
+    param(
+        [string]$Action,
+        [string]$ScriptPath,
+        [string[]]$Arguments,
+        [bool]$DryRun,
+        [string]$Summary
+    )
+    $result = Invoke-TbgHomeChildScript -ScriptPath $ScriptPath -Arguments $Arguments
+    $status = if ($result.exitCode -eq 0) { 'PASS' } else { 'FAIL' }
+    $receipt = $null
+    if (-not $DryRun) {
+        $receipt = Add-TbgHomeReceipt -Action $Action -Status $status -Summary $Summary -Detail @{
+            arguments = $Arguments
+            exitCode  = $result.exitCode
+            outputTail = (($result.output -split "`n") | Select-Object -Last 12) -join "`n"
+        }
+    }
+    Write-TbgHomeLog ("{0} exit={1} dryRun={2}" -f $Action, $result.exitCode, $DryRun)
+    return [ordered]@{
+        ok            = ($result.exitCode -eq 0)
+        exitCode      = $result.exitCode
+        output        = $result.output
+        arguments     = $Arguments
+        receipt       = $receipt
+        dryRun        = $DryRun
+        proofCeiling  = if ($DryRun) { 'LOCAL_DRYRUN_NO_GAME_EFFECT' } else { 'COMMAND_REQUESTED_TBG_CONSOLE_TRANSPORT_OR_INBOX_RECEIPT' }
+    }
+}
+
+function Resolve-TbgHomeFocusArgs {
+    param($Settings)
+    # The RGL console always closes after transport; there is no pin-open receipt option.
+    $keepFocused = ConvertTo-TbgBool (Get-TbgHomeProperty $Settings 'keepGameFocused' $true) $true
+    if (-not $keepFocused) {
+        return @('-RestoreFocus')
+    }
+    return @()
+}
+
+function Invoke-TbgHomePointsRequest {
+    param($Body, $Settings)
+    $attributePoints = [int](Get-TbgHomeProperty $Body 'attributePoints' 0)
+    $focusPoints = [int](Get-TbgHomeProperty $Body 'focusPoints' 0)
+    $skillLevels = [string](Get-TbgHomeProperty $Body 'skillLevels' '')
+    $mode = ([string](Get-TbgHomeProperty $Body 'mode' 'native')).Trim().ToLowerInvariant()
+    $dryRun = ConvertTo-TbgBool (Get-TbgHomeProperty $Body 'dryRun' $false) $false
+    if ($attributePoints -lt 0 -or $attributePoints -gt 1000000) { throw 'attributePoints must be 0..1000000.' }
+    if ($focusPoints -lt 0 -or $focusPoints -gt 1000000) { throw 'focusPoints must be 0..1000000.' }
+    if ($mode -notin @('native', 'inbox')) { throw "mode must be 'native' or 'inbox'." }
+    if ($attributePoints -le 0 -and $focusPoints -le 0 -and [string]::IsNullOrWhiteSpace($skillLevels)) {
+        throw 'Specify attributePoints, focusPoints, and/or skillLevels.'
+    }
+
+    $arguments = New-Object System.Collections.Generic.List[string]
+    if ($attributePoints -gt 0) { $arguments.Add('-AttributePoints'); $arguments.Add([string]$attributePoints) }
+    if ($focusPoints -gt 0) { $arguments.Add('-FocusPoints'); $arguments.Add([string]$focusPoints) }
+    if (-not [string]::IsNullOrWhiteSpace($skillLevels)) { $arguments.Add('-SkillLevels'); $arguments.Add($skillLevels.Trim()) }
+    if ($mode -eq 'inbox') { $arguments.Add('-ViaInbox') }
+    if ($dryRun) { $arguments.Add('-DryRun') }
+    if (-not $dryRun) {
+        foreach ($arg in (Resolve-TbgHomeFocusArgs -Settings $Settings)) { $arguments.Add($arg) }
+    }
+
+    $summary = "points grant mode=$mode attribute+$attributePoints focus+$focusPoints skills=$skillLevels"
+    return Invoke-TbgHomeLiveAction -Action 'points-grant' -ScriptPath (Join-Path $RepoRoot 'scripts/tbg/Invoke-TbgHeroPoints.ps1') -Arguments ([string[]]$arguments.ToArray()) -DryRun $dryRun -Summary $summary
+}
+
+function Invoke-TbgHomeTrainerRequest {
+    param($Body, $Settings)
+    $gold = [int](Get-TbgHomeProperty $Body 'gold' 0)
+    $influence = [int](Get-TbgHomeProperty $Body 'influence' 0)
+    $renown = [int](Get-TbgHomeProperty $Body 'renown' 0)
+    $attributePoints = [int](Get-TbgHomeProperty $Body 'attributePoints' 0)
+    $focusPoints = [int](Get-TbgHomeProperty $Body 'focusPoints' 0)
+    $skillLevels = [string](Get-TbgHomeProperty $Body 'skillLevels' '')
+    $settlementFood = [string](Get-TbgHomeProperty $Body 'settlementFood' '')
+    $healParty = ConvertTo-TbgBool (Get-TbgHomeProperty $Body 'healParty' $false) $false
+    $craftingMaterials = ConvertTo-TbgBool (Get-TbgHomeProperty $Body 'craftingMaterials' $false) $false
+    $unlockCraftingPieces = ConvertTo-TbgBool (Get-TbgHomeProperty $Body 'unlockCraftingPieces' $false) $false
+    $dryRun = ConvertTo-TbgBool (Get-TbgHomeProperty $Body 'dryRun' $false) $false
+
+    if ($gold -lt 0 -or $gold -gt 100000000) { throw 'gold must be 0..100000000.' }
+    if ($influence -lt 0 -or $influence -gt 1000000) { throw 'influence must be 0..1000000.' }
+    if ($renown -lt 0 -or $renown -gt 1000000) { throw 'renown must be 0..1000000.' }
+    if ($attributePoints -lt 0 -or $attributePoints -gt 1000000) { throw 'attributePoints must be 0..1000000.' }
+    if ($focusPoints -lt 0 -or $focusPoints -gt 1000000) { throw 'focusPoints must be 0..1000000.' }
+    $hasLever = ($gold -gt 0) -or ($influence -gt 0) -or ($renown -gt 0) -or ($attributePoints -gt 0) -or ($focusPoints -gt 0) -or
+        (-not [string]::IsNullOrWhiteSpace($skillLevels)) -or (-not [string]::IsNullOrWhiteSpace($settlementFood)) -or
+        $healParty -or $craftingMaterials -or $unlockCraftingPieces
+    if (-not $hasLever) { throw 'Specify at least one trainer lever.' }
+
+    $arguments = New-Object System.Collections.Generic.List[string]
+    if ($gold -gt 0) { $arguments.Add('-Gold'); $arguments.Add([string]$gold) }
+    if ($influence -gt 0) { $arguments.Add('-Influence'); $arguments.Add([string]$influence) }
+    if ($renown -gt 0) { $arguments.Add('-Renown'); $arguments.Add([string]$renown) }
+    if ($attributePoints -gt 0) { $arguments.Add('-AttributePoints'); $arguments.Add([string]$attributePoints) }
+    if ($focusPoints -gt 0) { $arguments.Add('-FocusPoints'); $arguments.Add([string]$focusPoints) }
+    if (-not [string]::IsNullOrWhiteSpace($skillLevels)) { $arguments.Add('-SkillLevels'); $arguments.Add($skillLevels.Trim()) }
+    if (-not [string]::IsNullOrWhiteSpace($settlementFood)) { $arguments.Add('-SettlementFood'); $arguments.Add($settlementFood.Trim()) }
+    if ($healParty) { $arguments.Add('-HealParty') }
+    if ($craftingMaterials) { $arguments.Add('-CraftingMaterials') }
+    if ($unlockCraftingPieces) { $arguments.Add('-UnlockCraftingPieces') }
+    if ($dryRun) { $arguments.Add('-DryRun') }
+    if (-not $dryRun) {
+        foreach ($arg in (Resolve-TbgHomeFocusArgs -Settings $Settings)) { $arguments.Add($arg) }
+    }
+
+    $summary = "trainer native gold+$gold influence+$influence renown+$renown attr+$attributePoints focus+$focusPoints skills=$skillLevels food=$settlementFood"
+    return Invoke-TbgHomeLiveAction -Action 'trainer-grant' -ScriptPath (Join-Path $RepoRoot 'scripts/tbg/Invoke-TbgTrainer.ps1') -Arguments ([string[]]$arguments.ToArray()) -DryRun $dryRun -Summary $summary
+}
+
+function Invoke-TbgHomeGoldTargetRequest {
+    param($Body, $Settings)
+    $target = [int](Get-TbgHomeProperty $Body 'targetGold' 0)
+    $dryRun = ConvertTo-TbgBool (Get-TbgHomeProperty $Body 'dryRun' $false) $false
+    if ($target -lt 0 -or $target -gt 100000000) { throw 'targetGold must be 0..100000000.' }
+    $live = Get-TbgHomeLiveStatus -BannerlordRoot (Get-TbgBannerlordRootSafe)
+    $snapshot = Get-TbgHomeProperty $live 'snapshot' $null
+    if ($null -eq $snapshot) { throw 'No character build snapshot is available; cannot compute gold delta.' }
+    $current = [int](Get-TbgHomeProperty $snapshot 'gold' 0)
+    $delta = $target - $current
+    if ($delta -le 0) {
+        throw "Current snapshot gold is $current, which is already at or above the target $target. Native add_gold_to_hero can only increase gold."
+    }
+    $arguments = New-Object System.Collections.Generic.List[string]
+    $arguments.Add('-Gold'); $arguments.Add([string]$delta)
+    if ($dryRun) { $arguments.Add('-DryRun') }
+    else {
+        foreach ($arg in (Resolve-TbgHomeFocusArgs -Settings $Settings)) { $arguments.Add($arg) }
+    }
+    $summary = "restore gold target=$target current=$current delta=+$delta"
+    $result = Invoke-TbgHomeLiveAction -Action 'gold-target' -ScriptPath (Join-Path $RepoRoot 'scripts/tbg/Invoke-TbgTrainer.ps1') -Arguments ([string[]]$arguments.ToArray()) -DryRun $dryRun -Summary $summary
+    $result.currentGold = $current
+    $result.targetGold = $target
+    $result.deltaGold = $delta
+    return $result
+}
+
+if ($Stop) {
+    $info = Read-TbgHomeJsonFile -Path $homePaths.serverInfo
+    if ($null -eq $info) {
+        Write-Host 'TBG Home server is not recorded as running.'
+        exit 0
+    }
+    $serverPid = [int](Get-TbgObjectProperty $info 'pid' 0)
+    if ($serverPid -gt 0) {
+        $process = Get-Process -Id $serverPid -ErrorAction SilentlyContinue
+        if ($null -ne $process -and $process.ProcessName -in @('pwsh', 'powershell')) {
+            Stop-Process -Id $serverPid -Force
+            Write-Host "Stopped TBG Home server PID $serverPid."
+        }
+        else {
+            Write-Host "Recorded TBG Home server PID $serverPid is not a live PowerShell process; nothing stopped."
+        }
+    }
+    Remove-Item -LiteralPath $homePaths.serverInfo -Force -ErrorAction SilentlyContinue
+    exit 0
+}
+
+if ($OpenBrowser) {
+    if (-not (Test-TbgHomeServer -Url $baseUrl)) {
+        $pwshPath = Get-TbgHomePowerShellPath
+        $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-Serve', '-Port', $Port, '-NoBrowser')
+        Start-Process -FilePath $pwshPath -ArgumentList $argList -WindowStyle Hidden | Out-Null
+        $ready = $false
+        for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Milliseconds 250
+            if (Test-TbgHomeServer -Url $baseUrl) { $ready = $true; break }
+        }
+        if (-not $ready) {
+            throw "TBG Home server did not become ready at $baseUrl. See $($homePaths.serverLog)."
+        }
+    }
+    if (-not $NoBrowser) {
+        Start-Process $baseUrl | Out-Null
+    }
+    exit 0
+}
+
+if (-not $Serve) { $Serve = $true }
+$htmlPath = Join-Path $PSScriptRoot 'TbgHome.html'
+if (-not (Test-Path -LiteralPath $htmlPath -PathType Leaf)) { throw "TBG Home page missing: $htmlPath" }
+$html = [System.IO.File]::ReadAllText($htmlPath, [System.Text.Encoding]::UTF8)
+$listener = New-Object System.Net.HttpListener
+$listener.Prefixes.Add($baseUrl)
+$listener.Start()
+Write-TbgHomeJsonFile -Path $homePaths.serverInfo -Value ([ordered]@{
+    pid = $PID
+    port = $Port
+    url = $baseUrl
+    startedUtc = [DateTime]::UtcNow.ToString('o')
+})
+Write-TbgHomeLog "server started pid=$PID url=$baseUrl home=$($homePaths.root)"
+
+try {
+    while ($listener.IsListening) {
+        $context = $listener.GetContext()
+        $method = $context.Request.HttpMethod
+        $path = $context.Request.Url.AbsolutePath.TrimEnd('/')
+        if ([string]::IsNullOrEmpty($path)) { $path = '/' }
+        try {
+            if ($method -eq 'GET' -and ($path -eq '/' -or $path -eq '/index.html')) {
+                Send-TbgHomeHtml -Context $context -Html $html
+                continue
+            }
+            if ($method -eq 'GET' -and $path -eq '/api/health') {
+                Send-TbgHomeJson -Context $context -StatusCode 200 -Payload ([ordered]@{
+                    ok = $true
+                    schema = 'tbg.home.health.v1'
+                    pid = $PID
+                    port = $Port
+                    homeRoot = $homePaths.root
+                })
+                continue
+            }
+            if ($method -eq 'GET' -and $path -eq '/api/state') {
+                Send-TbgHomeJson -Context $context -StatusCode 200 -Payload (Get-TbgHomeState -BannerlordRoot (Get-TbgBannerlordRootSafe))
+                continue
+            }
+
+            if ($method -ne 'POST') {
+                Send-TbgHomeJson -Context $context -StatusCode 404 -Payload ([ordered]@{ ok = $false; error = 'not_found'; path = $path })
+                continue
+            }
+
+            $body = Read-TbgHomeRequestBody -Context $context
+            $state = Get-TbgHomeState -BannerlordRoot (Get-TbgBannerlordRootSafe)
+            switch ($path) {
+                '/api/profile' {
+                    $profile = Save-TbgHomeProfile -Body $body
+                    Send-TbgHomeJson -Context $context -StatusCode 200 -Payload ([ordered]@{ ok = $true; profile = $profile })
+                }
+                '/api/settings' {
+                    $settings = Save-TbgHomeSettings -Body $body
+                    Send-TbgHomeJson -Context $context -StatusCode 200 -Payload ([ordered]@{ ok = $true; settings = $settings })
+                }
+                '/api/live/points' {
+                    $result = Invoke-TbgHomePointsRequest -Body $body -Settings $state.settings
+                    $statusCode = if ($result.ok) { 200 } else { 422 }
+                    Send-TbgHomeJson -Context $context -StatusCode $statusCode -Payload $result
+                }
+                '/api/live/trainer' {
+                    $result = Invoke-TbgHomeTrainerRequest -Body $body -Settings $state.settings
+                    $statusCode = if ($result.ok) { 200 } else { 422 }
+                    Send-TbgHomeJson -Context $context -StatusCode $statusCode -Payload $result
+                }
+                '/api/live/gold-target' {
+                    $result = Invoke-TbgHomeGoldTargetRequest -Body $body -Settings $state.settings
+                    $statusCode = if ($result.ok) { 200 } else { 422 }
+                    Send-TbgHomeJson -Context $context -StatusCode $statusCode -Payload $result
+                }
+                default {
+                    Send-TbgHomeJson -Context $context -StatusCode 404 -Payload ([ordered]@{ ok = $false; error = 'not_found'; path = $path })
+                }
+            }
+        }
+        catch {
+            $message = $_.Exception.Message
+            Write-TbgHomeLog ("request failed {0} {1}: {2}" -f $method, $path, $message)
+            try {
+                Send-TbgHomeJson -Context $context -StatusCode 400 -Payload ([ordered]@{ ok = $false; error = $message; path = $path })
+            }
+            catch { }
+        }
+    }
+}
+finally {
+    try { $listener.Stop() } catch { }
+    try { $listener.Close() } catch { }
+    $info = Read-TbgHomeJsonFile -Path $homePaths.serverInfo
+    if ($null -ne $info -and [int](Get-TbgObjectProperty $info 'pid' 0) -eq $PID) {
+        Remove-Item -LiteralPath $homePaths.serverInfo -Force -ErrorAction SilentlyContinue
+    }
+    Write-TbgHomeLog "server stopped pid=$PID"
+}

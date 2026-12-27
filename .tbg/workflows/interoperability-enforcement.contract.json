@@ -10,7 +10,23 @@
   "operatorEntry": "Invoke-InteropGate.cmd",
   "gateScript": "scripts/tbg/Invoke-TbgInteropGate.ps1",
   "policyLibrary": "scripts/tbg/TbgInterop.ps1",
-  "purpose": "Enforce the MoonWake interoperability standard across every TBG lifecycle: operator-first cooperative idle arbitration, host-effect boundary, per-primitive window admission, hard-denied close/destructive primitives, parent-objective continuity, and closeout refusal. One deterministic gate decides; no lifecycle invents its own rule.",
+  "purpose": "Enforce the MoonWake interoperability standard across every TBG lifecycle: operator-first cooperative idle arbitration, host-effect boundary, per-primitive window admission, hard-denied close/destructive primitives, parent-objective continuity, closeout refusal, and the RGL console overlay ban (internal transport only, started from the TBG console, closed after every command). One deterministic gate decides; no lifecycle invents its own rule.",
+  "consoleOverlayPolicy": {
+    "schema": "tbg.console-overlay-policy/v1",
+    "incident": "2026-12-27 agent typed into the raw RGL Command line console over the game screen and left the overlay visible as a receipt.",
+    "rglConsoleIsInternalTransportOnly": true,
+    "rglOverlayNeverUserFacing": true,
+    "rglOverlayMustCloseAfterEveryCommand": true,
+    "rglOverlayCloseIncludesErrors": true,
+    "noKeepOpenOrPinOption": true,
+    "mustStartFrom": ["TBG_CONSOLE", "TBG_HOME", "TBG_WRAPPER"],
+    "userFacingReceiptSurfaces": ["TBG_CONSOLE", "IN_GAME_FEED"],
+    "forbiddenReceiptSurfaces": ["RGL_OVERLAY"],
+    "primitive": "RGL_CONSOLE_TRANSPORT",
+    "holds": ["HOLD_RGL_CONSOLE_NOT_TBG_ROUTED", "HOLD_RGL_OVERLAY_LEFT_OPEN", "HOLD_RGL_OVERLAY_NOT_USER_FACING"],
+    "transportFiles": ["scripts/tbg/TbgNativeConsole.cs", "scripts/tbg/Invoke-TbgHeroPoints.ps1", "scripts/tbg/Invoke-TbgTrainer.ps1", "scripts/tbg/TbgHome.html", "scripts/tbg/Start-TbgHome.ps1", "scripts/tbg/TbgHomeStore.ps1"],
+    "rule": "The RGL Command line console is an internal transport only. A live command starts from a registered TBG console path, opens RGL only for the bounded transport, and closes it completely in the same transaction (including errors). User-facing receipts render on the TBG console or in-game message feed; an RGL overlay must never remain over the game screen."
+  },
   "upstreamStandard": {
     "repository": "EndeavorEverlasting/Moonwake",
     "commit": "5996f21deda2fd9c0e1d885858b44d046c4e1049",
@@ -74,7 +90,9 @@
     "HOLD_RESTART_NOT_AUTHORIZED", "HOLD_RESTART_ENTRYPOINT_REQUIRED", "HOLD_STOP_ENTRYPOINT_REQUIRED",
     "HOLD_FORCE_STOP_REQUIRES_EMERGENCY_AUTHORITY", "HOLD_GAME_RUNNING", "HOLD_LAUNCH_ENTRYPOINT_REQUIRED",
     "HOLD_TARGET_NOT_ALLOWED", "HOLD_TARGET_MISMATCH", "HOLD_TARGET_UNOBSERVED",
-    "HOLD_GOAL_SET_DOES_NOT_AUTHORIZE_COMPUTER_USE", "HOLD_UNCLASSIFIED_PRIMITIVE"
+    "HOLD_GOAL_SET_DOES_NOT_AUTHORIZE_COMPUTER_USE", "HOLD_UNCLASSIFIED_PRIMITIVE",
+    "HOLD_OPERATOR_CONFIRMATION_REQUIRED", "HOLD_OPERATOR_NOT_IDLE",
+    "HOLD_RGL_CONSOLE_NOT_TBG_ROUTED", "HOLD_RGL_OVERLAY_LEFT_OPEN", "HOLD_RGL_OVERLAY_NOT_USER_FACING"
   ],
   "globalInvariants": {
     "idlePresenceNeverGrantsAuthority": true,
@@ -84,7 +102,20 @@
     "closeGameIsNeverCompletion": true,
     "yieldIsCheckpointNotFailure": true,
     "holdNeverSidestepped": true,
-    "bindingDoesNotFuseAuthority": true
+    "bindingDoesNotFuseAuthority": true,
+    "automationNeverClosesRunningGame": true,
+    "saveBeforeClose": true,
+    "aiAuthoredSavePrefix": "TBG_AI_AUTHORED_",
+    "rglConsoleInternalTransportOnly": true,
+    "rglOverlayNeverUserFacing": true,
+    "rglConsoleClosedAfterEveryCommand": true
+  },
+  "sessionGuard": {
+    "path": "scripts/tbg/TbgSessionGuard.ps1",
+    "operatorIdleThresholdMs": 3000,
+    "aiAuthoredSavePrefix": "TBG_AI_AUTHORED_",
+    "automatedGameTerminationAllowed": false,
+    "humanSavesUntouched": true
   },
   "requiredArtifacts": [
     "docs/conventions/interoperability-enforcement.md",
@@ -94,10 +125,17 @@
     ".tbg/workflows/desktop-window-admission.contract.json",
     ".tbg/workflows/parent-objective-continuity.contract.json",
     "scripts/tbg/TbgInterop.ps1",
+    "scripts/tbg/TbgSessionGuard.ps1",
     "scripts/tbg/Invoke-TbgInteropGate.ps1",
     "Invoke-InteropGate.cmd",
     "scripts/tbg/Test-TbgInteropEnforcement.ps1",
-    ".tbg/skills/interoperability-enforcement/SKILL.md"
+    ".tbg/skills/interoperability-enforcement/SKILL.md",
+    "scripts/tbg/TbgNativeConsole.cs",
+    "scripts/tbg/Invoke-TbgHeroPoints.ps1",
+    "scripts/tbg/Invoke-TbgTrainer.ps1",
+    "scripts/tbg/TbgHome.html",
+    "scripts/tbg/Start-TbgHome.ps1",
+    "scripts/tbg/TbgHomeStore.ps1"
   ],
   "validationCommands": [
     "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgInteropEnforcement.ps1",

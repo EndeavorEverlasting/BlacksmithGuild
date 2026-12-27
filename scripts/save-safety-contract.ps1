@@ -1,6 +1,7 @@
 ﻿# Save/profile safety contract helpers.
 # Stub/contract layer only. Future live mutation runs should emit preflight save
 # safety classifications before mutating gameplay.
+. (Join-Path $PSScriptRoot 'tbg\TbgSessionGuard.ps1')
 
 function New-TbgSaveSafetyClassification {
     param(

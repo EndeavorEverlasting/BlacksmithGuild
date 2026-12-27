@@ -1,0 +1,165 @@
+{
+  "schema": "tbg.character-perk-preferences.v1",
+  "policyVersion": 1,
+  "status": "codified",
+  "sourceRules": "docs/evidence/character-rules/aserai-trade-smith-commander/rules.json",
+  "gameVersion": "v1.5.7.125802",
+  "rule": "Perk IDs, names, milestones and alternatives come from the captured rules.json. Preferences are defaults shared by every archetype unless that archetype declares an override. Do not guess unreviewed perk IDs.",
+  "defaults": {
+    "Steward": [
+      {
+        "level": 25,
+        "perkId": "StewardFrugal",
+        "perkName": "Frugal",
+        "alternativeId": "StewardWarriorsDiet",
+        "reason": "Party Leader reduces recruitment costs by 15%; Quartermaster reduces party wages by 5%. Saves money for trade capital and large-army growth."
+      },
+      {
+        "level": 50,
+        "perkId": "StewardDrillSergant",
+        "perkName": "Drill Sergeant",
+        "alternativeId": "StewardSevenVeterans",
+        "reason": "All troops gain +2 daily experience and governed towns pay 5% less garrison wages. Broad experience is more useful while building a mixed army."
+      },
+      {
+        "level": 75,
+        "perkId": "StewardSweatshops",
+        "perkName": "Sweatshops",
+        "alternativeId": "StewardStiffUpperLip",
+        "reason": "Owned workshops produce 20% more and siege engines build 20% faster. Matches the trade-smith economy and siege support role."
+      },
+      {
+        "level": 100,
+        "perkId": "StewardPaidInPromise",
+        "perkName": "Paid in Promise",
+        "alternativeId": "StewardEfficientCampaigner",
+        "reason": "Companion wages and recruitment fees drop 25%, and discarded armor trains troops. Loot becomes army experience instead of only gold."
+      },
+      {
+        "level": 125,
+        "perkId": "StewardForeseeableFuture",
+        "perkName": "Giving Hands",
+        "alternativeId": "StewardLogistician",
+        "reason": "Discarded weapons train troops and governed tariffs rise 10%. Completes the armor-and-weapon donation training loop with Paid in Promise."
+      },
+      {
+        "level": 150,
+        "perkId": "StewardAidCorps",
+        "perkName": "Aid Corps",
+        "alternativeId": "StewardRelocation",
+        "reason": "Wounded troops stop drawing wages and bound villages grow 20% more hearths. Keeps a large army affordable after battles."
+      },
+      {
+        "level": 175,
+        "perkId": "StewardSoundReserves",
+        "perkName": "Sound Reserves",
+        "alternativeId": "StewardGourmet",
+        "reason": "Troop upgrades cost 10% less and siege food use falls 10%. Lower upgrade cost converts trade income into stronger troops."
+      },
+      {
+        "level": 200,
+        "perkId": "StewardContractors",
+        "perkName": "Contractors",
+        "alternativeId": "StewardForcedLabor",
+        "reason": "Mercenary wages and upgrades drop 25% and governed town projects are 10% stronger. Mercenaries add cheap mass and projects grow the economy."
+      },
+      {
+        "level": 225,
+        "perkId": "StewardArenicosHorses",
+        "perkName": "Arenicos' Horses",
+        "alternativeId": "StewardArenicosMules",
+        "reason": "Troops carry 10% more and mount trade penalties drop 20%. Fits an Aserai trade-smith who buys, sells and mounts troops."
+      },
+      {
+        "level": 250,
+        "perkId": "StewardMasterOfPlanning",
+        "perkName": "Master of Planning",
+        "alternativeId": "StewardMasterOfWarcraft",
+        "reason": "Siege-camp food use drops 40% and continuous projects in the governed settlement are 20% stronger. Economy and town growth beat siege-only wage savings for this archetype."
+      },
+      {
+        "level": 275,
+        "perkId": "StewardPriceOfLoyalty",
+        "perkName": "Price of Loyalty",
+        "alternativeId": null,
+        "reason": "Final known Steward milestone. Reduces party food, wages and morale loss while raising governed tax income per skill point."
+      }
+    ]
+  },
+  "archetypes": {
+    "AseraiTradeSmithCommander": {
+      "label": "Aserai Trade-Smith Commander",
+      "overrides": {
+        "Steward": []
+      }
+    },
+    "ForgeQuartermasterWarlord": {
+      "label": "Forge Quartermaster Warlord",
+      "overrides": {
+        "Steward": []
+      }
+    },
+    "SmithEconomist": {
+      "label": "Smith Economist",
+      "overrides": {
+        "Steward": []
+      }
+    },
+    "KingdomFounder": {
+      "label": "Kingdom Founder",
+      "overrides": {
+        "Steward": []
+      }
+    },
+    "StewardSurgeonEngineer": {
+      "label": "Steward Surgeon Engineer",
+      "overrides": {
+        "Steward": []
+      }
+    },
+    "WarCaptain": {
+      "label": "War Captain",
+      "overrides": {
+        "Steward": [
+          {
+            "level": 50,
+            "perkId": "StewardSevenVeterans",
+            "perkName": "Seven Veterans",
+            "alternativeId": "StewardDrillSergant",
+            "reason": "War Captain prefers faster experience for tier 4+ troops over broad +2 training for every tier."
+          },
+          {
+            "level": 250,
+            "perkId": "StewardMasterOfWarcraft",
+            "perkName": "Master of Warcraft",
+            "alternativeId": "StewardMasterOfPlanning",
+            "reason": "War Captain values lower troop wages in a siege camp over settlement project speed."
+          }
+        ]
+      }
+    },
+    "LightTouchVanillaPlus": {
+      "label": "Light Touch Vanilla Plus",
+      "overrides": {
+        "Steward": []
+      }
+    },
+    "ShadowTrader": {
+      "label": "Shadow Trader",
+      "overrides": {
+        "Steward": []
+      }
+    }
+  },
+  "liveCertification": {
+    "id": "steward-level-25",
+    "archetype": "AseraiTradeSmithCommander",
+    "skill": "Steward",
+    "targetLevel": 25,
+    "expectedMilestones": [25],
+    "expectedPerks": ["StewardFrugal"],
+    "forbiddenAlternatives": ["StewardWarriorsDiet"],
+    "liveRunProven": false,
+    "note": "Operator live check: raise active hero Steward to 25 and confirm Frugal is selected, not Warrior's Diet. The full Steward path 25..275 is codified for later milestones."
+  }
+}

@@ -28,14 +28,17 @@ Before telling a user to run a PowerShell inbox command directly:
 
 | Wrapper | Underlying command/path | Save impact | Primary output | Purpose |
 |---|---|---:|---|---|
+| `TbgHome.cmd` | local app + `Invoke-TbgHeroPoints.ps1` / `Invoke-TbgTrainer.ps1` TBG console transport or inbox receipts | Yes when live actions are sent | `%LOCALAPPDATA%\TheBlacksmithGuild\Home\profile.json`, `settings.json`, `receipts.jsonl`; TBG console / in-game receipt | External TBG console start surface for local profile/settings; RGL is internal transport only and closes after every command, never a pinned overlay |
 | `ForgeGameUpdate.cmd` | metadata-only compatibility updater | No | `artifacts/latest/game-compatibility/game-compatibility.result.json` | Compare upstream, installed, supported, source, built-DLL, and installed-DLL identities before launch proof |
 | `ForgeContinue.cmd` | launch Continue path | Loads game | `BlacksmithGuild_Launch.log`, status JSON | Daily dev/play launch path |
 | `Forge.cmd` | launch New/Play path | Creates/loads test path | launch + character/build JSON | Fresh bootstrap / visible character creation |
 | `ForgeStop.cmd` | stop game process | Unsaved progress risk | process state | Emergency/cleanup stop |
 | `Run-MarketIntel.cmd` | `MarketSnapshotNow` | No | `BlacksmithGuild_MarketIntel.json` | Read-only market action plan |
 | `Run-FoodAdvisory.cmd` | `AnalyzeFood` | No | `BlacksmithGuild_FoodAdvisory.json` | Direct read-only Food runway/diversity/candidate advisory |
-| `Grant-TbgHeroPoints.cmd` | native console `campaign.add_attribute_points_to_hero` / `campaign.add_focus_points_to_hero`, or `-ViaInbox` → `GrantProgressionPoints` | Yes — adds unspent attribute/focus points | Character screen / `BlacksmithGuild_PointsGrant.json` | Choose any N unspent attribute/focus points for the main hero |
-| `Grant-TbgTrainer.cmd` | native console grants (`add_gold_to_hero`, `set_skill_player`, `set_food_of_settlement`, etc.), or `-ViaInbox` → `ApplyTrainerLevers` / `ShowTrainerLevers` | Yes — hero, party, models, settlements, inventory, gold | `BlacksmithGuild_Trainer.json` / `BlacksmithGuild_Status.json` | Operator trainer levers: skill caps >300, all perks, attributes, food, party/inventory, gold |
+| `Grant-TbgHeroPoints.cmd` | TBG console transport `campaign.add_attribute_points_to_hero` / `campaign.add_focus_points_to_hero` / `campaign.set_skill_player`, or `-ViaInbox` → `GrantProgressionPoints` | Yes — adds unspent attribute/focus points and sets skill levels | TBG console receipt log / Character screen / `BlacksmithGuild_PointsGrant.json` | Choose any N unspent attribute/focus points and/or direct skill levels for the main hero; RGL overlay closes after send |
+| `Grant-TbgTrainer.cmd` | TBG console transport grants (`add_gold_to_hero`, `set_skill_player`, `set_food_of_settlement`, etc.), or `-ViaInbox` → `ApplyTrainerLevers` / `ShowTrainerLevers` | Yes — hero, party, models, settlements, inventory, gold | TBG console receipt log / `BlacksmithGuild_Trainer.json` / `BlacksmithGuild_Status.json` | Operator trainer levers: skill caps >300, all perks, attributes, food, party/inventory, gold; RGL overlay closes after send |
+| `Spawn-TbgTroops.cmd` | `scripts/tbg/Invoke-TbgSpawnTroops.ps1` → `Invoke-TbgTrainer.ps1 -AddTroops` (`campaign.add_troops`) | Yes — adds troops to the player party | Resolved plan / TBG console receipt / party screen | Spawn any installed troop by friendly name, alias, or exact id (`looters`, `britannian archers`, `khuzait best troops`, `-List`); `-DryRun` never sends |
+| `WorkshopEconomy.cmd` | `scripts/tbg/Invoke-TbgWorkshopEconomy.ps1` (`atlas`/`record`/`report`) | No — reads installed XML and local ledger/report only | `docs/evidence/economy/workshop-economy-atlas.json`, `workshop-economy-atlas.md`, `workshop-profit-ledger.jsonl`, `workshop-profitability-report.md` | Static town/business/proximity atlas plus append-only observed workshop profitability, sales, and warfare ledger; ranks only after 3 distinct output iterations |
 | `Run-FoodGovernorCheck.cmd` | compatibility alias to `Run-FoodAdvisory.cmd` | No | `BlacksmithGuild_FoodAdvisory.json` | Backward-compatible old Food wrapper name |
 | `Run-HorseMarketIntel.cmd` | `AnalyzeHorseMarket` | No | `BlacksmithGuild_HorseMarketIntel.json` | Read-only pack/horse/capacity intel |
 | `Run-GuildLoopAdvisory.cmd` | `RunGuildLoopNow` | No | `BlacksmithGuild_GuildLoopReport.json` | Advisory market + forge + crew plan |
@@ -91,17 +94,19 @@ Current limit: Food can analyze runway, diversity, candidates, read-only market 
 
 ---
 
-## Hero points (attribute / focus)
+## Hero progression (attributes / focus / skills)
 
-Use `Grant-TbgHeroPoints.cmd` to choose any unspent attribute/focus amount:
+Use `Grant-TbgHeroPoints.cmd` to choose unspent attribute/focus amounts and/or direct skill levels:
 
 ```powershell
 .\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100
-.\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100 -ViaInbox
+.\Grant-TbgHeroPoints.cmd -SkillLevels Steward=25,Trade=300
+.\Grant-TbgHeroPoints.cmd -AllSkills 250
+.\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100 -SkillLevels Steward=25 -ViaInbox
 .\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100 -DryRun
 ```
 
-The default path sends native Bannerlord console commands `campaign.add_attribute_points_to_hero <N>` and `campaign.add_focus_points_to_hero <N>` from the campaign map; the game stays open and focus returns to your previous window. Close town/inventory screens first; the wrapper refuses when `session.readinessSurface` is not `map_surface`. `-ViaInbox` writes `BlacksmithGuild_PointsGrant.json` and sends TBG command `GrantProgressionPoints` (requires reload). Each pool accepts 1,000,000 per call and can be raised repeatedly. See [in-game-surfaces.md](in-game-surfaces.md#choose-any-number-of-unspent-points).
+The default path sends Bannerlord console commands `campaign.add_attribute_points_to_hero <N>`, `campaign.add_focus_points_to_hero <N>`, and `campaign.set_skill_player <Skill> | <Level>` through the TBG console transport from a console-safe campaign screen (campaign map, settlement menu, or Character screen); the RGL console is internal transport only and closes after every command, the game stays open on its normal screen, and receipts stay on the TBG console / in-game feed. Native console skill levels accept `1..300`. Before input, the wrapper waits for 3 seconds of operator input idle and yields without sending if you are active. `-ViaInbox` writes `BlacksmithGuild_PointsGrant.json` and sends TBG command `GrantProgressionPoints` (requires reload); it sets skill levels `1..1000` directly and selects preferred perks. Each point pool accepts 1,000,000 per call. See [in-game-surfaces.md](in-game-surfaces.md#choose-progression-points-and-skill-levels).
 
 ---
 
@@ -120,6 +125,35 @@ Use `Grant-TbgTrainer.cmd` when you want trainer-style leverage over vanilla lim
 ```
 
 The default path sends native console commands (skills ≤ 300, gold, points, settlement food, heal, crafting materials/pieces, influence, renown) with no reload. `-ViaInbox` writes `BlacksmithGuild_Trainer.json` and sends `ApplyTrainerLevers` (requires a reload with the trainer build) to install model wrappers for `maxSkillLevel` (up to 1000), learning rate, food consumption, party size, inventory capacity, attribute targets, and all-perk unlock. `-Status` sends read-only `ShowTrainerLevers`. See [trainer-levers.md](trainer-levers.md).
+
+---
+
+## Troop spawning (any troop type)
+
+Use `Spawn-TbgTroops.cmd` to spawn any installed Bannerlord troop type into your party without remembering internal ids:
+
+```powershell
+.\Spawn-TbgTroops.cmd -List -Culture battania
+.\Spawn-TbgTroops.cmd -Troop "looters" -Count 20
+.\Spawn-TbgTroops.cmd -Troops "britannian archers | 10; khuzait best troops | 10"
+.\Spawn-TbgTroops.cmd -Troops "aserai_faris | 5" -DryRun
+```
+
+The resolver reads installed game XML (`spnpccharacters.xml` and `bandits.xml`) and fails closed on unknown or ambiguous names. Friendly aliases map `looters` -> `looter`, `britannian archers` / `battanian archers` -> `battanian_fian_champion`, and `khuzait best troops` / `khans guard` -> `khuzait_khans_guard`. The live path reuses the trainer transport: 3000 ms operator-idle wait, TBG console transport, RGL console closes after every command, game stays open. `-DryRun` sends nothing. For **Gang Needs Recruits**, bandit **troops** are required (not prisoners). See [conventions/troop-spawn.md](conventions/troop-spawn.md).
+
+---
+
+## Workshop economy (business profitability tracking)
+
+Use `WorkshopEconomy.cmd` for the campaign's long-term business atlas and profitability ledger:
+
+```powershell
+.\WorkshopEconomy.cmd -Mode report
+.\WorkshopEconomy.cmd -Mode atlas
+.\WorkshopEconomy.cmd -Mode record -Town Sanala -Business Brewery -Iteration 1 -ProfitPerDay 180 -OutputQuantity 12 -SalesCount 2 -OutputPrice 50 -WarState none -Source operator_observation
+```
+
+The wrapper reads installed XML and local files only; it sends no game input and has no save impact. The generated report is `docs/evidence/economy/workshop-profitability-report.md`. Static candidate rankings are a cycle-0 hypothesis, not live profit; a business is confirmed only after 3 distinct recorded output iterations. See [conventions/workshop-economy.md](conventions/workshop-economy.md).
 
 ---
 

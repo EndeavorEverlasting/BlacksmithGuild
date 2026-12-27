@@ -171,17 +171,18 @@ Inspect `BlacksmithGuild_FoodAdvisory.json` for food runway, diversity, forecast
 
 ---
 
-## Hero attribute/focus points (any amount)
+## Hero progression (attributes / focus / skills)
 
-- Instant, no reload: `Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100` (campaign map; native console; briefly focuses Bannerlord and restores focus; game stays open).
-- TBG inbox path: add `-ViaInbox` (writes `BlacksmithGuild_PointsGrant.json`, sends `GrantProgressionPoints`; requires reload).
-- Details: [in-game-surfaces.md](in-game-surfaces.md#choose-any-number-of-unspent-points) and [clickable-command-surface.md](clickable-command-surface.md#hero-points-attribute--focus).
+- Instant, no reload: `Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100 -SkillLevels Steward=25,Trade=300` or `-AllSkills 250` (campaign map, settlement menu, or Character screen; TBG console transport; skills ≤ 300; waits for 3 s operator idle; RGL console is internal transport only and closes after every command; receipts stay on TBG console / in-game feed; add `-RestoreFocus` to return focus; game stays open).
+- External home: `TbgHome.cmd` opens the local profile/settings app and routes its live actions through the same native-console/inbox receipt paths.
+- TBG inbox path: add `-ViaInbox` (writes `BlacksmithGuild_PointsGrant.json` with `skillTargets`, sends `GrantProgressionPoints`; skill levels 1..1000; requires reload).
+- Details: [in-game-surfaces.md](in-game-surfaces.md#choose-progression-points-and-skill-levels) and [clickable-command-surface.md](clickable-command-surface.md#hero-progression-attributes--focus--skills).
 
 ---
 
 ## Trainer levers (caps, skills, food, stats, gold)
 
-- Instant, no reload: `Grant-TbgTrainer.cmd -AllSkills 250`, `-SkillLevels Trade=300,Crafting=300`, `-Gold 1000000`, `-SettlementFood town_A1=5000` (campaign map; native console; game stays open).
+- Instant, no reload: `Grant-TbgTrainer.cmd -AllSkills 250`, `-SkillLevels Trade=300,Crafting=300`, `-Gold 1000000`, `-SettlementFood town_A1=5000` (campaign map; TBG console transport; RGL overlay closes after send; game stays open).
 - Mod/inbox path (requires reload with trainer build): `Grant-TbgTrainer.cmd -AllSkills 500 -MaxSkillLevel 500 -UnlockAllPerks -FoodConsumptionMultiplier 0 -PartySizeBonus 200 -InventoryCapacityBonus 5000 -ViaInbox` (writes `BlacksmithGuild_Trainer.json`, sends `ApplyTrainerLevers`).
 - Status / disable: `Grant-TbgTrainer.cmd -Status`, `Grant-TbgTrainer.cmd -DisableTrainer -ViaInbox`.
 - Details, native limits, and existing economy/trade mechanisms: [trainer-levers.md](trainer-levers.md).
@@ -195,7 +196,7 @@ First:    docs/first-test-after-clone.md
 Compat:   ForgeGameUpdate.cmd (metadata-only; required before fresh runtime proof)
 Launch:   ForgeContinue.cmd (daily) | Forge.cmd (new) | tools/LaunchControl/Launch-Control.cmd
 Ready:    F7 → campaignReady: true
-Points:   Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100
+Points:   Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100 -SkillLevels Steward=25
 Trainer:  Grant-TbgTrainer.cmd -AllSkills 250 | -Gold 1000000 | -ViaInbox (model levers)
 Click:    Run-MarketIntel.cmd | Run-FoodAdvisory.cmd | Run-HorseMarketIntel.cmd | Run-GuildLoopAdvisory.cmd
 Plan:     docs/plans/click-first-command-surface.plan.md

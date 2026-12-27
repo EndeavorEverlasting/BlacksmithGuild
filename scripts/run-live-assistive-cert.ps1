@@ -14,6 +14,7 @@ Set-Location -LiteralPath $repoRoot
 
 . (Join-Path $PSScriptRoot 'forge-status.ps1')
 . (Join-Path $PSScriptRoot 'dev-command-names.ps1')
+. (Join-Path $PSScriptRoot 'tbg\TbgSessionGuard.ps1')
 
 $bannerlordRoot = Get-BannerlordRootFromRepo -RepoRoot $repoRoot
 $sessionId = (Get-Date).ToString('yyyyMMdd-HHmmss')
@@ -51,14 +52,8 @@ function Invoke-BannerlordFocusHelper {
     }
 }
 
-function Stop-BannerlordProcesses {
-    foreach ($name in @('Bannerlord', 'TaleWorlds.MountAndBlade.Launcher')) {
-        Get-Process -Name $name -ErrorAction SilentlyContinue | ForEach-Object {
-            Write-Host "Stopping $name (PID $($_.Id))..." -ForegroundColor DarkYellow
-            Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
-        }
-    }
-    Start-Sleep -Seconds 3
+function Assert-NoBannerlordProcessesForLiveCert {
+    Assert-TbgNoRunningGameForAutomation -Purpose 'live_assistive_cert_launch' | Out-Null
 }
 
 function Start-ForgeLaunch {
@@ -169,7 +164,7 @@ function Run-DisposableSession {
     $cp = $FromCheckpoint
     if (-not $SkipLaunch -and $cp -le 1) {
         if (-not $WhatIf) {
-            Stop-BannerlordProcesses
+            Assert-NoBannerlordProcessesForLiveCert
             Start-ForgeLaunch -Intent 'play'
         }
         if (-not (Wait-MapReady -TimeoutSec $MapReadyTimeoutSec)) {
@@ -272,7 +267,7 @@ function Run-DisposableSession {
 function Run-ContinueSession {
     if (-not $SkipLaunch) {
         if (-not $WhatIf) {
-            Stop-BannerlordProcesses
+            Assert-NoBannerlordProcessesForLiveCert
             Start-ForgeLaunch -Intent 'continue'
         }
         if (-not (Wait-MapReady -TimeoutSec $MapReadyTimeoutSec)) {
@@ -313,8 +308,7 @@ switch ($Session) {
     'all' {
         Run-DisposableSession
         if (-not $WhatIf) {
-            Stop-BannerlordProcesses
-            Start-Sleep -Seconds 5
+            Assert-NoBannerlordProcessesForLiveCert
         }
         Run-ContinueSession
     }

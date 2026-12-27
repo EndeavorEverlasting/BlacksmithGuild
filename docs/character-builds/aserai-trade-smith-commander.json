@@ -1,6 +1,8 @@
 {
   "selectedCandidateId": "aserai_trade_smith_commander_v1",
   "selectedBuildMode": "AseraiTradeSmithCommander",
+  "archetype": "AseraiTradeSmithCommander",
+  "perkPreferences": ".tbg/harness/policies/character-perk-preferences.policy.json",
   "score": 0,
   "status": "proposed: not yet confirmed against in-game reward text",
   "goal": "Trade and smithing for income, then large armies: Charm, Leadership, Steward, Medicine. Personal combat is not a goal.",

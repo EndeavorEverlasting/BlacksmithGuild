@@ -99,13 +99,11 @@ Do not use `-StopPreflightAcknowledged`; that is not the parameter name in this 
 
 Required stop preflight:
 
-```powershell
-$env:FORGE_NO_PAUSE = '1'
-$env:FORGE_STOP_CHOICE = 'F'
-$env:FORGE_STOP_DEFAULT = 'F'
-$env:FORGE_STOP_TIMEOUT_SECONDS = '0'
-cmd /c .\ForgeStop.cmd force
-```
+1. In Bannerlord: save the campaign.
+2. Close Bannerlord yourself; automation never closes or kills a running game.
+3. After the game is closed, rerun `scripts/tbg/Test-TbgRuntimeGuardrail.ps1 -Intent route-visible-start -StoppedGameConfirmed`.
+
+Automation must fail closed with `BLOCKED_GAME_RUNNING` if Bannerlord is still running. AI/script/automation saves must use `TBG_AI_AUTHORED_`.
 
 ## Local lane discipline
 
@@ -320,12 +318,6 @@ Get-Content ".\artifacts\latest\route-visible-start.result.json" -Raw
 Full native workflow, only when explicitly validating runtime:
 
 ```powershell
-$env:FORGE_NO_PAUSE = '1'
-$env:FORGE_STOP_CHOICE = 'F'
-$env:FORGE_STOP_DEFAULT = 'F'
-$env:FORGE_STOP_TIMEOUT_SECONDS = '0'
-cmd /c .\ForgeStop.cmd force
-
 .\scripts\tbg\Invoke-TbgWorkflow.ps1 -Workflow route-visible-start -TargetSettlement Quyaz
 Get-Content ".\artifacts\latest\route-visible-start.result.json" -Raw
 ```
@@ -377,7 +369,7 @@ Core doctrine:
 - AI agents patch blockers and review diffs.
 - Do not ask for giant collector logs first.
 - Do not rely on terminal focus to prove movement.
-- If commands assume Bannerlord should not be running, include ForgeStop first.
+- If commands assume Bannerlord should not be running, the human must save and close the game first; never force-kill it.
 - Use -StoppedGameConfirmed as the guardrail acknowledgement flag.
 - The product objective is visible route start under mod control.
 

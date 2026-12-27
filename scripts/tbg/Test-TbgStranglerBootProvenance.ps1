@@ -144,7 +144,7 @@ $manifestIds = @()
 if ($null -ne $manifest) { $manifestIds = @($manifest.skills | ForEach-Object { [string]$_.id }) }
 Add-Check 'manifest registers workflow-strangler skill' ($manifestIds -contains 'workflow-strangler')
 Add-Check 'manifest registers boot-lifecycle skill' ($manifestIds -contains 'boot-lifecycle')
-Add-Check 'manifest has 20 skills' ($manifestIds.Count -eq 20) "count=$($manifestIds.Count)"
+Add-Check 'manifest has 21 skills' ($manifestIds.Count -eq 21) "count=$($manifestIds.Count)"
 $stranglerSkill = Read-Text '.tbg/skills/workflow-strangler/SKILL.md'
 $bootSkill = Read-Text '.tbg/skills/boot-lifecycle/SKILL.md'
 foreach ($section in @('## Use when', '## Do not use when', '## Read first', '## Owned scope', '## Forbidden scope', '## Done gate')) {

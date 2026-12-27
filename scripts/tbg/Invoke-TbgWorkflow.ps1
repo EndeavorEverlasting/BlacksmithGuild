@@ -207,14 +207,25 @@ $result = New-BaseResult -Phase 'stop'
 
 try {
     if (-not $SummarizeOnly) {
-        $env:FORGE_NO_PAUSE = '1'
-        $env:FORGE_STOP_CHOICE = 'F'
+        . (Join-Path $PSScriptRoot 'TbgSessionGuard.ps1')
+        $runningGames = @(Get-TbgGameSessionProcesses)
+        if ($runningGames.Count -gt 0) {
+            $desc = ($runningGames | ForEach-Object { "$($_.processName) (PID $($_.id))" }) -join ', '
+            $result.verdict = 'BLOCKED'
+            $result.phase = 'stop'
+            $result.blockedReason = "BLOCKED_GAME_RUNNING - $desc is running. Automation never closes or kills Bannerlord or its launcher."
+            $result.nextPatchHint = 'Save in game and close Bannerlord yourself, then rerun this workflow. Soft ForgeStop never closes the game.'
+            $result.tool.forgeStopExitCode = $null
+            $result.tool.note = 'No stop was run: automation never closes a running game.'
+            $result.finishedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
+            Write-ResultJson $result
+            Write-Host "TBG workflow verdict: BLOCKED — $($result.blockedReason)" -ForegroundColor Yellow
+            Write-Host "Result: $resultPath"
+            exit 2
+        }
 
-        Write-Host '== TBG WORKFLOW: stop game =='
-        cmd /c .\ForgeStop.cmd force
-        $result.tool.forgeStopExitCode = $LASTEXITCODE
-
-        Write-Host '== TBG WORKFLOW: launch route-visible-start path =='
+        Write-Host '== TBG WORKFLOW: no game running; launch route-visible-start path =='
+        $result.tool.forgeStopExitCode = 0
         $result.phase = 'launch'
         Write-ResultJson $result
 

@@ -53,6 +53,7 @@ $startSha = (git rev-parse HEAD).Trim()
 . (Join-Path $PSScriptRoot 'automation-boundary-contract.ps1')
 . (Join-Path $PSScriptRoot 'autonomous-assist-session.ps1')
 . (Join-Path $PSScriptRoot 'governor-operator-common.ps1')
+. (Join-Path $PSScriptRoot 'tbg\TbgSessionGuard.ps1')
 . (Join-Path $PSScriptRoot 'full-campaign-handoff-cert.ps1')
 . (Join-Path $PSScriptRoot 'exact-save-launch-intent.ps1')
 
@@ -893,6 +894,18 @@ while ((Get-Date) -lt $loopDeadline) {
     }
 
     if ($decision.decision -eq 'allowed' -and $decision.commandSent) {
+        $idleGate = Get-TbgOperatorIdleReadiness -MinIdleMs 3000
+        if (-not $idleGate.ready) {
+            Write-SessionLog "Iteration $iteration yielding before game command: $($idleGate.state) idle=$($idleGate.idleMs)ms threshold=$($idleGate.thresholdMs)ms"
+            Add-AssistSessionJsonl -List $evidence.safetyDecisions -Event ([ordered]@{
+                atUtc = (Get-Date).ToUniversalTime().ToString('o'); iteration = $iteration
+                decision = 'yield_operator_idle'; state = $idleGate.state
+                idleMs = $idleGate.idleMs; thresholdMs = $idleGate.thresholdMs
+                commandHeld = [string]$decision.commandSent
+            })
+            Start-Sleep -Milliseconds 500
+            continue
+        }
         Add-AssistSessionJsonl -List $evidence.travelDecisions -Event $iterEvent
         $cmdResult = 'Skipped'
         try {

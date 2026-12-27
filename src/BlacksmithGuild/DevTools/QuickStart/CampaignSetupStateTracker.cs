@@ -491,6 +491,11 @@ namespace BlacksmithGuild.DevTools.QuickStart
                 return false;
             }
 
+            if (string.Equals(stageName, "CharacterCreationReviewStage", StringComparison.Ordinal))
+            {
+                HeroNamingService.ApplyDuringCharacterCreation(state);
+            }
+
             if (!CharacterCreationReflection.TryNextStage(state))
             {
                 return false;

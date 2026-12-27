@@ -24,6 +24,7 @@ namespace BlacksmithGuild.SaveSafety
     {
         private static readonly string[] DisposableNamePatterns =
         {
+            "TBG_AI_AUTHORED_*.sav",
             "BlacksmithGuild_DevStart*.sav",
             "BlacksmithGuildDevStart*.sav",
             "BlacksmithGuild_Disposable_*.sav",

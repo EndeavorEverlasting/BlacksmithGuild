@@ -14,6 +14,8 @@ function Get-DevCommandNames {
         'GrantProgressionPoints',
         'ApplyTrainerLevers',
         'ShowTrainerLevers',
+        'ApplyHeroNaming',
+        'ShowHeroNaming',
         'TreasurySnapshotNow',
         'RankForgeCandidates',
         'SetForgeCandidateSourceStub',

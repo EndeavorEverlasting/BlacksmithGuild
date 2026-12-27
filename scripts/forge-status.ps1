@@ -382,6 +382,7 @@ function Get-MutationDevCommands {
         'AddEnduranceAttribute',
         'GrantProgressionPoints',
         'ApplyTrainerLevers',
+        'ApplyHeroNaming',
         'ApplyAutoCharacterBuild'
     )
 }

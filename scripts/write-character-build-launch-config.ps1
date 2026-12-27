@@ -17,6 +17,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'tbg\TbgSessionGuard.ps1')
 
 function Get-BannerlordRootLocal {
     param([string]$RepoRoot)
@@ -56,8 +57,8 @@ switch ($Mode) {
                 catalogMode       = $false
                 replayMode        = $false
                 score             = [double]$Candidate.score
-                testSavePrefix    = 'BSG_ASR_TEST_'
-                testSaveName      = "BSG_ASR_TEST_$($Candidate.candidateId)"
+                testSavePrefix    = $script:TbgAiAuthoredSavePrefix
+                testSaveName      = New-TbgAiAuthoredSaveName -BaseName "BSG_ASR_TEST_$($Candidate.candidateId)"
                 route             = @($Candidate.route)
             }
         } else {
@@ -67,7 +68,7 @@ switch ($Mode) {
                 visibleMode     = $false
                 replayMode      = $false
                 legitimacyMode  = 'VanillaLegit'
-                testSavePrefix  = 'BSG_ASR_TEST_'
+                testSavePrefix  = $script:TbgAiAuthoredSavePrefix
             }
         }
 

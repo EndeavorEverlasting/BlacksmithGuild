@@ -36,6 +36,8 @@
   "registeredLaunchEntries": ["Forge.cmd", "ForgeContinue.cmd", "RunCharacterBuildAttach.cmd"],
   "stopEntryPoint": "ForgeStop.cmd",
   "forceStopEntryPoint": "ForgeStop.cmd force",
+  "forceStopRule": "FORGE_STOP_FORCE is human-only emergency authority: interactive console, 3000 ms operator input idle, explicit emergency authority, and typed confirmation. Noninteractive/agent attempts return HOLD_OPERATOR_CONFIRMATION_REQUIRED or HOLD_OPERATOR_NOT_IDLE. Soft ForgeStop never closes the game.",
+  "saveBeforeCloseRule": "A human operator saves in game before closing; every save authored by AI, scripts, or automation uses the prefix TBG_AI_AUTHORED_; human saves are never renamed or overwritten.",
   "restartRule": "RESTART_GAME and RELOAD_MODS return HOLD_RESTART_NOT_AUTHORIZED unless operator has saved, operator is idle, and the goal set includes restart; the restart entry must be ForgeStop.cmd or a registered launch entry.",
   "closingSemantics": "Closing out work means driving each lane to a proven closeout. It never means closing, quitting, or killing the game, launcher, window, or process. Closing the game is never completion.",
   "implementation": {

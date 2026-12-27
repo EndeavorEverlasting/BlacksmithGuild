@@ -138,7 +138,7 @@ function Invoke-EnsureDevSave {
 
         $save = Wait-DevSaveOnDisk -TimeoutSec 120
         if (-not $save) {
-            throw 'SaveDevStartSaveNow acked but BlacksmithGuild_DevStart*.sav not found on disk'
+            throw 'SaveDevStartSaveNow acked but TBG_AI_AUTHORED_DevStart*.sav not found on disk'
         }
 
         Write-Host ("Dev save created: {0}" -f $save.FullName) -ForegroundColor Green

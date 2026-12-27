@@ -9,6 +9,9 @@ param(
     [ValidateSet('continue', 'play')]
     [string]$LaunchIntent = 'continue',
 
+    [ValidateSet('keep', 'on', 'off')]
+    [string]$FocusContinuity = 'keep',
+
     [switch]$AllowContinueRecruit
 )
 
@@ -37,10 +40,25 @@ if (-not $BannerlordRoot) {
 $configPath = Join-Path $BannerlordRoot 'BlacksmithGuild_AgentIterationConfig.json'
 $autoLoop = $Mode -eq 'AutoLoop'
 $requireDisposable = -not $AllowContinueRecruit
+$keepGameRunningWhenUnfocused = $true
+if ($FocusContinuity -eq 'keep' -and (Test-Path -LiteralPath $configPath)) {
+    try {
+        $existing = Get-Content -LiteralPath $configPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        if ($null -ne $existing.keepGameRunningWhenUnfocused) {
+            $keepGameRunningWhenUnfocused = [bool]$existing.keepGameRunningWhenUnfocused
+        }
+    } catch {
+        $keepGameRunningWhenUnfocused = $true
+    }
+}
+elseif ($FocusContinuity -eq 'off') {
+    $keepGameRunningWhenUnfocused = $false
+}
 
 $config = [ordered]@{
     autoLoop                          = $autoLoop
     launchIntent                      = $LaunchIntent
+    keepGameRunningWhenUnfocused      = $keepGameRunningWhenUnfocused
     targetState                       = 'TavernHeroReady'
     visibleMode                       = $true
     decisionPauseMs                   = 750

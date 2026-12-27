@@ -334,7 +334,35 @@ public static class TbgTrainerConsole
         }
     }
 
+    public static bool FocusGame(out string error)
+    {
+        error = null;
+        string title;
+        IntPtr gameWindow = FindGameWindow(out title);
+        if (gameWindow == IntPtr.Zero)
+        {
+            error = "Bannerlord game window not found. Start the game first; this helper never launches or stops the game.";
+            return false;
+        }
+
+        if (!ForceForeground(gameWindow))
+        {
+            error = "Could not bring the Bannerlord window to the foreground.";
+            return false;
+        }
+
+        return true;
+    }
+
     public static bool SendCommands(string[] commands, out string error)
+    {
+        return SendCommands(commands, true, out error);
+    }
+
+    // RGL Command line console is an internal transport only. It is never a user-facing
+    // overlay or receipt surface. This TBG transaction always closes it, including on error;
+    // user-facing receipts belong to the TBG console and the in-game feed.
+    public static bool SendCommands(string[] commands, bool restoreFocus, out string error)
     {
         error = null;
         string title;
@@ -348,15 +376,21 @@ public static class TbgTrainerConsole
         IntPtr previous = GetForegroundWindow();
         if (!ForceForeground(gameWindow))
         {
-            RestoreForeground(previous, gameWindow);
+            if (restoreFocus)
+            {
+                RestoreForeground(previous, gameWindow);
+            }
             error = "Could not bring the Bannerlord window to the foreground.";
             return false;
         }
 
+        bool consoleOpen = false;
+        bool failed = false;
         try
         {
             Thread.Sleep(300);
             ToggleConsole();
+            consoleOpen = true;
             if (commands != null)
             {
                 foreach (string command in commands)
@@ -367,19 +401,36 @@ public static class TbgTrainerConsole
                     }
                 }
             }
-            ToggleConsole();
-            Thread.Sleep(350);
         }
         catch (Exception ex)
         {
             error = ex.Message;
-            return false;
+            failed = true;
         }
         finally
         {
-            RestoreForeground(previous, gameWindow);
+            if (consoleOpen)
+            {
+                try
+                {
+                    ToggleConsole();
+                }
+                catch
+                {
+                    // Best effort: still return focus to a normal game/operator surface below.
+                }
+                Thread.Sleep(250);
+            }
+            if (restoreFocus)
+            {
+                RestoreForeground(previous, gameWindow);
+            }
+            else
+            {
+                ForceForeground(gameWindow);
+            }
         }
 
-        return true;
+        return !failed;
     }
 }

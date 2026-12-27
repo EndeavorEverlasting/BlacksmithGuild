@@ -9,15 +9,15 @@
   "laneMapDoc": "docs/architecture/local-worktree-lanes.md",
   "runtimeStateGuardrail": ".tbg/guardrails/runtime-state.guardrail.json",
   "guardrailChecker": "scripts/tbg/Test-TbgRuntimeGuardrail.ps1",
-  "requiresForgeStopFirst": true,
+  "requiresForgeStopFirst": false,
+  "requiresHumanSavedAndClosedGame": true,
   "requiresInactiveGame": true,
   "mustNotDependOnTerminalFocus": true,
   "requiredPreflightCommand": [
-    "$env:FORGE_NO_PAUSE = '1'",
-    "$env:FORGE_STOP_CHOICE = 'F'",
-    "$env:FORGE_STOP_DEFAULT = 'F'",
-    "$env:FORGE_STOP_TIMEOUT_SECONDS = '0'",
-    "cmd /c .\\ForgeStop.cmd force"
+    "In Bannerlord: save the campaign.",
+    "Close Bannerlord yourself; automation never closes or kills a running game.",
+    "If Bannerlord is still running, stop and report BLOCKED_GAME_RUNNING instead of terminating it.",
+    "Rerun scripts/tbg/Test-TbgRuntimeGuardrail.ps1 -Intent route-visible-start -StoppedGameConfirmed after the game is closed."
   ],
   "productPassCriteria": {
     "runtime.campaignReady": true,
@@ -45,7 +45,7 @@
     "done"
   ],
   "blockers": {
-    "runtime-state guardrail requires ForgeStop before this intent": "Run the required preflight, then rerun the checker with -StoppedGameConfirmed before live route validation.",
+    "BLOCKED_GAME_RUNNING: runtime-state guardrail requires the game to be saved and closed by the human operator": "Save and close Bannerlord yourself (automation never kills it), then rerun the checker with -StoppedGameConfirmed before live route validation.",
     "status file missing": "Launch/map-ready workflow did not produce BlacksmithGuild_Status.json. Fix launch or wait phase before route logic.",
     "campaignReady is false": "Inspect campaign lifecycle and map-ready gating.",
     "mapStateActive is false": "Game reached a non-map surface. Fix surface transition or launch target.",
@@ -56,5 +56,5 @@
     "travelCommandIssued is false": "Movement driver did not accept the command. Inspect CampaignMapMovementHelper.TryMoveToSettlement.",
     "routeStarted is false": "Cert exists, but route service did not claim start. Inspect route cert model and writer."
   },
-  "handoffPrompt": "Read docs/architecture/local-worktree-lanes.md first. Confirm the local lane and branch. Read artifacts/latest/route-visible-start.result.json. Patch only the exact blocker named by blockedReason or nextPatchHint. Do not ask for a full collector run. If commands assume Bannerlord should not be running, include ForgeStop first."
+  "handoffPrompt": "Read docs/architecture/local-worktree-lanes.md first. Confirm the local lane and branch. Read artifacts/latest/route-visible-start.result.json. Patch only the exact blocker named by blockedReason or nextPatchHint. Do not ask for a full collector run. If commands assume Bannerlord should not be running, the human must save and close the game first; never force-kill it."
 }

@@ -1117,6 +1117,71 @@
       ]
     },
     {
+      "id": "the-foundry",
+      "path": ".tbg/skills/the-foundry/SKILL.md",
+      "distribution": "repo_internal",
+      "lane": "harness/upstream-contracts",
+      "match": {
+        "intents": [
+          "the-foundry",
+          "invoke the-foundry",
+          "walk the foundry",
+          "foundry contract lifecycle"
+        ],
+        "paths": [
+          ".tbg/skills/the-foundry/**",
+          "artifacts/latest/foundry/**",
+          "artifacts/latest/moonwake-contracts/the-foundry/**"
+        ],
+        "commands": [
+          "TheFoundry.cmd",
+          "Invoke-MoonWakeContract.cmd"
+        ],
+        "artifacts": [
+          "the-foundry.resolve.json",
+          "implementation-result.json"
+        ]
+      },
+      "requiresSkills": [
+        "moonwake-contract-adapters"
+      ],
+      "composesWith": [
+        "interoperability-enforcement",
+        "implementation-completion"
+      ],
+      "exclusiveWith": [],
+      "entryContract": ".tbg/workflows/moonwake-contract-adapters.contract.json",
+      "primaryAuthorities": [
+        "AGENTS.md",
+        "docs/conventions/moonwake-contract-adapters.md",
+        "TheFoundry.cmd",
+        "Invoke-MoonWakeContract.cmd"
+      ],
+      "validators": [
+        "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgMoonWakeContractAdapters.ps1"
+      ],
+      "expectedArtifacts": [
+        "artifacts/latest/moonwake-adapters/the-foundry.resolve.json"
+      ],
+      "proofCeiling": "contract",
+      "riskClass": "external_read_only",
+      "freshnessSource": "artifacts/latest/moonwake-adapters/the-foundry.resolve.json",
+      "ownedPaths": [
+        ".tbg/skills/the-foundry/**",
+        "TheFoundry.cmd",
+        "artifacts/latest/foundry/**"
+      ],
+      "forbiddenPaths": [
+        "src/**",
+        "Module/**",
+        "docs/evidence/**",
+        "../MoonWake/**"
+      ],
+      "providerRefs": [
+        "provider:moonwake-contract-adapters"
+      ]
+    },
+    {
       "id": "moonwake-contract-adapters",
       "path": ".tbg/skills/moonwake-contract-adapters/SKILL.md",
       "distribution": "repo_internal",

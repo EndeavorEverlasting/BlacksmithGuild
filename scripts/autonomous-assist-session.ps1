@@ -238,7 +238,9 @@ function Get-TbgFocusContinuityStatus {
                 return [pscustomobject]@{ ok = $true; active = $false; reason = 'status_missing' }
             }
             $status = Get-Content -LiteralPath $StatusPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
-            $active = [bool]($status.focusContinuity -and $status.focusContinuity.active -eq $true)
+            $focus = $status.focusContinuity
+            $nativeOff = [bool]($focus -and ($null -eq $focus.stopGameOnFocusLost -or $focus.stopGameOnFocusLost -eq $false))
+            $active = [bool]($focus -and $focus.active -eq $true -and $nativeOff)
             return [pscustomobject]@{ ok = $true; active = $active; reason = 'parsed' }
         } catch {
             $lastError = $_.Exception.Message

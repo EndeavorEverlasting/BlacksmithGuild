@@ -112,19 +112,17 @@ A workflow such as `Invoke-TbgWorkflow.ps1 -Workflow route-visible-start` may pe
 
 ## Hard constraints for this repo
 
-### 1. Game stop is not optional
+### 1. Never close a running game automatically
 
-Any workflow that modifies source, builds, installs, launches, or assumes Bannerlord should not be running must stop the game first.
+Any workflow that modifies source, builds, installs, launches, or assumes Bannerlord should not be running must wait for the human operator to save and close the game first. Automation never force-kills Bannerlord or its launcher; it fails closed with `BLOCKED_GAME_RUNNING`.
 
 Required first step:
 
-```powershell
-$env:FORGE_NO_PAUSE = '1'
-$env:FORGE_STOP_CHOICE = 'F'
-$env:FORGE_STOP_DEFAULT = 'F'
-$env:FORGE_STOP_TIMEOUT_SECONDS = '0'
-cmd /c .\ForgeStop.cmd force
-```
+1. In Bannerlord: save the campaign.
+2. Close Bannerlord yourself; automation never closes or kills a running game.
+3. After the game is closed, acknowledge with `scripts/tbg/Test-TbgRuntimeGuardrail.ps1 -Intent <intent> -StoppedGameConfirmed`.
+
+Any save created by AI, scripts, or automation must use the prefix `TBG_AI_AUTHORED_`; human saves stay untouched.
 
 ### 2. Runtime proof must not depend on terminal focus
 

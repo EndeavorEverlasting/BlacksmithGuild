@@ -6,6 +6,7 @@ using BlacksmithGuild.DevTools.QuickStart;
 using BlacksmithGuild.DevTools.Reporting;
 using BlacksmithGuild.MapTrade;
 using BlacksmithGuild.Trainer;
+using System.Collections.Generic;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.Core;
 using TaleWorlds.MountAndBlade;
@@ -27,12 +28,12 @@ namespace BlacksmithGuild
             ForgeStatus.SetModLoaded(true);
             RuntimeLifecycleWriter.OnModuleLoaded();
             AutomationPreviousRunNotice.TryShow();
-            ForgeStatus.SetStep("module_load", "PASS");
             DevToolsConfig.TryLoadMapReadyBisectFromEnvironment();
             PendingReloadWatcher.OnModuleLoad();
             CharacterBuildVariantConfigService.TryLoadAtStartup();
             AgentIterationConfigService.TryLoadAtStartup();
             FocusContinuityService.OnModuleLoad();
+            ForgeStatus.SetStep("module_load", "PASS");
             HotkeyTraceService.LogVersionAtStartup();
             AutoCharacterCreationPatches.TryApply();
             ModuleMismatchAutoConfirmService.TryApply();
@@ -42,8 +43,27 @@ namespace BlacksmithGuild
         protected override void OnBeforeInitialModuleScreenSetAsRoot()
         {
             base.OnBeforeInitialModuleScreenSetAsRoot();
+            FocusContinuityService.OnLifecycle("OnBeforeInitialModuleScreenSetAsRoot");
             AutoCharacterCreationPatches.TryApply();
             ModuleMismatchAutoConfirmService.TryApply();
+        }
+
+        protected override void OnNewModuleLoad()
+        {
+            base.OnNewModuleLoad();
+            FocusContinuityService.OnLifecycle("OnNewModuleLoad");
+        }
+
+        public override void OnConfigChanged()
+        {
+            base.OnConfigChanged();
+            FocusContinuityService.OnLifecycle("OnConfigChanged");
+        }
+
+        protected override void OnBeforeGameStart(MBGameManager mbGameManager, List<string> disabledModules)
+        {
+            base.OnBeforeGameStart(mbGameManager, disabledModules);
+            FocusContinuityService.OnLifecycle("OnBeforeGameStart");
         }
 
         protected override void OnApplicationTick(float dt)
@@ -57,7 +77,10 @@ namespace BlacksmithGuild
             CharacterCreationAttachService.OnApplicationTick(dt);
             if (IsCampaignActive())
             {
+                var goldDeficitGuardBehavior = Campaign.Current.GetCampaignBehavior<BlacksmithGuildCampaignBehavior>();
+                goldDeficitGuardBehavior?.PollGoldDeficitGuard();
                 TrainerModelService.EnsureApplied(forceReload: false);
+                HeroNamingService.EnsureMainHeroNamedIfBlank();
             }
 
             if (!DevToolsConfig.DevToolsEnabled)
@@ -141,6 +164,7 @@ namespace BlacksmithGuild
         protected override void OnGameStart(Game game, IGameStarter gameStarterObject)
         {
             base.OnGameStart(game, gameStarterObject);
+            FocusContinuityService.OnLifecycle("OnGameStart");
 
             if (game.GameType is Campaign)
             {
@@ -160,8 +184,75 @@ namespace BlacksmithGuild
                 }
             }
         }
+        public override void OnGameLoaded(Game game, object initializerObject)
+        {
+            base.OnGameLoaded(game, initializerObject);
+            FocusContinuityService.OnLifecycle("OnGameLoaded");
+        }
+
+        public override void OnAfterGameLoaded(Game game)
+        {
+            base.OnAfterGameLoaded(game);
+            FocusContinuityService.OnLifecycle("OnAfterGameLoaded");
+        }
+
+        public override void OnNewGameCreated(Game game, object initializerObject)
+        {
+            base.OnNewGameCreated(game, initializerObject);
+            FocusContinuityService.OnLifecycle("OnNewGameCreated");
+        }
+
+        public override void BeginGameStart(Game game)
+        {
+            base.BeginGameStart(game);
+            FocusContinuityService.OnLifecycle("BeginGameStart");
+        }
+
+        public override void OnCampaignStart(Game game, object starterObject)
+        {
+            base.OnCampaignStart(game, starterObject);
+            FocusContinuityService.OnLifecycle("OnCampaignStart");
+        }
+
+        public override void OnGameInitializationFinished(Game game)
+        {
+            base.OnGameInitializationFinished(game);
+            FocusContinuityService.OnLifecycle("OnGameInitializationFinished");
+        }
+
+        public override void OnGameEnd(Game game)
+        {
+            base.OnGameEnd(game);
+            FocusContinuityService.OnLifecycle("OnGameEnd");
+        }
+
+        public override void OnInitialState()
+        {
+            base.OnInitialState();
+            FocusContinuityService.OnLifecycle("OnInitialState");
+        }
+
+        public override void OnBeforeMissionBehaviorInitialize(Mission mission)
+        {
+            base.OnBeforeMissionBehaviorInitialize(mission);
+            FocusContinuityService.OnLifecycle("OnBeforeMissionBehaviorInitialize");
+        }
+
+        public override void OnSubModuleActivated()
+        {
+            base.OnSubModuleActivated();
+            FocusContinuityService.OnLifecycle("OnSubModuleActivated");
+        }
+
+        public override void OnSubModuleDeactivated()
+        {
+            base.OnSubModuleDeactivated();
+            FocusContinuityService.OnModuleDeactivated();
+        }
+
         protected override void OnSubModuleUnloaded()
         {
+            FocusContinuityService.OnModuleUnload();
             RuntimeLifecycleWriter.RecordGracefulShutdown("module_unloaded");
             base.OnSubModuleUnloaded();
         }

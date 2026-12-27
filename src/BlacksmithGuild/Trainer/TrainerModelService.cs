@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using BlacksmithGuild.DevTools;
+using BlacksmithGuild.DevTools.AutoCharacterBuild;
+using BlacksmithGuild.DevTools.Reporting;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
 using TaleWorlds.CampaignSystem.CharacterDevelopment;
@@ -20,6 +23,7 @@ namespace BlacksmithGuild.Trainer
         private static bool _initialized;
         private static Campaign _campaign;
         private static bool _modelsRegistered;
+        private static readonly List<string> _receiptLines = new List<string>();
 
         public static string ConfigPath => Path.Combine(BasePath.Name, ConfigFileName);
         public static bool ModelsInstalled => _modelsRegistered;
@@ -83,11 +87,13 @@ namespace BlacksmithGuild.Trainer
         public static DevCommandResult ApplyTrainerLevers()
         {
             DebugLogger.Test($"Command: {ApplyCommand}");
+            _receiptLines.Clear();
             EnsureApplied(forceReload: true);
             if (!File.Exists(ConfigPath))
             {
                 DebugLogger.Test($"FAIL - trainer config not found: {ConfigPath}");
                 ForgeStatus.SetTest(ApplyCommand, "FAIL", "Trainer config not found");
+                EmitReceipt(passed: false, extraLine: "Trainer config not found");
                 return DevCommandResult.Failed;
             }
 
@@ -95,6 +101,7 @@ namespace BlacksmithGuild.Trainer
             {
                 DebugLogger.Test($"FAIL - trainer config unreadable: {_config.LoadError}");
                 ForgeStatus.SetTest(ApplyCommand, "FAIL", "Trainer config unreadable");
+                EmitReceipt(passed: false, extraLine: $"Trainer config unreadable: {_config.LoadError}");
                 return DevCommandResult.Failed;
             }
 
@@ -102,6 +109,7 @@ namespace BlacksmithGuild.Trainer
             {
                 DebugLogger.Test("Trainer levers disabled; trainer models now return vanilla behavior.");
                 ForgeStatus.SetTest(ApplyCommand, "PASS", "disabled");
+                EmitReceipt(passed: true, extraLine: "Trainer levers disabled; models return vanilla behavior");
                 return DevCommandResult.Success;
             }
 
@@ -115,6 +123,7 @@ namespace BlacksmithGuild.Trainer
             {
                 DebugLogger.Test("FAIL - HeroDeveloper unavailable.");
                 ForgeStatus.SetTest(ApplyCommand, "FAIL", "HeroDeveloper unavailable");
+                EmitReceipt(passed: false, extraLine: "HeroDeveloper unavailable");
                 return DevCommandResult.Failed;
             }
 
@@ -129,6 +138,8 @@ namespace BlacksmithGuild.Trainer
             {
                 DebugLogger.Test($"FAIL - trainer levers applied with {failures} failure(s).");
                 ForgeStatus.SetTest(ApplyCommand, "FAIL", $"{failures} lever(s) failed");
+                _receiptLines.Add($"{failures} lever(s) failed; see BlacksmithGuild_Phase1.log");
+                EmitReceipt(passed: false);
                 return DevCommandResult.Failed;
             }
 
@@ -137,8 +148,23 @@ namespace BlacksmithGuild.Trainer
                 $"maxSkill={_config.MaxSkillLevel}, learningRate={_config.LearningRateMultiplier}, " +
                 $"foodConsumption={_config.FoodConsumptionMultiplier}, partySizeBonus={_config.PartySizeBonus}, " +
                 $"inventoryBonus={_config.InventoryCapacityBonus}.");
+            if (_modelsRegistered)
+            {
+                _receiptLines.Add($"Models: maxAttribute={_config.MaxAttribute}, maxFocus={_config.MaxFocusPerSkill}, maxSkill={_config.MaxSkillLevel}, learning={_config.LearningRateMultiplier}, food={_config.FoodConsumptionMultiplier}, party=+{_config.PartySizeBonus}, inventory=+{_config.InventoryCapacityBonus}");
+            }
+            EmitReceipt(passed: true);
             ForgeStatus.SetTest(ApplyCommand, "PASS");
             return DevCommandResult.Success;
+        }
+
+        private static void EmitReceipt(bool passed, string extraLine = null)
+        {
+            if (!string.IsNullOrEmpty(extraLine))
+            {
+                _receiptLines.Add(extraLine);
+            }
+
+            NativeConsoleReceipt.EmitCert("TRAINER LEVERS", ApplyCommand, _receiptLines, passed);
         }
 
         private static void ApplyGold(Hero hero, ref int failures)
@@ -159,6 +185,7 @@ namespace BlacksmithGuild.Trainer
 
                 var after = hero.Gold;
                 DebugLogger.Test($"Trainer gold: before={before}, added={delta}, after={after} (requested={_config.Gold}).");
+                _receiptLines.Add($"Gold: {before} -> {after} (added {delta}, requested {_config.Gold})");
                 if (delta > 0 && after < before)
                 {
                     failures++;
@@ -179,6 +206,7 @@ namespace BlacksmithGuild.Trainer
                 if (HeroProgressionDevTools.AddUnspentAttributePoints(hero, _config.AddAttributePoints))
                 {
                     DebugLogger.Test($"Trainer attribute points: {before} -> {hero.HeroDeveloper.UnspentAttributePoints} (+{_config.AddAttributePoints}).");
+                    _receiptLines.Add($"Attribute points: {before} -> {hero.HeroDeveloper.UnspentAttributePoints} (+{_config.AddAttributePoints})");
                 }
                 else
                 {
@@ -193,6 +221,7 @@ namespace BlacksmithGuild.Trainer
                 if (HeroProgressionDevTools.AddUnspentFocusPoints(hero, _config.AddFocusPoints))
                 {
                     DebugLogger.Test($"Trainer focus points: {before} -> {hero.HeroDeveloper.UnspentFocusPoints} (+{_config.AddFocusPoints}).");
+                    _receiptLines.Add($"Focus points: {before} -> {hero.HeroDeveloper.UnspentFocusPoints} (+{_config.AddFocusPoints})");
                 }
                 else
                 {
@@ -218,6 +247,7 @@ namespace BlacksmithGuild.Trainer
                 if (HeroProgressionDevTools.EnsureAttribute(hero, attribute, target.Value))
                 {
                     DebugLogger.Test($"Trainer attribute {attribute.StringId}: {before} -> {hero.GetAttributeValue(attribute)} (target {target.Value}).");
+                    _receiptLines.Add($"Attribute {attribute.StringId}: {before} -> {hero.GetAttributeValue(attribute)} (target {target.Value})");
                 }
                 else
                 {
@@ -242,13 +272,20 @@ namespace BlacksmithGuild.Trainer
                 try
                 {
                     var before = hero.GetSkillValue(skill);
-                    var level = Math.Min(1000, Math.Max(1, target.Value));
-                    hero.HeroDeveloper.SetInitialSkillLevel(skill, level);
+                    var level = Math.Min(HeroProgressionDevTools.MaxSkillLevel, Math.Max(HeroProgressionDevTools.MinSkillLevel, target.Value));
+                    var setOk = HeroProgressionDevTools.SetSkillLevel(hero, skill, level);
                     var after = hero.GetSkillValue(skill);
                     DebugLogger.Test($"Trainer skill {skill.StringId}: {before} -> {after} (target {level}).");
-                    if (after != level)
+                    _receiptLines.Add($"Skill {skill.StringId}: {before} -> {after} (target {level})");
+                    if (!setOk || after != level)
                     {
                         failures++;
+                    }
+
+                    var selectedProfile = AutoCharacterBuildProfileRegistry.GetSelectedProfile();
+                    if (!HeroProgressionDevTools.EnsurePreferredPerks(hero, skill, after, selectedProfile?.Id))
+                    {
+                        DebugLogger.Test($"Trainer perk preferences for {skill.StringId} up to {after}: conflict or unavailable preferred perk; no alternative was forced.");
                     }
                 }
                 catch (Exception ex)
@@ -281,6 +318,7 @@ namespace BlacksmithGuild.Trainer
                 }
 
                 DebugLogger.Test($"Trainer perks: set all perks=true, newly unlocked={unlocked}.");
+                _receiptLines.Add($"Perks unlocked: {unlocked}");
             }
             catch (Exception ex)
             {

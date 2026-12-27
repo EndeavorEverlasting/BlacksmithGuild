@@ -47,6 +47,7 @@ if ($schema) {
     foreach ($field in @('schema','generatedUtc','drivenBy','launchIntent','sessionId')) {
         Add-Check "schema requires $field" ($required -contains $field) ($required -join ',')
     }
+    Add-Check 'schema declares saveAuthorship property' ($null -ne $schema.properties.PSObject.Properties['saveAuthorship']) 'saveAuthorship property is required for authorship semantics'
 }
 
 if ($policy) {
@@ -56,6 +57,15 @@ if ($policy) {
     Add-Check 'policy authority boundary exists' ($null -ne $policy.authorityBoundary) 'authorityBoundary is required'
     Add-Check 'human fails closed' ([bool]$policy.drivenBy.human_player.autonomousDriversBlocked) 'human_player must block autonomous drivers by default'
     Add-Check 'unknown fails closed' ([bool]$policy.drivenBy.unknown.autonomousDriversBlocked) 'unknown must block autonomous drivers by default'
+    Add-Check 'policy declares saveAuthorship' ($null -ne $policy.PSObject.Properties['saveAuthorship']) 'saveAuthorship is required'
+    if ($null -ne $policy.PSObject.Properties['saveAuthorship']) {
+        Add-Check 'AI-authored save prefix' ([string]$policy.saveAuthorship.aiAuthoredSavePrefix -eq 'TBG_AI_AUTHORED_') ([string]$policy.saveAuthorship.aiAuthoredSavePrefix)
+        Add-Check 'AI-authored save rule is semantic' ([string]$policy.saveAuthorship.rule -match 'TBG_AI_AUTHORED_' -and [string]$policy.saveAuthorship.rule -match 'cannot be confused') ([string]$policy.saveAuthorship.rule)
+        Add-Check 'human saves untouched' ($policy.saveAuthorship.humanSavesUntouched -eq $true) 'humanSavesUntouched must be true'
+        Add-Check 'save before close' ($policy.saveAuthorship.saveBeforeClose -eq $true) 'saveBeforeClose must be true'
+        Add-Check 'operator idle before game effect' ([int]$policy.saveAuthorship.operatorIdleMsBeforeGameEffect -eq 3000) ([string]$policy.saveAuthorship.operatorIdleMsBeforeGameEffect)
+        Add-Check 'automated game termination forbidden' ($policy.saveAuthorship.forbidAutomatedGameTermination -eq $true) 'forbidAutomatedGameTermination must be true'
+    }
 }
 
 if ($schema -and $policy) {

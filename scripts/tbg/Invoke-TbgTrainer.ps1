@@ -1,4 +1,4 @@
-# TBG trainer levers: native console path for instant grants, or -ViaInbox for
+﻿# TBG trainer levers: native console path for instant grants, or -ViaInbox for
 # model/config levers (skill caps, learning rate, food, party size, inventory, perks).
 param(
     [int]$Gold = 0,
@@ -10,6 +10,9 @@ param(
     [string[]]$SkillLevels = @(),
     [string[]]$Attributes = @(),
     [string[]]$SettlementFood = @(),
+    [string[]]$AddItem = @(),
+    [string[]]$AddTroops = @(),
+    [string[]]$AddPrisoners = @(),
     [switch]$HealParty,
     [switch]$CraftingMaterials,
     [switch]$UnlockCraftingPieces,
@@ -24,6 +27,7 @@ param(
     [switch]$DisableTrainer,
     [switch]$ViaInbox,
     [switch]$Status,
+    [switch]$RestoreFocus,
     [switch]$DryRun
 )
 
@@ -31,6 +35,7 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 . (Join-Path $repoRoot 'scripts\bannerlord-paths.ps1')
+. (Join-Path $repoRoot 'scripts\tbg\TbgSessionGuard.ps1')
 $bannerlordRoot = Get-BannerlordRootFromRepo -RepoRoot $repoRoot
 $configPath = Join-Path $bannerlordRoot 'BlacksmithGuild_Trainer.json'
 
@@ -39,6 +44,30 @@ $allSkillIds = @(
     'Riding', 'Athletics', 'Crafting', 'Scouting', 'Tactics', 'Roguery',
     'Charm', 'Leadership', 'Trade', 'Steward', 'Medicine', 'Engineering'
 )
+
+function Get-TbgSkillIdsForAll {
+    param([string]$BannerlordRoot)
+    $ids = New-Object System.Collections.Generic.List[string]
+    foreach ($id in $allSkillIds) { $ids.Add($id) | Out-Null }
+
+    $rulesPath = Join-Path $BannerlordRoot 'BlacksmithGuild_CharacterRules.json'
+    if (Test-Path -LiteralPath $rulesPath) {
+        try {
+            $rules = Get-Content -LiteralPath $rulesPath -Raw | ConvertFrom-Json
+            foreach ($skill in @($rules.skills)) {
+                $id = [string]$skill.id
+                if (-not [string]::IsNullOrWhiteSpace($id) -and -not ($ids -contains $id)) {
+                    $ids.Add($id) | Out-Null
+                }
+            }
+        }
+        catch {
+            Write-Host "Could not read skill list from $rulesPath : $($_.Exception.Message)" -ForegroundColor Yellow
+        }
+    }
+
+    return @($ids.ToArray())
+}
 
 function Assert-Range {
     param([double]$Value, [double]$Min, [double]$Max, [string]$Name)
@@ -82,11 +111,30 @@ function ConvertTo-OrderedMap {
     return $map
 }
 
-function Assert-TbgCampaignMapSurface {
+function Initialize-TbgNativeConsoleType {
+    param([string]$RepoRoot)
+    $consoleSource = Get-Content -LiteralPath (Join-Path $RepoRoot 'scripts/tbg/TbgNativeConsole.cs') -Raw
+    if (-not ([System.Management.Automation.PSTypeName]'TbgTrainerConsole').Type) {
+        Add-Type -TypeDefinition $consoleSource -ErrorAction Stop
+    }
+}
+
+function Focus-TbgGameWindowForReceipt {
+    param([string]$RepoRoot)
+    Initialize-TbgNativeConsoleType -RepoRoot $RepoRoot
+    $focusError = $null
+    if (-not [TbgTrainerConsole]::FocusGame([ref]$focusError)) {
+        Write-Host "Could not focus Bannerlord for the in-game receipt: $focusError" -ForegroundColor Yellow
+        return $false
+    }
+    return $true
+}
+
+function Assert-TbgNativeConsoleSurface {
     param([string]$BannerlordRoot)
     $statusPath = Join-Path $BannerlordRoot 'BlacksmithGuild_Status.json'
     if (-not (Test-Path -LiteralPath $statusPath)) {
-        Write-Host 'Status JSON not found; continuing without campaign map-surface check.' -ForegroundColor Yellow
+        Write-Host 'Status JSON not found; continuing without console-surface check.' -ForegroundColor Yellow
         return
     }
 
@@ -94,14 +142,20 @@ function Assert-TbgCampaignMapSurface {
         $status = Get-Content -LiteralPath $statusPath -Raw | ConvertFrom-Json
     }
     catch {
-        Write-Host "Could not read status JSON map surface: $($_.Exception.Message)" -ForegroundColor Yellow
+        Write-Host "Could not read status JSON console surface: $($_.Exception.Message)" -ForegroundColor Yellow
         return
     }
 
     $surface = [string]$status.session.readinessSurface
-    if (-not [string]::IsNullOrWhiteSpace($surface) -and $surface -ne 'map_surface') {
-        throw "Bannerlord is not on the campaign map (session.readinessSurface=$surface). Close town/inventory screens and return to the map, then rerun. The game stays open; nothing was sent."
-    }
+    if (-not [string]::IsNullOrWhiteSpace($surface) -and $surface -eq 'map_surface') { return }
+
+    $stateName = [string]$status.stateMachine.activeStateName
+    $campaignReady = [bool]$status.campaignReady
+    $mainHeroReady = [bool]$status.mainHeroReady
+    $allowedStates = @('MapState', 'CharacterDeveloperState')
+    if ($campaignReady -and $mainHeroReady -and ($allowedStates -contains $stateName)) { return }
+
+    throw "Bannerlord is not on a console-safe campaign screen (state=$stateName, readinessSurface=$surface). Open the campaign map, settlement menu, or Character screen, then rerun. The game stays open; nothing was sent."
 }
 
 # Range checks.
@@ -147,7 +201,7 @@ foreach ($entry in $SkillLevels) {
 }
 
 if ($AllSkills -gt 0) {
-    foreach ($skill in $allSkillIds) {
+    foreach ($skill in (Get-TbgSkillIdsForAll -BannerlordRoot $bannerlordRoot)) {
         if (-not $skillTargets.Contains($skill)) { $skillTargets[$skill] = $AllSkills }
     }
 }
@@ -186,14 +240,31 @@ foreach ($entry in $SettlementFood) {
     }
 }
 
+foreach ($entry in $AddItem) {
+    if ([string]::IsNullOrWhiteSpace($entry) -or $entry -match "[\r\n]") {
+        throw "Invalid -AddItem entry '$entry'. Use ItemId | ModifierId | Amount (for example: noble_horse_southern | null | 1)."
+    }
+}
+foreach ($entry in $AddTroops) {
+    if ([string]::IsNullOrWhiteSpace($entry) -or $entry -match "[\r\n]") {
+        throw "Invalid -AddTroops entry '$entry'. Use TroopId | Number (for example: aserai_faris | 1)."
+    }
+}
+foreach ($entry in $AddPrisoners) {
+    if ([string]::IsNullOrWhiteSpace($entry) -or $entry -match "[\r\n]") {
+        throw "Invalid -AddPrisoners entry '$entry'. Use TroopId | Number (for example: looter | 7)."
+    }
+}
+
 $nativeActionPresent = ($Gold -gt 0) -or ($Influence -gt 0) -or ($Renown -gt 0) -or
     ($AttributePoints -gt 0) -or ($FocusPoints -gt 0) -or ($skillTargets.Count -gt 0) -or
-    ($settlementFoodEntries.Count -gt 0) -or $HealParty -or $CraftingMaterials -or $UnlockCraftingPieces
+    ($settlementFoodEntries.Count -gt 0) -or ($AddItem.Count -gt 0) -or ($AddTroops.Count -gt 0) -or ($AddPrisoners.Count -gt 0) -or
+    $HealParty -or $CraftingMaterials -or $UnlockCraftingPieces
 
 $leverBound = $false
 foreach ($name in @(
     'Gold', 'Influence', 'Renown', 'AttributePoints', 'FocusPoints', 'AllSkills', 'SkillLevels',
-    'Attributes', 'SettlementFood', 'HealParty', 'CraftingMaterials', 'UnlockCraftingPieces',
+    'Attributes', 'SettlementFood', 'AddItem', 'AddTroops', 'AddPrisoners', 'HealParty', 'CraftingMaterials', 'UnlockCraftingPieces',
     'UnlockAllPerks', 'MaxSkillLevel', 'LearningRateMultiplier', 'FoodConsumptionMultiplier',
     'PartySizeBonus', 'InventoryCapacityBonus', 'MaxAttribute', 'MaxFocusPerSkill', 'DisableTrainer'
 )) {
@@ -238,6 +309,9 @@ if (-not $ViaInbox) {
         $valueText = $entry.Value.ToString('0.##', [System.Globalization.CultureInfo]::InvariantCulture)
         $commands.Add("campaign.set_food_of_settlement $($entry.Name) | $valueText")
     }
+    foreach ($entry in $AddItem) { $commands.Add("campaign.add_item_to_player_party $entry") }
+    foreach ($entry in $AddTroops) { $commands.Add("campaign.add_troops $entry") }
+    foreach ($entry in $AddPrisoners) { $commands.Add("campaign.add_prisoner $entry") }
     if ($HealParty) { $commands.Add('campaign.heal_player_party') }
     if ($CraftingMaterials) { $commands.Add('campaign.add_crafting_materials') }
     if ($UnlockCraftingPieces) { $commands.Add('campaign.unlock_all_crafting_pieces') }
@@ -250,19 +324,17 @@ if (-not $ViaInbox) {
         exit 0
     }
 
-    Assert-TbgCampaignMapSurface -BannerlordRoot $bannerlordRoot
-    $consoleSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'TbgNativeConsole.cs') -Raw
-    if (-not ([System.Management.Automation.PSTypeName]'TbgTrainerConsole').Type) {
-        Add-Type -TypeDefinition $consoleSource -ErrorAction Stop
-    }
-
+    Assert-TbgNativeConsoleSurface -BannerlordRoot $bannerlordRoot
+    $null = Wait-TbgOperatorIdleForGameEffect -Purpose 'native_console_trainer'
+    Initialize-TbgNativeConsoleType -RepoRoot $repoRoot
+    $restoreFocus = [bool]$RestoreFocus
     $errorText = $null
-    if (-not [TbgTrainerConsole]::SendCommands([string[]]$commands.ToArray(), [ref]$errorText)) {
+    if (-not [TbgTrainerConsole]::SendCommands([string[]]$commands.ToArray(), $restoreFocus, [ref]$errorText)) {
         throw $errorText
     }
 
-    Write-Host "Sent $($commands.Count - 1) native console command(s) to Bannerlord." -ForegroundColor Green
-    Write-Host 'The game stays open. Open the dev console (Alt+`) or relevant screen to confirm changes.'
+    Write-Host "Sent $($commands.Count - 1) TBG console transport command(s) to Bannerlord." -ForegroundColor Green
+    Write-Host 'The RGL console overlay was closed after the command. Receipts stay on the TBG console and in-game feed; the game stays open on its normal screen.' -ForegroundColor Cyan
     exit 0
 }
 
@@ -273,7 +345,7 @@ if (-not $leverBound) {
 if ($DisableTrainer) {
     foreach ($name in @(
         'Gold', 'Influence', 'Renown', 'AttributePoints', 'FocusPoints', 'AllSkills', 'SkillLevels',
-        'Attributes', 'SettlementFood', 'HealParty', 'CraftingMaterials', 'UnlockCraftingPieces',
+        'Attributes', 'SettlementFood', 'AddItem', 'AddTroops', 'AddPrisoners', 'HealParty', 'CraftingMaterials', 'UnlockCraftingPieces',
         'UnlockAllPerks', 'MaxSkillLevel', 'LearningRateMultiplier', 'FoodConsumptionMultiplier',
         'PartySizeBonus', 'InventoryCapacityBonus', 'MaxAttribute', 'MaxFocusPerSkill'
     )) {
@@ -369,9 +441,21 @@ if ($DryRun) {
     exit 0
 }
 
-Assert-TbgCampaignMapSurface -BannerlordRoot $bannerlordRoot
+Assert-TbgNativeConsoleSurface -BannerlordRoot $bannerlordRoot
 $payloadJson | Set-Content -LiteralPath $configPath -Encoding UTF8
 Write-Host "Wrote trainer config: $configPath (enabled=$($config.enabled))" -ForegroundColor Green
 Write-Host 'Sending ApplyTrainerLevers to the running mod file inbox (requires a campaign map and a reload with the trainer build).' -ForegroundColor Cyan
 & (Join-Path $repoRoot 'forge.ps1') -Command ApplyTrainerLevers -Wait
-exit $LASTEXITCODE
+$inboxExit = $LASTEXITCODE
+if ($inboxExit -eq 0 -and -not $RestoreFocus) {
+    try {
+        $null = Wait-TbgOperatorIdleForGameEffect -Purpose 'trainer_inbox_receipt_focus'
+        if (Focus-TbgGameWindowForReceipt -RepoRoot $repoRoot) {
+            Write-Host 'The in-game receipt is visible in Bannerlord and focus stays on the game. Use -RestoreFocus to return focus to your terminal.' -ForegroundColor Cyan
+        }
+    }
+    catch {
+        Write-Host "Skipped receipt focus: $($_.Exception.Message)" -ForegroundColor Yellow
+    }
+}
+exit $inboxExit

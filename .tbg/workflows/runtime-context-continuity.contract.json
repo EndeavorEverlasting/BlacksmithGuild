@@ -96,7 +96,7 @@
       },
       {
         "classification": "active_owned",
-        "allowed": ["attach", "observe", "continue_owned_workflow", "stop_when_owned_workflow_or_operator_requires"],
+        "allowed": ["attach", "observe", "continue_owned_workflow"],
         "forbidden": ["relaunch_duplicate_session"]
       },
       {
@@ -123,10 +123,10 @@
   },
   "mutationAuthority": {
     "processPresenceAloneIsNotZombieProof": true,
+    "automationGameTerminationAllowed": false,
     "stopOrKillAllowedOnlyWhen": [
-      "active_owned_and_stop_is_required_by_the_owned_workflow",
-      "stale_or_zombie_proven",
-      "explicit_operator_stop"
+      "explicit_human_operator_stop_after_save",
+      "human_only_force_stop_with_interactive_typed_confirmation_after_3000ms_idle"
     ],
     "preserveBeforeMutation": [
       "run_id",

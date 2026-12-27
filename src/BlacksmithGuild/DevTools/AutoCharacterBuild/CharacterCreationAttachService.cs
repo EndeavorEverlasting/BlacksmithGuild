@@ -249,6 +249,11 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
                 }
 
                 _stageDwellKey = null;
+                if (string.Equals(stage, "CharacterCreationReviewStage", StringComparison.Ordinal))
+                {
+                    HeroNamingService.ApplyDuringCharacterCreation(activeState);
+                }
+
                 var next = CharacterCreationReflection.TryNextStage(activeState);
                 LogOnce("stage:" + stage + ":" + next, $"[TBG ATTACH] advanced stage {stage} next={next}.");
             }
@@ -313,11 +318,12 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
                     return;
                 }
 
+                var aiSaveName = DevSaveResolver.EnsureAiAuthoredSaveName(config.TestSaveName);
                 if (_saveRequested)
                 {
                     _saveWritten = true;
-                    WriteSavedMarker(config.TestSaveName);
-                    GuildLog.Info($"[TBG ATTACH] saved the new character as '{config.TestSaveName}'.", showInGame: false);
+                    WriteSavedMarker(aiSaveName);
+                    GuildLog.Info($"[TBG ATTACH] saved the new character as '{aiSaveName}'.", showInGame: false);
                     return;
                 }
 
@@ -334,7 +340,7 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
                     return;
                 }
 
-                _saveName = config.TestSaveName;
+                _saveName = aiSaveName;
                 _saveRequested = true;
                 Campaign.Current.SaveHandler.SaveAs(_saveName);
                 GuildLog.Info($"[TBG ATTACH] save requested as '{_saveName}'.", showInGame: false);

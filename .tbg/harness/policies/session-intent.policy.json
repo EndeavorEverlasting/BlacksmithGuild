@@ -116,6 +116,14 @@
     "normal": "Requested normal priority cascade with all existing safety and bounded-execution gates still required.",
     "aggressive_proof": "Requested higher proof throughput; does not authorize gameplay mutation or weaken proof ceilings."
   },
+  "saveAuthorship": {
+    "rule": "Any save created by an AI agent, script, mod automation, or runner must use the semantic prefix TBG_AI_AUTHORED_ so AI-authored decisions cannot be confused with human-authored saves.",
+    "aiAuthoredSavePrefix": "TBG_AI_AUTHORED_",
+    "humanSavesUntouched": true,
+    "saveBeforeClose": true,
+    "operatorIdleMsBeforeGameEffect": 3000,
+    "forbidAutomatedGameTermination": true
+  },
   "agentVisibilityRules": {
     "description": "When a session-intent artifact exists, agents may use it as context, not authority.",
     "rules": [

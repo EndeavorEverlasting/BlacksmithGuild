@@ -15,6 +15,17 @@ namespace BlacksmithGuild.Behaviors
         private bool _hasRunGoldTest;
         private bool _loggedGoldTestBlock;
         private string _lastDriverBlockKey;
+        private int _goldDeficitGuardAnchor = GoldDeficitGuardService.NoAnchor;
+
+        public BlacksmithGuildCampaignBehavior()
+        {
+            GoldDeficitGuardService.ResetForCampaign();
+        }
+
+        public void PollGoldDeficitGuard()
+        {
+            GoldDeficitGuardService.Poll(ref _goldDeficitGuardAnchor);
+        }
 
         internal static void ResetCampaignMapReadyAnnouncement()
         {
@@ -160,6 +171,12 @@ namespace BlacksmithGuild.Behaviors
 
         public override void SyncData(IDataStore dataStore)
         {
+            if (dataStore == null)
+            {
+                return;
+            }
+
+            dataStore.SyncData("BlacksmithGuild_GoldDeficitGuardAnchor", ref _goldDeficitGuardAnchor);
         }
     }
 }

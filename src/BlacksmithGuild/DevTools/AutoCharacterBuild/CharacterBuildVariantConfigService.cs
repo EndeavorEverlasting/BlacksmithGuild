@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 using BlacksmithGuild.DevTools;
+using BlacksmithGuild.DevTools.QuickStart;
 using TaleWorlds.Library;
 
 namespace BlacksmithGuild.DevTools.AutoCharacterBuild
@@ -26,7 +27,7 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
         public bool CatalogMode { get; set; }
         public bool ReplayMode { get; set; }
         public bool AttachMode { get; set; }
-        public string TestSavePrefix { get; set; } = "BSG_ASR_TEST_";
+        public string TestSavePrefix { get; set; } = DevSaveResolver.AiAuthoredSavePrefix;
         public string TestSaveName { get; set; }
         public double Score { get; set; }
         public List<CharacterBuildRouteStep> Route { get; } = new List<CharacterBuildRouteStep>();

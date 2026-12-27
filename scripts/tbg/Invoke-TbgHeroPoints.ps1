@@ -1,31 +1,78 @@
-# Grant arbitrary unspent attribute/focus points to the current main hero.
-# Default path uses Bannerlord's native developer console (Alt+`); the game stays open.
+﻿# Grant arbitrary unspent attribute/focus points and/or direct skill levels to the current main hero.
+# Default path uses Bannerlord's native developer console (Alt+`); the game stays open, focused,
+# from the TBG console path. The RGL console is an internal transport only and always closes after the command; use -RestoreFocus to return focus to your previous window.
 # -ViaInbox writes BlacksmithGuild_PointsGrant.json and sends the TBG GrantProgressionPoints command.
 param(
     [ValidateRange(0, 1000000)]
     [int]$AttributePoints = 0,
     [ValidateRange(0, 1000000)]
     [int]$FocusPoints = 0,
+    [string[]]$SkillLevels = @(),
+    [ValidateRange(0, 1000)]
+    [int]$AllSkills = 0,
     [switch]$ViaInbox,
+    [switch]$RestoreFocus,
     [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
 
-if ($AttributePoints -le 0 -and $FocusPoints -le 0) {
-    throw 'Specify -AttributePoints N and/or -FocusPoints N (whole numbers 1..1000000). Example: .\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100'
-}
-
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 . (Join-Path $repoRoot 'scripts\bannerlord-paths.ps1')
+. (Join-Path $repoRoot 'scripts\tbg\TbgSessionGuard.ps1')
 $bannerlordRoot = Get-BannerlordRootFromRepo -RepoRoot $repoRoot
 
-function Assert-TbgCampaignMapSurface {
+$allSkillIds = @(
+    'OneHanded', 'TwoHanded', 'Polearm', 'Bow', 'Crossbow', 'Throwing',
+    'Riding', 'Athletics', 'Crafting', 'Scouting', 'Tactics', 'Roguery',
+    'Charm', 'Leadership', 'Trade', 'Steward', 'Medicine', 'Engineering'
+)
+
+function ConvertTo-CanonicalSkillName {
+    param([string]$Name)
+    $key = (($Name -replace '[\s_-]', '')).ToLowerInvariant()
+    $map = @{
+        onehanded = 'OneHanded'; twohanded = 'TwoHanded'; polearm = 'Polearm'; polearms = 'Polearm'
+        bow = 'Bow'; crossbow = 'Crossbow'; throwing = 'Throwing'; riding = 'Riding'
+        athletics = 'Athletics'; smithing = 'Crafting'; crafting = 'Crafting'
+        scouting = 'Scouting'; tactics = 'Tactics'; roguery = 'Roguery'; charm = 'Charm'
+        leadership = 'Leadership'; trade = 'Trade'; steward = 'Steward'; medicine = 'Medicine'
+        engineering = 'Engineering'
+    }
+    if ($map.ContainsKey($key)) { return $map[$key] }
+    return $Name.Trim()
+}
+
+function Get-TbgSkillIdsForAll {
+    param([string]$BannerlordRoot)
+    $ids = New-Object System.Collections.Generic.List[string]
+    foreach ($id in $allSkillIds) { $ids.Add($id) | Out-Null }
+
+    $rulesPath = Join-Path $BannerlordRoot 'BlacksmithGuild_CharacterRules.json'
+    if (Test-Path -LiteralPath $rulesPath) {
+        try {
+            $rules = Get-Content -LiteralPath $rulesPath -Raw | ConvertFrom-Json
+            foreach ($skill in @($rules.skills)) {
+                $id = [string]$skill.id
+                if (-not [string]::IsNullOrWhiteSpace($id) -and -not ($ids -contains $id)) {
+                    $ids.Add($id) | Out-Null
+                }
+            }
+        }
+        catch {
+            Write-Host "Could not read skill list from $rulesPath : $($_.Exception.Message)" -ForegroundColor Yellow
+        }
+    }
+
+    return @($ids.ToArray())
+}
+
+function Assert-TbgNativeConsoleSurface {
     param([string]$BannerlordRoot)
 
     $statusPath = Join-Path $BannerlordRoot 'BlacksmithGuild_Status.json'
     if (-not (Test-Path -LiteralPath $statusPath)) {
-        Write-Host 'Status JSON not found; continuing without campaign map-surface check.' -ForegroundColor Yellow
+        Write-Host 'Status JSON not found; continuing without console-surface check.' -ForegroundColor Yellow
         return
     }
 
@@ -33,14 +80,66 @@ function Assert-TbgCampaignMapSurface {
         $status = Get-Content -LiteralPath $statusPath -Raw | ConvertFrom-Json
     }
     catch {
-        Write-Host "Could not read status JSON map surface: $($_.Exception.Message)" -ForegroundColor Yellow
+        Write-Host "Could not read status JSON console surface: $($_.Exception.Message)" -ForegroundColor Yellow
         return
     }
 
     $surface = [string]$status.session.readinessSurface
-    if (-not [string]::IsNullOrWhiteSpace($surface) -and $surface -ne 'map_surface') {
-        throw "Bannerlord is not on the campaign map (session.readinessSurface=$surface). Close town/inventory screens and return to the map, then rerun. The game stays open; nothing was sent."
+    if (-not [string]::IsNullOrWhiteSpace($surface) -and $surface -eq 'map_surface') { return }
+
+    $stateName = [string]$status.stateMachine.activeStateName
+    $campaignReady = [bool]$status.campaignReady
+    $mainHeroReady = [bool]$status.mainHeroReady
+    $allowedStates = @('MapState', 'CharacterDeveloperState')
+    if ($campaignReady -and $mainHeroReady -and ($allowedStates -contains $stateName)) { return }
+
+    throw "Bannerlord is not on a console-safe campaign screen (state=$stateName, readinessSurface=$surface). Open the campaign map, settlement menu, or Character screen, then rerun. The game stays open; nothing was sent."
+}
+
+function Initialize-TbgNativeConsoleType {
+    param([string]$RepoRoot)
+    $consoleSource = Get-Content -LiteralPath (Join-Path $RepoRoot 'scripts/tbg/TbgNativeConsole.cs') -Raw
+    if (-not ([System.Management.Automation.PSTypeName]'TbgTrainerConsole').Type) {
+        Add-Type -TypeDefinition $consoleSource -ErrorAction Stop
     }
+}
+
+function Focus-TbgGameWindowForReceipt {
+    param([string]$RepoRoot)
+    Initialize-TbgNativeConsoleType -RepoRoot $RepoRoot
+    $focusError = $null
+    if (-not [TbgTrainerConsole]::FocusGame([ref]$focusError)) {
+        Write-Host "Could not focus Bannerlord for the in-game receipt: $focusError" -ForegroundColor Yellow
+        return $false
+    }
+    return $true
+}
+
+$skillTargets = [ordered]@{}
+foreach ($entry in $SkillLevels) {
+    foreach ($piece in ($entry -split '[,;]')) {
+        if ([string]::IsNullOrWhiteSpace($piece)) { continue }
+        $match = [regex]::Match($piece, '^\s*([^=:]+?)\s*[=:]\s*(-?\d+)\s*$')
+        if (-not $match.Success) {
+            throw "Invalid -SkillLevels entry '$piece'. Use Skill=Level, for example: -SkillLevels Steward=25,Trade=300"
+        }
+        $skill = ConvertTo-CanonicalSkillName -Name $match.Groups[1].Value
+        $level = [int]$match.Groups[2].Value
+        if ($level -lt 1 -or $level -gt 1000) {
+            throw "Skill target for $skill must be 1..1000 (got $level)."
+        }
+        $skillTargets[$skill] = $level
+    }
+}
+
+if ($AllSkills -gt 0) {
+    foreach ($skill in (Get-TbgSkillIdsForAll -BannerlordRoot $bannerlordRoot)) {
+        if (-not $skillTargets.Contains($skill)) { $skillTargets[$skill] = $AllSkills }
+    }
+}
+
+if ($AttributePoints -le 0 -and $FocusPoints -le 0 -and $skillTargets.Count -eq 0) {
+    throw 'Specify -AttributePoints N, -FocusPoints N, -SkillLevels Skill=Level,... and/or -AllSkills N. Example: .\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100 -SkillLevels Steward=25,Trade=300'
 }
 
 if ($ViaInbox) {
@@ -48,20 +147,39 @@ if ($ViaInbox) {
     $payload = [ordered]@{
         addAttributePoints = $AttributePoints
         addFocusPoints    = $FocusPoints
+        skillTargets      = $skillTargets
     }
     if ($DryRun) {
         Write-Host "DryRun: would write $grantPath"
-        $payload | ConvertTo-Json
+        $payload | ConvertTo-Json -Depth 5
         Write-Host "DryRun: would run .\forge.ps1 -Command GrantProgressionPoints -Wait"
         exit 0
     }
 
-    Assert-TbgCampaignMapSurface -BannerlordRoot $bannerlordRoot
-    $payload | ConvertTo-Json | Set-Content -LiteralPath $grantPath -Encoding UTF8
-    Write-Host "Wrote point grant file: $grantPath (attribute +$AttributePoints, focus +$FocusPoints)" -ForegroundColor Green
+    Assert-TbgNativeConsoleSurface -BannerlordRoot $bannerlordRoot
+    $payload | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $grantPath -Encoding UTF8
+    Write-Host "Wrote point grant file: $grantPath (attribute +$AttributePoints, focus +$FocusPoints, skill targets $($skillTargets.Count))" -ForegroundColor Green
     Write-Host 'Sending GrantProgressionPoints to the running mod file inbox (requires campaign map and a reload with the GrantProgressionPoints command).' -ForegroundColor Cyan
     & (Join-Path $repoRoot 'forge.ps1') -Command GrantProgressionPoints -Wait
-    exit $LASTEXITCODE
+    $inboxExit = $LASTEXITCODE
+    if ($inboxExit -eq 0 -and -not $RestoreFocus) {
+        try {
+            $null = Wait-TbgOperatorIdleForGameEffect -Purpose 'progression_inbox_receipt_focus'
+            if (Focus-TbgGameWindowForReceipt -RepoRoot $repoRoot) {
+                Write-Host 'The in-game receipt is visible in Bannerlord and focus stays on the game. Use -RestoreFocus to return focus to your terminal.' -ForegroundColor Cyan
+            }
+        }
+        catch {
+            Write-Host "Skipped receipt focus: $($_.Exception.Message)" -ForegroundColor Yellow
+        }
+    }
+    exit $inboxExit
+}
+
+foreach ($skill in $skillTargets.Keys) {
+    if ($skillTargets[$skill] -gt 300) {
+        throw "Native console set_skill_player caps skills at 300 (requested $skill=$($skillTargets[$skill])). Use -ViaInbox with -SkillLevels $skill=$($skillTargets[$skill]) to set skill levels up to 1000."
+    }
 }
 
 $commands = New-Object System.Collections.Generic.List[string]
@@ -72,6 +190,9 @@ if ($AttributePoints -gt 0) {
 if ($FocusPoints -gt 0) {
     $commands.Add("campaign.add_focus_points_to_hero $FocusPoints")
 }
+foreach ($skill in $skillTargets.Keys) {
+    $commands.Add("campaign.set_skill_player $skill | $($skillTargets[$skill])")
+}
 
 if ($DryRun) {
     Write-Host 'DryRun: native dev console commands (Alt+`), nothing sent:'
@@ -81,404 +202,14 @@ if ($DryRun) {
     exit 0
 }
 
-Assert-TbgCampaignMapSurface -BannerlordRoot $bannerlordRoot
-$consoleSource = @'
-using System;
-using System.Diagnostics;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Threading;
-
-public static class TbgHeroPointConsole
-{
-    private const string GameProcessName = "Bannerlord";
-    private const string GameProcessNameAlt = "TaleWorlds.MountAndBlade";
-    private const string LauncherProcessName = "TaleWorlds.MountAndBlade.Launcher";
-    private const int SW_RESTORE = 9;
-    private const uint INPUT_KEYBOARD = 1;
-    private const uint KEYEVENTF_KEYUP = 0x0002;
-    private const uint KEYEVENTF_UNICODE = 0x0004;
-    private const uint KEYEVENTF_SCANCODE = 0x0008;
-    private const uint CF_UNICODETEXT = 13;
-    private const uint GMEM_MOVEABLE = 0x0002;
-    private const ushort VK_MENU = 0x12;
-    private const ushort VK_CONTROL = 0x11;
-    private const ushort V = 0x56;
-    private const ushort VK_OEM_3 = 0xC0;
-    private const ushort VK_RETURN = 0x0D;
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct INPUT
-    {
-        public uint type;
-        public InputUnion U;
-    }
-
-    [StructLayout(LayoutKind.Explicit)]
-    private struct InputUnion
-    {
-        [FieldOffset(0)] public MOUSEINPUT mi;
-        [FieldOffset(0)] public KEYBDINPUT ki;
-        [FieldOffset(0)] public HARDWAREINPUT hi;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MOUSEINPUT
-    {
-        public int dx;
-        public int dy;
-        public uint mouseData;
-        public uint dwFlags;
-        public uint time;
-        public IntPtr dwExtraInfo;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct KEYBDINPUT
-    {
-        public ushort wVk;
-        public ushort wScan;
-        public uint dwFlags;
-        public uint time;
-        public IntPtr dwExtraInfo;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct HARDWAREINPUT
-    {
-        public uint uMsg;
-        public ushort wParamL;
-        public ushort wParamH;
-    }
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr GetForegroundWindow();
-
-    [DllImport("user32.dll")]
-    private static extern bool SetForegroundWindow(IntPtr hWnd);
-
-    [DllImport("user32.dll")]
-    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-
-    [DllImport("user32.dll")]
-    private static extern bool BringWindowToTop(IntPtr hWnd);
-
-    [DllImport("user32.dll")]
-    private static extern bool IsIconic(IntPtr hWnd);
-
-    [DllImport("user32.dll")]
-    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
-
-    [DllImport("user32.dll")]
-    private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
-
-    [DllImport("kernel32.dll")]
-    private static extern uint GetCurrentThreadId();
-
-    [DllImport("user32.dll")]
-    private static extern uint MapVirtualKey(uint uCode, uint uMapType);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool OpenClipboard(IntPtr hWndNewOwner);
-
-    [DllImport("user32.dll")]
-    private static extern bool CloseClipboard();
-
-    [DllImport("user32.dll")]
-    private static extern bool EmptyClipboard();
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr SetClipboardData(uint uFormat, IntPtr hMem);
-
-    [DllImport("kernel32.dll")]
-    private static extern IntPtr GlobalAlloc(uint uFlags, UIntPtr dwBytes);
-
-    [DllImport("kernel32.dll")]
-    private static extern IntPtr GlobalLock(IntPtr hMem);
-
-    [DllImport("kernel32.dll")]
-    private static extern bool GlobalUnlock(IntPtr hMem);
-
-    [DllImport("kernel32.dll")]
-    private static extern IntPtr GlobalFree(IntPtr hMem);
-
-    public static IntPtr FindGameWindow(out string title)
-    {
-        title = null;
-        IntPtr fallback = IntPtr.Zero;
-        string fallbackTitle = null;
-        string[] names = { GameProcessName, GameProcessNameAlt, LauncherProcessName };
-        foreach (string name in names)
-        {
-            foreach (Process process in Process.GetProcessesByName(name))
-            {
-                try
-                {
-                    IntPtr hwnd = process.MainWindowHandle;
-                    if (hwnd == IntPtr.Zero)
-                    {
-                        continue;
-                    }
-
-                    string windowTitle = process.MainWindowTitle ?? string.Empty;
-                    if (windowTitle.IndexOf("Mount and Blade II Bannerlord", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                        windowTitle.IndexOf("Mount & Blade II Bannerlord", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                        windowTitle.IndexOf("Bannerlord", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        title = windowTitle;
-                        return hwnd;
-                    }
-
-                    if (fallback == IntPtr.Zero)
-                    {
-                        fallback = hwnd;
-                        fallbackTitle = windowTitle;
-                    }
-                }
-                catch
-                {
-                }
-                finally
-                {
-                    process.Dispose();
-                }
-            }
-        }
-
-        title = fallbackTitle;
-        return fallback;
-    }
-
-    private static bool ForceForeground(IntPtr hwnd)
-    {
-        if (hwnd == IntPtr.Zero)
-        {
-            return false;
-        }
-
-        if (GetForegroundWindow() == hwnd)
-        {
-            return true;
-        }
-
-        IntPtr foreground = GetForegroundWindow();
-        uint foregroundPid;
-        uint foregroundThread = GetWindowThreadProcessId(foreground, out foregroundPid);
-        uint targetPid;
-        uint targetThread = GetWindowThreadProcessId(hwnd, out targetPid);
-        uint currentThread = GetCurrentThreadId();
-        bool attachedForeground = false;
-        bool attachedTarget = false;
-        try
-        {
-            if (foregroundThread != 0 && foregroundThread != currentThread)
-            {
-                attachedForeground = AttachThreadInput(currentThread, foregroundThread, true);
-            }
-            if (targetThread != 0 && targetThread != currentThread)
-            {
-                attachedTarget = AttachThreadInput(currentThread, targetThread, true);
-            }
-
-            if (IsIconic(hwnd))
-            {
-                ShowWindow(hwnd, SW_RESTORE);
-            }
-            BringWindowToTop(hwnd);
-            SetForegroundWindow(hwnd);
-            Thread.Sleep(250);
-        }
-        finally
-        {
-            if (attachedForeground)
-            {
-                AttachThreadInput(currentThread, foregroundThread, false);
-            }
-            if (attachedTarget)
-            {
-                AttachThreadInput(currentThread, targetThread, false);
-            }
-        }
-
-        return GetForegroundWindow() == hwnd;
-    }
-
-    private static void SendVirtualKey(ushort vk, bool keyUp)
-    {
-        INPUT input = new INPUT();
-        input.type = INPUT_KEYBOARD;
-        input.U.ki = new KEYBDINPUT();
-        input.U.ki.wVk = 0;
-        input.U.ki.wScan = (ushort)MapVirtualKey(vk, 0);
-        input.U.ki.dwFlags = KEYEVENTF_SCANCODE | (keyUp ? KEYEVENTF_KEYUP : 0);
-        SendInput(1, new INPUT[] { input }, Marshal.SizeOf(typeof(INPUT)));
-    }
-
-    private static void SetClipboardText(string text)
-    {
-        byte[] bytes = Encoding.Unicode.GetBytes((text ?? string.Empty) + "\0");
-        IntPtr hGlobal = GlobalAlloc(GMEM_MOVEABLE, (UIntPtr)bytes.Length);
-        if (hGlobal == IntPtr.Zero)
-        {
-            throw new InvalidOperationException("Could not allocate clipboard memory.");
-        }
-
-        IntPtr target = GlobalLock(hGlobal);
-        if (target == IntPtr.Zero)
-        {
-            GlobalFree(hGlobal);
-            throw new InvalidOperationException("Could not lock clipboard memory.");
-        }
-
-        try
-        {
-            Marshal.Copy(bytes, 0, target, bytes.Length);
-        }
-        finally
-        {
-            GlobalUnlock(hGlobal);
-        }
-
-        bool opened = false;
-        for (int attempt = 0; attempt < 10; attempt++)
-        {
-            if (OpenClipboard(IntPtr.Zero))
-            {
-                opened = true;
-                break;
-            }
-            Thread.Sleep(50);
-        }
-
-        if (!opened)
-        {
-            GlobalFree(hGlobal);
-            throw new InvalidOperationException("Could not open the clipboard.");
-        }
-
-        bool transferred = false;
-        try
-        {
-            EmptyClipboard();
-            if (SetClipboardData(CF_UNICODETEXT, hGlobal) != IntPtr.Zero)
-            {
-                transferred = true;
-            }
-        }
-        finally
-        {
-            CloseClipboard();
-            if (!transferred)
-            {
-                GlobalFree(hGlobal);
-            }
-        }
-
-        if (!transferred)
-        {
-            throw new InvalidOperationException("Could not set clipboard text.");
-        }
-    }
-
-    private static void ToggleConsole()
-    {
-        SendVirtualKey(VK_MENU, false);
-        Thread.Sleep(120);
-        SendVirtualKey(VK_OEM_3, false);
-        Thread.Sleep(120);
-        SendVirtualKey(VK_OEM_3, true);
-        Thread.Sleep(80);
-        SendVirtualKey(VK_MENU, true);
-        Thread.Sleep(500);
-    }
-
-    private static void TypeLine(string text)
-    {
-        SetClipboardText(text);
-        SendVirtualKey(VK_CONTROL, false);
-        Thread.Sleep(70);
-        SendVirtualKey(V, false);
-        Thread.Sleep(70);
-        SendVirtualKey(V, true);
-        Thread.Sleep(70);
-        SendVirtualKey(VK_CONTROL, true);
-        Thread.Sleep(300);
-        SendVirtualKey(VK_RETURN, false);
-        Thread.Sleep(90);
-        SendVirtualKey(VK_RETURN, true);
-        Thread.Sleep(500);
-    }
-
-    private static void RestoreForeground(IntPtr previous, IntPtr gameWindow)
-    {
-        if (previous != IntPtr.Zero && previous != gameWindow)
-        {
-            ForceForeground(previous);
-        }
-    }
-
-    public static bool SendCommands(string[] commands, out string error)
-    {
-        error = null;
-        string title;
-        IntPtr gameWindow = FindGameWindow(out title);
-        if (gameWindow == IntPtr.Zero)
-        {
-            error = "Bannerlord game window not found. Start the game first; this helper never launches or stops the game.";
-            return false;
-        }
-
-        IntPtr previous = GetForegroundWindow();
-        if (!ForceForeground(gameWindow))
-        {
-            RestoreForeground(previous, gameWindow);
-            error = "Could not bring the Bannerlord window to the foreground.";
-            return false;
-        }
-
-        try
-        {
-            Thread.Sleep(300);
-            ToggleConsole();
-            if (commands != null)
-            {
-                foreach (string command in commands)
-                {
-                    if (!string.IsNullOrEmpty(command))
-                    {
-                        TypeLine(command);
-                    }
-                }
-            }
-            ToggleConsole();
-            Thread.Sleep(350);
-        }
-        catch (Exception ex)
-        {
-            error = ex.Message;
-            return false;
-        }
-        finally
-        {
-            RestoreForeground(previous, gameWindow);
-        }
-
-        return true;
-    }
-}
-'@
-
-if (-not ([System.Management.Automation.PSTypeName]'TbgHeroPointConsole').Type) {
-    Add-Type -TypeDefinition $consoleSource -ErrorAction Stop
-}
-
+Assert-TbgNativeConsoleSurface -BannerlordRoot $bannerlordRoot
+$null = Wait-TbgOperatorIdleForGameEffect -Purpose 'native_console_progression'
+Initialize-TbgNativeConsoleType -RepoRoot $repoRoot
+$restoreFocus = [bool]$RestoreFocus
 $errorText = $null
-if (-not [TbgHeroPointConsole]::SendCommands([string[]]$commands.ToArray(), [ref]$errorText)) {
+if (-not [TbgTrainerConsole]::SendCommands([string[]]$commands.ToArray(), $restoreFocus, [ref]$errorText)) {
     throw $errorText
 }
 
-Write-Host "Sent native console commands to Bannerlord: attribute +$AttributePoints, focus +$FocusPoints." -ForegroundColor Green
-Write-Host 'The game stays open. Open the dev console (Alt+`) or Character screen to confirm the unspent points.'
+Write-Host "Sent TBG console transport commands to Bannerlord: attribute +$AttributePoints, focus +$FocusPoints, skill targets $($skillTargets.Count)." -ForegroundColor Green
+Write-Host 'The RGL console overlay was closed after the command. Receipts stay on the TBG console and in-game feed; the game stays open on its normal screen.' -ForegroundColor Cyan

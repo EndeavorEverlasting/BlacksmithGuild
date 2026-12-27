@@ -1,0 +1,71 @@
+{
+  "schema": "tbg.workshop-economy/v1",
+  "ruleId": "TBG-WORKSHOP-ECONOMY-001",
+  "mechanismClass": "DETERMINISTIC_CODE",
+  "meaning": "Build a static town/village/workshop economy atlas from installed Bannerlord XML and maintain an append-only ledger of observed workshop profitability, output flow, sale frequency, and warfare interruptions to choose the best businesses in this campaign.",
+  "entrypoint": "WorkshopEconomy.cmd",
+  "script": "scripts/tbg/Invoke-TbgWorkshopEconomy.ps1",
+  "modes": [
+    "atlas",
+    "record",
+    "report",
+    "rebuild"
+  ],
+  "catalogSources": [
+    "Modules/SandBox/ModuleData/spworkshops.xml",
+    "Modules/SandBox/ModuleData/settlements.xml",
+    "Modules/SandBoxCore/ModuleData/items/*.xml"
+  ],
+  "outputs": {
+    "atlasJson": "docs/evidence/economy/workshop-economy-atlas.json",
+    "atlasMarkdown": "docs/evidence/economy/workshop-economy-atlas.md",
+    "ledger": "docs/evidence/economy/workshop-profit-ledger.jsonl",
+    "report": "docs/evidence/economy/workshop-profitability-report.md"
+  },
+  "observationSchema": "tbg.workshop-observation/v1",
+  "requiredFields": [
+    "iteration",
+    "town",
+    "business",
+    "source"
+  ],
+  "economicsFields": [
+    "profitPerDay",
+    "profitSinceLastObservation",
+    "outputQuantity",
+    "outputValueSold",
+    "salesCount",
+    "inputPrice",
+    "outputPrice"
+  ],
+  "warStates": [
+    "unknown",
+    "none",
+    "active_war",
+    "village_raided",
+    "village_hostile",
+    "siege",
+    "town_occupied",
+    "caravan_disrupted",
+    "trade_disrupted",
+    "other"
+  ],
+  "threeIterationRule": "A business is ranking-ready only after output observations from 3 distinct iteration values. Discovery-only rows record that a business exists in a town but do not count as an output iteration. Profit is the primary ranking sort; sales count, output quantity/price, local input proximity, and war disruption context are reported alongside it.",
+  "invariants": [
+    "NO_GAME_INPUT",
+    "NO_SAVE_OR_CONSOLE_MUTATION",
+    "NO_FABRICATED_LIVE_WORKSHOP_INVENTORY",
+    "NO_FABRICATED_PROFIT",
+    "UNKNOWN_TOWN_OR_BUSINESS_FAILS_CLOSED",
+    "APPEND_ONLY_LEDGER",
+    "CONFIRMED_RANKING_REQUIRES_3_DISTINCT_ITERATIONS",
+    "STATIC_BASELINE_IS_NOT_LIVE_PROFIT"
+  ],
+  "missionNotes": {
+    "campaignGoal": "Economically choose the best workshops in this Bannerlord Calradian campaign using profitability, economics, proximity to goods, flow efficiency, sale frequency, and warfare interruptions.",
+    "proofBoundary": "The atlas is installed-XML static analysis and does not prove which workshops currently exist in each live town, current ownership, or observed profit. Ledger rows are operator-recorded claims with a declared source and are not independent live automation proof."
+  },
+  "validator": "scripts/verify-workshop-economy-contract.ps1",
+  "doc": "docs/conventions/workshop-economy.md",
+  "proofCeiling": "STATIC_XML_ATLAS_AND_OFFLINE_LEDGER_VALIDATION_NOT_LIVE_HOST_CERTIFICATION"
+}

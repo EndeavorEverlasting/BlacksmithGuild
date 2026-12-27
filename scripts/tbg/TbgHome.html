@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blacksmith Guild — Home</title>
+<style>
+  :root {
+    --bg: #0d131a;
+    --panel: #16212b;
+    --panel-2: #1d2c38;
+    --line: #2c3e4d;
+    --text: #e8eef4;
+    --muted: #9fb0c0;
+    --header: #ffd959;
+    --section: #ffbf00;
+    --footer: #8cf28c;
+    --info: #e6e6e6;
+    --success: #33ff33;
+    --warn: #ffbf00;
+    --fail: #ff3333;
+    --hold: #b3d9ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(circle at top left, #182838 0, var(--bg) 55%); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  header { padding: 22px 28px 16px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 16px; align-items: end; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: .04em; color: var(--header); }
+  h1 span { color: var(--text); font-weight: 400; }
+  .sub { color: var(--muted); max-width: 720px; margin: 6px 0 0; }
+  .pill { border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; color: var(--muted); font-size: 12px; background: #101a23; }
+  main { max-width: 1240px; margin: 0 auto; padding: 20px 24px 48px; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 18px; }
+  section.card { background: linear-gradient(180deg, var(--panel), #121b24); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+  section.card h2 { margin: 0 0 4px; font-size: 15px; color: var(--header); letter-spacing: .06em; text-transform: uppercase; }
+  .rule { color: var(--section); font-family: Consolas, monospace; font-size: 11px; letter-spacing: .03em; margin-bottom: 12px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  label { display: block; margin: 10px 0 4px; color: var(--muted); font-size: 12px; }
+  input[type=text], input[type=number], select { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line); background: #0d151c; color: var(--text); font: inherit; }
+  input:focus, select:focus { outline: 2px solid #37546b; border-color: #5b7c95; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .checkline { display: flex; align-items: center; gap: 8px; margin: 9px 0; color: var(--text); font-size: 13px; }
+  .checkline input { accent-color: var(--header); }
+  button { cursor: pointer; border: 1px solid #4a667c; background: linear-gradient(180deg, #25475f, #193245); color: var(--text); border-radius: 6px; padding: 8px 13px; font: 600 13px "Segoe UI", sans-serif; }
+  button:hover { border-color: var(--header); color: #fff5cf; }
+  button.gold { border-color: #8c7426; background: linear-gradient(180deg, #5b4a18, #3a2f10); color: #ffe488; }
+  button.ghost { background: transparent; color: var(--muted); border-color: var(--line); }
+  button:disabled { opacity: .55; cursor: wait; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .kv { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; background: #101a22; }
+  .kv .k { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+  .kv .v { margin-top: 2px; color: var(--info); font-family: Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+  .ok { color: var(--footer); }
+  .bad { color: var(--fail); }
+  .warn { color: var(--warn); }
+  .skills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .skill { border: 1px solid var(--line); border-radius: 4px; padding: 3px 7px; background: #101a22; font-family: Consolas, monospace; font-size: 11px; color: var(--info); }
+  .skill b { color: var(--header); font-weight: 600; }
+  pre.output { margin: 12px 0 0; padding: 10px 12px; background: #0a1117; border: 1px solid var(--line); border-radius: 6px; color: #cfe3f2; font: 12px/1.45 Consolas, monospace; white-space: pre-wrap; max-height: 260px; overflow: auto; }
+  .receipts { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow: auto; margin-top: 8px; }
+  .receipt { border-left: 3px solid var(--line); padding: 7px 10px; background: #101a22; border-radius: 4px; }
+  .receipt.PASS { border-left-color: var(--footer); }
+  .receipt.FAIL { border-left-color: var(--fail); }
+  .receipt .head { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; }
+  .receipt .when { color: var(--muted); font-family: Consolas, monospace; font-size: 11px; }
+  .receipt .summary { margin-top: 3px; font-size: 12px; color: #cfe3f2; overflow-wrap: anywhere; }
+  footer { text-align: center; color: var(--muted); font-size: 12px; padding: 0 20px 26px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } .row, .row3 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Blacksmith Guild <span>— Home</span></h1>
+    <p class="sub">Local profile and settings live outside Bannerlord. Live actions start from the TBG console (this app or the Grant wrappers). The RGL console is an internal transport only and closes after every command; receipts stay on the TBG console and in-game feed, never as an RGL overlay.</p>
+  </div>
+  <div class="pill" id="homeRoot">loading local home…</div>
+</header>
+
+<main>
+  <div>
+    <section class="card">
+      <h2>Local Profile</h2>
+      <div class="rule">========== profile ==========</div>
+      <div class="row">
+        <div>
+          <label for="profileName">Display name</label>
+          <input id="profileName" type="text" maxlength="80" placeholder="Quartermaster">
+        </div>
+        <div>
+          <label for="profileCulture">Culture</label>
+          <input id="profileCulture" type="text" maxlength="40" placeholder="Aserai">
+        </div>
+      </div>
+      <label for="profileArchetype">Archetype</label>
+      <input id="profileArchetype" type="text" maxlength="80" placeholder="AseraiTradeSmithCommander">
+      <p class="muted small" id="profileMeta">Stored locally outside the game.</p>
+      <div class="actions"><button class="gold" onclick="saveProfile()">Save local profile</button></div>
+    </section>
+
+    <section class="card" style="margin-top:18px">
+      <h2>Settings</h2>
+      <div class="rule">========== settings ==========</div>
+      <label class="checkline"><input id="keepGameFocused" type="checkbox"> Keep Bannerlord focused after live actions</label>
+      <label class="checkline"><input id="writeInGameReceipt" type="checkbox"> Write colored in-game receipts for inbox mutations</label>
+      <div class="row">
+        <div>
+          <label for="defaultSkillTargets">Default skill targets</label>
+          <input id="defaultSkillTargets" type="text" maxlength="240" placeholder="Steward=25">
+        </div>
+        <div>
+          <label for="defaultGoldTarget">Default gold target</label>
+          <input id="defaultGoldTarget" type="number" min="0" max="100000000" step="1" placeholder="0">
+        </div>
+      </div>
+      <label for="preferredSettlement">Preferred settlement id</label>
+      <input id="preferredSettlement" type="text" maxlength="80" placeholder="town_A1">
+      <div class="actions"><button class="gold" onclick="saveSettings()">Save settings</button></div>
+    </section>
+
+    <section class="card" style="margin-top:18px">
+      <h2>Live Bannerlord</h2>
+      <div class="rule">========== TBG console ==========</div>
+      <div class="status-grid" id="liveStatus"></div>
+      <div class="skills" id="liveSkills"></div>
+    </section>
+  </div>
+
+  <div>
+    <section class="card">
+      <h2>Hero Progression</h2>
+      <div class="rule">========== live points ==========</div>
+      <div class="row3">
+        <div>
+          <label for="attrPoints">Attribute points</label>
+          <input id="attrPoints" type="number" min="0" max="1000000" step="1" value="0">
+        </div>
+        <div>
+          <label for="focusPoints">Focus points</label>
+          <input id="focusPoints" type="number" min="0" max="1000000" step="1" value="0">
+        </div>
+        <div>
+          <label for="pointsMode">Path</label>
+          <select id="pointsMode">
+            <option value="native">TBG console transport (RGL auto-closes; skill caps 300)</option>
+            <option value="inbox">Mod inbox (skills 1..1000)</option>
+          </select>
+        </div>
+      </div>
+      <label for="pointsSkills">Skill targets (for example Steward=25)</label>
+      <input id="pointsSkills" type="text" placeholder="Steward=25,Trade=300">
+      <p class="muted small">Enter unspent point amounts to add. The TBG console path works on the campaign map, settlement menu, or Character screen. The RGL console is an internal transport only and closes immediately after the command. If you are typing or moving the mouse, it waits for 3 seconds of quiet before sending; nothing is sent while you are active.</p>
+      <div class="actions">
+        <button class="gold" onclick="sendPoints(false)">Send live via TBG console</button>
+        <button class="ghost" onclick="sendPoints(true)">Dry run</button>
+      </div>
+      <pre class="output" id="pointsOutput">Waiting for an action.</pre>
+    </section>
+
+    <section class="card" style="margin-top:18px">
+      <h2>Trainer Levers</h2>
+      <div class="rule">========== gold, points, skills ==========</div>
+      <div class="row3">
+        <div>
+          <label for="goldGrant">Grant gold</label>
+          <input id="goldGrant" type="number" min="0" max="100000000" step="1" value="0">
+        </div>
+        <div>
+          <label for="goldTarget">Restore gold target</label>
+          <input id="goldTarget" type="number" min="0" max="100000000" step="1" value="0">
+        </div>
+        <div>
+          <label for="trainerSkills">Skill targets</label>
+          <input id="trainerSkills" type="text" placeholder="Steward=25">
+        </div>
+      </div>
+      <div class="row3">
+        <div>
+          <label for="trainerAttr">Attribute points</label>
+          <input id="trainerAttr" type="number" min="0" max="1000000" step="1" value="0">
+        </div>
+        <div>
+          <label for="trainerFocus">Focus points</label>
+          <input id="trainerFocus" type="number" min="0" max="1000000" step="1" value="0">
+        </div>
+        <div>
+          <label for="trainerFood">Settlement food</label>
+          <input id="trainerFood" type="text" placeholder="town_A1=5000">
+        </div>
+      </div>
+      <label class="checkline"><input id="healParty" type="checkbox"> Heal party</label>
+      <label class="checkline"><input id="craftingPieces" type="checkbox"> Add crafting materials + unlock all crafting pieces</label>
+      <div class="actions">
+        <button class="gold" onclick="sendTrainer(false)">Send live via TBG console</button>
+        <button onclick="sendGoldTarget(false)">Restore gold to target</button>
+        <button class="ghost" onclick="sendTrainer(true)">Dry run</button>
+        <button class="ghost" onclick="sendGoldTarget(true)">Dry-run gold target</button>
+      </div>
+      <pre class="output" id="trainerOutput">Waiting for an action.</pre>
+    </section>
+
+    <section class="card" style="margin-top:18px">
+      <h2>Local Receipts</h2>
+      <div class="rule">========== agent-attested local log ==========</div>
+      <div class="receipts" id="receipts"><div class="muted small">No local receipts yet.</div></div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  TBG Home · local app at 127.0.0.1 · TBG console starts every live action · RGL overlay closes after transport · receipts on TBG console / in-game feed · game stays open
+</footer>
+
+<script>
+let state = null;
+const $ = (id) => document.getElementById(id);
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = (id) => { const n = Number($(id).value || 0); return Number.isFinite(n) ? Math.trunc(n) : 0; };
+
+async function api(path, method = 'GET', body = null) {
+  const response = await fetch(path, {
+    method,
+    headers: body ? {'Content-Type': 'application/json'} : {},
+    body: body ? JSON.stringify(body) : undefined
+  });
+  let data = null;
+  try { data = await response.json(); } catch { data = { ok: false, error: 'Invalid JSON response' }; }
+  if (!response.ok && data && !data.error) { data.error = 'HTTP ' + response.status; }
+  return data;
+}
+
+function showOutput(id, result) {
+  const text = result && result.output ? result.output : (result && result.error ? result.error : JSON.stringify(result, null, 2));
+  $(id).textContent = (result && result.ok ? 'STATUS: PASS' : 'STATUS: FAIL') + '\n' + text;
+}
+
+function renderState() {
+  if (!state) return;
+  const p = state.profile || {};
+  const s = state.settings || {};
+  $('homeRoot').textContent = 'Local home: ' + (state.homeRoot || '');
+  $('profileName').value = p.displayName || '';
+  $('profileArchetype').value = p.archetype || '';
+  $('profileCulture').value = p.culture || '';
+  $('profileMeta').textContent = 'Profile ' + (p.profileId || '') + ' · updated ' + (p.updatedUtc || '') + ' · stored outside Bannerlord';
+  $('keepGameFocused').checked = !!s.keepGameFocused;
+  $('writeInGameReceipt').checked = !!s.writeInGameReceipt;
+  $('defaultSkillTargets').value = s.defaultSkillTargets || '';
+  $('defaultGoldTarget').value = s.defaultGoldTarget || 0;
+  $('preferredSettlement').value = s.preferredSettlement || '';
+  if (!$('pointsSkills').value) $('pointsSkills').value = s.defaultSkillTargets || '';
+  if (!$('trainerSkills').value) $('trainerSkills').value = s.defaultSkillTargets || '';
+  if (!Number($('goldTarget').value)) $('goldTarget').value = s.defaultGoldTarget || 0;
+
+  const live = state.live || {};
+  const session = live.session || {};
+  const focus = live.focusContinuity || {};
+  const snap = live.snapshot || {};
+  const kv = (k, v, cls = '') => '<div class="kv"><div class="k">' + esc(k) + '</div><div class="v ' + cls + '">' + esc(v) + '</div></div>';
+  const gameWindow = focus.gameWindowFocused === true ? 'active' : (focus.gameWindowFocused === false ? 'inactive' : 'unknown');
+  const guard = focus.mapFocusGuardHookInstalled ? ' guard=installed' : (focus.patchesInstalled ? ' guard=installed' : ' guard=pending');
+  $('liveStatus').innerHTML = [
+    kv('status file', live.available ? 'found' : 'not found', live.available ? 'ok' : 'warn'),
+    kv('session', (session.phase || '—') + ' / ' + (session.readinessSurface || '—')),
+    kv('map ready', session.mapReady ? 'true' : 'false', session.mapReady ? 'ok' : 'warn'),
+    kv('inbox ready', session.canPollFileInbox ? 'true' : 'false', session.canPollFileInbox ? 'ok' : 'warn'),
+    kv('game window', gameWindow, gameWindow === 'active' ? 'ok' : 'warn'),
+    kv('focus continuity', 'enabled=' + !!focus.enabled + ' active=' + !!focus.active + guard, focus.active && gameWindow === 'active' ? 'ok' : 'warn'),
+    kv('focus-loss protection', String(focus.focusLossEventsProtected || 0) + '/' + String(focus.focusLossEvents || 0) + ' events', focus.focusLossEvents > 0 && focus.focusLossEventsProtected >= focus.focusLossEvents ? 'ok' : 'warn'),
+    kv('snapshot gold', snap.gold != null ? String(snap.gold) : 'not captured', snap.gold != null ? 'ok' : 'warn')
+  ].join('');
+
+  const skills = snap.skills || {};
+  $('liveSkills').innerHTML = Object.keys(skills).length
+    ? Object.entries(skills).map(([k, v]) => '<span class="skill"><b>' + esc(k) + '</b> ' + esc(v) + '</span>').join('')
+    : '<span class="muted small">No character snapshot available yet.</span>';
+
+  const receipts = state.receipts || [];
+  $('receipts').innerHTML = receipts.length
+    ? receipts.map(r => {
+        const status = esc(r.status || '');
+        const when = esc(r.timestampUtc || '');
+        const action = esc(r.action || '');
+        const summary = esc(r.summary || '');
+        const detail = r.detail && r.detail.outputTail ? '<div class="muted small" style="margin-top:4px;white-space:pre-wrap">' + esc(r.detail.outputTail) + '</div>' : '';
+        return '<div class="receipt ' + status + '"><div class="head"><span>' + action + ' · <b class="' + (status === 'PASS' ? 'ok' : 'bad') + '">' + status + '</b></span><span class="when">' + when + '</span></div><div class="summary">' + summary + '</div>' + detail + '</div>';
+      }).join('')
+    : '<div class="muted small">No local receipts yet.</div>';
+}
+
+async function loadState() {
+  state = await api('/api/state');
+  if (state && state.ok === false) {
+    $('homeRoot').textContent = state.error || 'state error';
+    return;
+  }
+  renderState();
+}
+
+async function saveProfile() {
+  const body = { displayName: $('profileName').value, archetype: $('profileArchetype').value, culture: $('profileCulture').value };
+  const result = await api('/api/profile', 'POST', body);
+  if (!result.ok) { alert(result.error || 'Profile save failed'); return; }
+  await loadState();
+}
+
+async function saveSettings() {
+  const body = {
+    keepGameFocused: $('keepGameFocused').checked,
+    writeInGameReceipt: $('writeInGameReceipt').checked,
+    defaultSkillTargets: $('defaultSkillTargets').value,
+    defaultGoldTarget: num('defaultGoldTarget'),
+    preferredSettlement: $('preferredSettlement').value
+  };
+  const result = await api('/api/settings', 'POST', body);
+  if (!result.ok) { alert(result.error || 'Settings save failed'); return; }
+  await loadState();
+}
+
+async function sendPoints(dryRun) {
+  $('pointsOutput').textContent = 'Sending…';
+  const body = {
+    attributePoints: num('attrPoints'),
+    focusPoints: num('focusPoints'),
+    skillLevels: $('pointsSkills').value,
+    mode: $('pointsMode').value,
+    dryRun
+  };
+  const result = await api('/api/live/points', 'POST', body);
+  showOutput('pointsOutput', result);
+  if (!dryRun) await loadState();
+}
+
+async function sendTrainer(dryRun) {
+  $('trainerOutput').textContent = 'Sending…';
+  const body = {
+    gold: num('goldGrant'),
+    attributePoints: num('trainerAttr'),
+    focusPoints: num('trainerFocus'),
+    skillLevels: $('trainerSkills').value,
+    settlementFood: $('trainerFood').value,
+    healParty: $('healParty').checked,
+    craftingMaterials: $('craftingPieces').checked,
+    unlockCraftingPieces: $('craftingPieces').checked,
+    dryRun
+  };
+  const result = await api('/api/live/trainer', 'POST', body);
+  showOutput('trainerOutput', result);
+  if (!dryRun) await loadState();
+}
+
+async function sendGoldTarget(dryRun) {
+  $('trainerOutput').textContent = 'Sending gold target…';
+  const result = await api('/api/live/gold-target', 'POST', { targetGold: num('goldTarget'), dryRun });
+  showOutput('trainerOutput', result);
+  if (!dryRun) await loadState();
+}
+
+loadState();
+setInterval(loadState, 15000);
+</script>
+</body>
+</html>

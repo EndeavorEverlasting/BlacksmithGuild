@@ -36,6 +36,20 @@ Other stages: `Capture`, `Analyze` (offline; works anywhere once rules are captu
 
 Answer questions about rewards, unlocks, perks or skill ceilings from `rules.json`. If it is missing or from another game version, say so and run `Capture`; do not answer from memory.
 
+## Archetype perk preferences
+
+Perk choices are codified per archetype in `.tbg/harness/policies/character-perk-preferences.policy.json`. Every archetype shares the default preference list for a skill and can override selected milestones. The first complete list is Steward from level 25 through 275, using exact perk IDs and alternatives from `rules.json`. WarCaptain overrides Steward 50 and 250 as an example of an archetype-specific preference.
+
+The runtime mirror is `CharacterPerkPreferenceRegistry.cs`. Applying an archetype or setting a trainer skill target selects the preferred perks for reached milestones and never selects both alternatives. Validate offline with `scripts/test-character-perk-preferences.ps1`.
+
+Live check after the operator reaches Steward 25 with the active Aserai Trade-Smith Commander hero:
+
+```powershell
+.\scripts\verify-character-perk-certification.ps1 -ObservedPath <path-to-observed-json> -Archetype AseraiTradeSmithCommander -Skill Steward -TargetLevel 25
+```
+
+The expected pick at Steward 25 is `StewardFrugal` (Frugal); `StewardWarriorsDiet` (Warrior's Diet) is the forbidden alternative. The live run has not been performed by the repo checks; the running game is never touched.
+
 ## Attach to a character creation in progress
 
 Use this when the player has already started character creation. It never starts a throwaway campaign. Contract: `.tbg/workflows/character-build-attach.contract.json`. Entry points: [execution-entry-points.md](../conventions/execution-entry-points.md) (`.tbg/workflows/execution-entry-points.contract.json`).

@@ -18,6 +18,7 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $repoRoot
 . (Join-Path $PSScriptRoot 'bannerlord-paths.ps1')
 . (Join-Path $PSScriptRoot 'character-build-analysis.ps1')
+. (Join-Path $PSScriptRoot 'tbg\TbgSessionGuard.ps1')
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 if (-not $BuildPath) { $BuildPath = Join-Path $repoRoot 'docs/character-builds/aserai-trade-smith-commander.json' }
@@ -103,6 +104,8 @@ function Get-LiveFile {
 
 function Write-RouteConfig {
     param([object]$Build, [object[]]$Steps, [string]$ConfigPath, [string]$SaveName)
+    $SaveName = New-TbgAiAuthoredSaveName -BaseName $SaveName
+    $null = Assert-TbgAiAuthoredSaveName -SaveName $SaveName
     $config = [ordered]@{
         mode              = 'attach'
         attachMode        = $true
@@ -181,7 +184,9 @@ try {
     Write-Host '== attach: build and install ==' -ForegroundColor Cyan
     & (Join-Path $repoRoot 'forge.ps1') | Out-Host
     $configPath = Join-Path $script:gameRoot 'BlacksmithGuild_CharacterBuildVariantConfig.json'
-    if (-not $SaveName) { $SaveName = "TBG $buildName attach $(Get-Date -Format 'yyyy-MM-dd HHmm')" }
+    if (-not $SaveName) { $SaveName = "$buildName attach $(Get-Date -Format 'yyyy-MM-dd HHmm')" }
+    $SaveName = New-TbgAiAuthoredSaveName -BaseName $SaveName
+    $null = Assert-TbgAiAuthoredSaveName -SaveName $SaveName
     Write-RouteConfig -Build $goal -Steps @() -ConfigPath $configPath -SaveName $SaveName
     Write-Host "New save name: $SaveName" -ForegroundColor Cyan
 

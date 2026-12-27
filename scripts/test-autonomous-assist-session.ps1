@@ -541,6 +541,11 @@ Set-Content -LiteralPath $focusInactivePath -Value '{"focusContinuity":{"active"
 if (Test-TbgFocusContinuityActive -StatusPath $focusInactivePath) {
     throw 'Test-TbgFocusContinuityActive must return false when focusContinuity.active is false'
 }
+$focusDriftPath = Join-Path $tmpRoot 'focus-continuity-drift.json'
+Set-Content -LiteralPath $focusDriftPath -Value '{"focusContinuity":{"active":true,"stopGameOnFocusLost":true}}' -Encoding UTF8
+if (Test-TbgFocusContinuityActive -StatusPath $focusDriftPath) {
+    throw 'focus continuity must be inactive when stopGameOnFocusLost is true even if active is stale true'
+}
 $focusMissing = Get-TbgFocusContinuityStatus -StatusPath (Join-Path $tmpRoot 'focus-continuity-missing.json') -RetryCount 1 -RetryDelayMs 1
 if (-not $focusMissing.ok -or $focusMissing.active -or $focusMissing.reason -ne 'status_missing') {
     throw 'missing status must parse as ok inactive status_missing'
@@ -574,6 +579,10 @@ $decisionInactive = Get-TbgBackgroundOperatorForegroundDecision -AllowBackground
 if ($decisionInactive.allow -or $decisionInactive.reason -ne 'operator_interruption_foreground_lost') {
     throw 'opt-in background mode must stop when focus continuity is inactive'
 }
+$decisionDrift = Get-TbgBackgroundOperatorForegroundDecision -AllowBackgroundOperator -StatusPath $focusDriftPath -ForegroundLossSeconds 8 -ForegroundLossStopSec 8 -RetryCount 1 -RetryDelayMs 1
+if ($decisionDrift.allow -or $decisionDrift.reason -ne 'operator_interruption_foreground_lost') {
+    throw 'opt-in background mode must stop when native StopGameOnFocusLost has drifted true'
+}
 $decisionGrace = Get-TbgBackgroundOperatorForegroundDecision -AllowBackgroundOperator -StatusPath $focusMalformedPath -ForegroundLossSeconds 8 -ForegroundLossStopSec 8 -GraceSeconds 12 -RetryCount 1 -RetryDelayMs 1
 if (-not $decisionGrace.allow -or $decisionGrace.reason -ne 'background_operator_focus_status_unreadable_grace') {
     throw 'unreadable status must allow within the grace window'
@@ -588,6 +597,34 @@ if ($focusContinuitySource -notmatch 'BannerlordConfig\.StopGameOnFocusLost') {
 }
 if ($focusContinuitySource -notmatch 'KeepGameRunningWhenUnfocused') {
     throw 'FocusContinuityService must respect the KeepGameRunningWhenUnfocused switch'
+}
+foreach ($needle in @('LoadBannerlordConfigFile', 'OnLifecycle', 'OnModuleUnload', 'OnGameWindowFocusChanging', 'OnBeforeNativeConfigSave', 'focusLossEventsProtected', 'saveGuardWrites', 'gameWindowFocused', 'MapFocusGuardHookInstalled')) {
+    if ($focusContinuitySource -notmatch [regex]::Escape($needle)) {
+        throw "FocusContinuityService missing lifecycle or proof contract: $needle"
+    }
+}
+$focusPatchesSource = Get-Content -LiteralPath (Join-Path $repoRoot 'src/BlacksmithGuild/DevTools/FocusContinuityPatches.cs') -Raw
+foreach ($needle in @('ScreenManager', 'OnGameWindowFocusChange', 'BannerlordConfig', 'Save', 'HarmonyMethod', 'MapScreen', 'MissionGauntletSingleplayerEscapeMenu', 'IsWindowFocused')) {
+    if ($focusPatchesSource -notmatch [regex]::Escape($needle)) {
+        throw "FocusContinuityPatches missing native focus/save guard contract: $needle"
+    }
+}
+$subModuleSource = Get-Content -LiteralPath (Join-Path $repoRoot 'src/BlacksmithGuild/SubModule.cs') -Raw
+foreach ($needle in @(
+        'OnBeforeInitialModuleScreenSetAsRoot', 'OnNewModuleLoad', 'OnConfigChanged', 'OnBeforeGameStart',
+        'OnGameStart', 'OnGameLoaded', 'OnAfterGameLoaded', 'OnNewGameCreated', 'BeginGameStart',
+        'OnCampaignStart', 'OnGameInitializationFinished', 'OnGameEnd', 'OnInitialState',
+        'OnBeforeMissionBehaviorInitialize', 'OnSubModuleActivated', 'OnSubModuleDeactivated',
+        'OnSubModuleUnloaded', 'FocusContinuityService.OnLifecycle', 'FocusContinuityService.OnModuleUnload')) {
+    if ($subModuleSource -notmatch [regex]::Escape($needle)) {
+        throw "SubModule missing focus continuity lifecycle hook: $needle"
+    }
+}
+$writeAgentConfigSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'write-agent-iteration-config.ps1') -Raw
+foreach ($needle in @('keepGameRunningWhenUnfocused', 'FocusContinuity', "FocusContinuity -eq 'keep'")) {
+    if ($writeAgentConfigSource -notmatch [regex]::Escape($needle)) {
+        throw "write-agent-iteration-config must preserve the focus continuity switch: $needle"
+    }
 }
 if ($runnerText -match [regex]::Escape('-CertTarget')) {
     throw 'autonomous assist runner must not force launcher-auto-nav into continue cert mode'

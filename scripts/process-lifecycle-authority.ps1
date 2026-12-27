@@ -205,62 +205,9 @@ function Request-TbgIntentionalTermination {
         [int]$GracefulWaitSec = 8
     )
 
-    if (-not (Test-TbgMayTerminateProcesses -SessionAuthorityMode $SessionAuthorityMode)) {
-        throw "SessionAuthorityMode '$SessionAuthorityMode' forbids terminating PID $($Process.Id)"
-    }
-    if ($SessionAuthorityMode -eq 'RunnerCleanup') {
-        $owned = @($script:TbgProcessLifecycle.ownedProcessIds)
-        if ($owned.Count -gt 0 -and ($owned -notcontains $Process.Id)) {
-            throw "RunnerCleanup may not terminate unowned PID $($Process.Id)"
-        }
-    }
-
-    $requestedUtc = (Get-Date).ToUniversalTime().ToString('o')
-    $entry = [ordered]@{
-        pid = [int]$Process.Id
-        processName = [string]$Process.ProcessName
-        reason = [string]$Reason
-        requestedAtUtc = $requestedUtc
-        method = 'CloseMainWindow'
-        forceKilled = $false
-        observedExitAtUtc = $null
-    }
-
-    if (-not $script:TbgProcessLifecycle) {
-        Initialize-TbgProcessLifecycle -RunId (Get-Date).ToString('yyyyMMdd-HHmmss') `
-            -BannerlordRoot $BannerlordRoot -SessionAuthorityMode $SessionAuthorityMode -Operation 'ad_hoc_termination'
-    }
-
-    $script:TbgProcessLifecycle.intentionalTerminations = @($script:TbgProcessLifecycle.intentionalTerminations) + @($entry)
-    Save-TbgProcessLifecycle -BannerlordRoot $BannerlordRoot | Out-Null
-
-    $graceful = $false
-    try {
-        if ($Process.MainWindowHandle -ne [IntPtr]::Zero) {
-            $graceful = [bool]$Process.CloseMainWindow()
-        }
-    } catch { }
-
-    if ($graceful) {
-        $deadline = (Get-Date).AddSeconds($GracefulWaitSec)
-        while ((Get-Date) -lt $deadline) {
-            if ($Process.HasExited) { break }
-            Start-Sleep -Milliseconds 250
-        }
-    }
-
-    if (-not $Process.HasExited) {
-        $entry.method = if ($graceful) { 'CloseMainWindow+Force' } else { 'Force' }
-        $entry.forceKilled = $true
-        Stop-Process -Id $Process.Id -Force -ErrorAction SilentlyContinue
-    }
-
-    $entry.observedExitAtUtc = (Get-Date).ToUniversalTime().ToString('o')
-    $script:TbgProcessLifecycle.intentionalTerminations = @(
-        @($script:TbgProcessLifecycle.intentionalTerminations | Where-Object { $_.pid -ne $Process.Id })
-    ) + @($entry)
-    Save-TbgProcessLifecycle -BannerlordRoot $BannerlordRoot | Out-Null
-    return [pscustomobject]$entry
+    # All-lifecycle interoperability rule: automation never closes or kills a running
+    # Bannerlord/launcher session. The human operator saves in game and uses ForgeStop.cmd.
+    throw "HOLD_DESTRUCTIVE_PRIMITIVE_DENIED - automated termination of $($Process.ProcessName) PID $($Process.Id) is denied for SessionAuthorityMode '$SessionAuthorityMode' ($Reason). Save in game and close it yourself; automation never closes a running game."
 }
 
 function Clear-TbgStalePrelaunchRuntimeArtifacts {
@@ -326,14 +273,12 @@ function Invoke-TbgFreshTestLaunchPreflight {
     $script:TbgProcessLifecycle.preExistingProcesses = @($pre)
     Save-TbgProcessLifecycle -BannerlordRoot $BannerlordRoot | Out-Null
 
-    foreach ($rec in @($pre)) {
-        $proc = Get-Process -Id $rec.pid -ErrorAction SilentlyContinue
-        if ($proc) {
-            Request-TbgIntentionalTermination -Process $proc -Reason $Reason -BannerlordRoot $BannerlordRoot `
-                -SessionAuthorityMode 'FreshTestLaunch' | Out-Null
-        }
+    if (@($pre).Count -gt 0) {
+        $desc = (@($pre) | ForEach-Object { "$($_.processName) (PID $($_.pid))" }) -join ', '
+        $script:TbgProcessLifecycle.preExistingProcesses = @($pre)
+        Save-TbgProcessLifecycle -BannerlordRoot $BannerlordRoot | Out-Null
+        throw "BLOCKED_GAME_RUNNING - FreshTestLaunch preflight ($Reason): $desc is running. Automation never closes or kills Bannerlord or its launcher; save in game and close it yourself, then retry."
     }
-    Start-Sleep -Seconds 2
 
     # Clear stale runtime artifacts so freshness/heartbeat heuristics are not poisoned by a prior run.
     $rotated = Clear-TbgStalePrelaunchRuntimeArtifacts -BannerlordRoot $BannerlordRoot

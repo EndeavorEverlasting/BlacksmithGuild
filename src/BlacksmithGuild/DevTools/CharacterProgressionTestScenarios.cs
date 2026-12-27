@@ -1,9 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
 using BlacksmithGuild;
+using BlacksmithGuild.DevTools.AutoCharacterBuild;
+using BlacksmithGuild.DevTools.Reporting;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.Core;
 using TaleWorlds.Library;
 
 namespace BlacksmithGuild.DevTools
@@ -214,6 +218,7 @@ namespace BlacksmithGuild.DevTools
             var grantPath = Path.Combine(BasePath.Name, PointsGrantFileName);
             int attributePoints;
             int focusPoints;
+            Dictionary<string, int> skillTargetValues;
             try
             {
                 if (!File.Exists(grantPath))
@@ -226,6 +231,7 @@ namespace BlacksmithGuild.DevTools
                 var raw = File.ReadAllText(grantPath);
                 attributePoints = ReadJsonInt(raw, "addAttributePoints");
                 focusPoints = ReadJsonInt(raw, "addFocusPoints");
+                skillTargetValues = ReadJsonIntMap(raw, "skillTargets");
             }
             catch (Exception ex)
             {
@@ -237,16 +243,38 @@ namespace BlacksmithGuild.DevTools
             if (attributePoints < 0 || focusPoints < 0 ||
                 attributePoints > HeroProgressionDevTools.MaxGrantPoints ||
                 focusPoints > HeroProgressionDevTools.MaxGrantPoints ||
-                (attributePoints == 0 && focusPoints == 0))
+                (attributePoints == 0 && focusPoints == 0 && skillTargetValues.Count == 0))
             {
-                DebugLogger.Test("FAIL — grant values must be 0..1,000,000, with at least one above 0.");
+                DebugLogger.Test("FAIL — point values must be 0..1,000,000 and skill levels 1..1000, with at least one target above 0.");
                 ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", "Invalid grant values");
                 return DevCommandResult.Failed;
             }
 
+            var resolvedSkillTargets = new List<KeyValuePair<SkillObject, int>>();
+            foreach (var entry in skillTargetValues)
+            {
+                var skill = HeroProgressionDevTools.FindSkill(entry.Key);
+                if (skill == null)
+                {
+                    DebugLogger.Test($"FAIL — unknown skill target: {entry.Key}");
+                    ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", $"Unknown skill target: {entry.Key}");
+                    return DevCommandResult.Failed;
+                }
+
+                if (entry.Value < HeroProgressionDevTools.MinSkillLevel || entry.Value > HeroProgressionDevTools.MaxSkillLevel)
+                {
+                    DebugLogger.Test($"FAIL — skill level for {entry.Key} must be {HeroProgressionDevTools.MinSkillLevel}..{HeroProgressionDevTools.MaxSkillLevel} (got {entry.Value}).");
+                    ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", "Invalid skill level");
+                    return DevCommandResult.Failed;
+                }
+
+                resolvedSkillTargets.Add(new KeyValuePair<SkillObject, int>(skill, entry.Value));
+            }
+
+            var receiptLines = new List<string>();
             var before = CharacterProgressionSnapshot.Capture(hero);
             before.Log("Points before");
-            if (!before.UnspentAttributeAvailable || !before.UnspentFocusAvailable)
+            if ((attributePoints > 0 || focusPoints > 0) && (!before.UnspentAttributeAvailable || !before.UnspentFocusAvailable))
             {
                 DebugLogger.Test("FAIL — unspent point snapshot unavailable.");
                 ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", "Unspent point snapshot unavailable");
@@ -265,6 +293,28 @@ namespace BlacksmithGuild.DevTools
                 DebugLogger.Test("FAIL — could not add unspent focus points.");
                 ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", "Focus point grant failed");
                 return DevCommandResult.Failed;
+            }
+
+            var selectedProfile = AutoCharacterBuildProfileRegistry.GetSelectedProfile();
+            foreach (var target in resolvedSkillTargets)
+            {
+                var skill = target.Key;
+                var targetLevel = target.Value;
+                var beforeLevel = hero.GetSkillValue(skill);
+                if (!HeroProgressionDevTools.SetSkillLevel(hero, skill, targetLevel))
+                {
+                    DebugLogger.Test($"FAIL — could not set skill {skill.StringId} to {targetLevel} (before={beforeLevel}, after={hero.GetSkillValue(skill)}).");
+                    ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", $"Skill target failed: {skill.StringId}");
+                    return DevCommandResult.Failed;
+                }
+
+                var afterLevel = hero.GetSkillValue(skill);
+                DebugLogger.Test($"Skill {skill.StringId}: {beforeLevel} -> {afterLevel} (target {targetLevel}).");
+                receiptLines.Add($"Skill {skill.StringId}: {beforeLevel} -> {afterLevel} (target {targetLevel})");
+                if (!HeroProgressionDevTools.EnsurePreferredPerks(hero, skill, afterLevel, selectedProfile?.Id))
+                {
+                    DebugLogger.Test($"WARN — perk preference conflict or unavailable for {skill.StringId} up to {afterLevel}; no alternative was forced.");
+                }
             }
 
             var after = CharacterProgressionSnapshot.Capture(hero);
@@ -289,9 +339,44 @@ namespace BlacksmithGuild.DevTools
                 return DevCommandResult.Failed;
             }
 
-            DebugLogger.Test($"PASS — added attribute +{attributePoints}, focus +{focusPoints} (cap {HeroProgressionDevTools.MaxUnspentPoints:N0} per pool).");
+            DebugLogger.Test(
+                $"PASS — added attribute +{attributePoints}, focus +{focusPoints}, set {resolvedSkillTargets.Count} skill target(s) " +
+                $"(cap {HeroProgressionDevTools.MaxUnspentPoints:N0} per point pool, skill levels {HeroProgressionDevTools.MinSkillLevel}..{HeroProgressionDevTools.MaxSkillLevel}).");
+            if (attributePoints > 0 || focusPoints > 0)
+            {
+                receiptLines.Insert(0, $"Points: attributes {before.UnspentAttributePoints} -> {after.UnspentAttributePoints} (+{attributePoints}), focus {before.UnspentFocusPoints} -> {after.UnspentFocusPoints} (+{focusPoints})");
+            }
+
+            NativeConsoleReceipt.EmitCert("PROGRESSION GRANT", GrantProgressionPointsCommand, receiptLines, passed: true);
             ForgeStatus.SetTest(GrantProgressionPointsCommand, "PASS");
             return DevCommandResult.Success;
+        }
+
+        private static Dictionary<string, int> ReadJsonIntMap(string raw, string name)
+        {
+            var result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var block = Regex.Match(
+                raw ?? string.Empty,
+                "\"" + Regex.Escape(name) + "\"\\s*:\\s*\\{([^}]*)\\}",
+                RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            if (!block.Success)
+            {
+                return result;
+            }
+
+            foreach (Match pair in Regex.Matches(block.Groups[1].Value, "\"([^\"]+)\"\\s*:\\s*(-?\\d+)"))
+            {
+                var key = pair.Groups[1].Value;
+                int value;
+                if (!int.TryParse(pair.Groups[2].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out value))
+                {
+                    throw new InvalidOperationException($"Invalid integer for {name}.{key}.");
+                }
+
+                result[key] = value;
+            }
+
+            return result;
         }
 
         private static int ReadJsonInt(string raw, string name)

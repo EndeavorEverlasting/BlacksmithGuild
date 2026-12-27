@@ -1,0 +1,41 @@
+{
+  "schema": "tbg.troop-spawn/v1",
+  "ruleId": "TBG-TROOP-SPAWN-001",
+  "mechanismClass": "DETERMINISTIC_CODE",
+  "meaning": "Resolve any installed Bannerlord troop by friendly name, alias, or exact id and spawn it into the player party through the gated native console path.",
+  "entrypoint": "Spawn-TbgTroops.cmd",
+  "script": "scripts/tbg/Invoke-TbgSpawnTroops.ps1",
+  "delegatesTo": "scripts/tbg/Invoke-TbgTrainer.ps1",
+  "nativeCommand": "campaign.add_troops <TroopId> | <Count> (Soldier/Gangster); campaign.add_prisoner <TroopId> | <Count> (Bandit prisoner roster; recruit in Party screen)",
+  "catalogSources": [
+    "Modules/SandBoxCore/ModuleData/spnpccharacters.xml",
+    "Modules/SandBox/ModuleData/bandits.xml"
+  ],
+  "aliases": {
+    "looters": "looter",
+    "britannian archers": "battanian_fian_champion",
+    "battanian archers": "battanian_fian_champion",
+    "khuzait best troops": "khuzait_khans_guard",
+    "khans guard": "khuzait_khans_guard"
+  },
+  "limits": {
+    "minPerRequest": 1,
+    "maxPerRequest": 10000,
+    "maxTotal": 10000
+  },
+  "invariants": [
+    "NO_UNKNOWN_TROOP_ID",
+    "NO_AMBIGUOUS_GUESS",
+    "NO_NONPOSITIVE_AMOUNT",
+    "NO_GAME_INPUT_ON_DRY_RUN",
+    "REUSE_TBG_IDLE_AND_CONSOLE_TRANSPORT",
+    "RGL_CLOSED_AFTER_EVERY_COMMAND",
+    "NO_RAW_PRIVATE_DATA_IN_GIT"
+  ],
+  "missionNotes": {
+    "gangNeedsRecruits": "Requires bandit troops (looters/bandits) in the player party, not prisoners; observed quest from Mangy Wisan in Askar asks for 7. The installed game rejects Bandit occupation in campaign.add_troops, so bandit spawns use campaign.add_prisoner and must be recruited in the Party screen. Hand over only the required amount."
+  },
+  "validator": "scripts/verify-troop-spawn-contract.ps1",
+  "doc": "docs/conventions/troop-spawn.md",
+  "proofCeiling": "SOURCE_AND_DRYRUN_RESOLUTION_NOT_LIVE_HOST_CERTIFICATION"
+}

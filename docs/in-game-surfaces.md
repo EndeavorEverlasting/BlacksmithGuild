@@ -137,27 +137,29 @@ Most `[TBG TEST]` detail is **file-only** (`showInGame: false`). Use `Blacksmith
 | `campaign.add_crafting_materials` / `campaign.unlock_all_crafting_pieces` | Add 100 of each crafting material / unlock all crafting pieces |
 | `campaign.add_influence <N>` / `campaign.add_renown_to_clan <N>` | Add clan influence / renown |
 
-### Choose any number of unspent points
+### Choose progression points and skill levels
 
 Use the checked-in wrapper for the native console path (no reload needed; run on the **campaign map** with town/inventory screens closed; game stays open):
 
 ```powershell
 .\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100
+.\Grant-TbgHeroPoints.cmd -SkillLevels Steward=25,Trade=300
+.\Grant-TbgHeroPoints.cmd -AllSkills 250
 ```
 
-It focuses Bannerlord briefly, pastes the commands into the console via the clipboard (so command letters do not trigger game hotkeys), sends `config.cheat_mode 1`, `campaign.add_attribute_points_to_hero <N>`, and/or `campaign.add_focus_points_to_hero <N>`, closes the console, and restores your previous foreground window. Each pool accepts 1..1,000,000 per call and can be raised repeatedly. Use `-DryRun` to print the commands without sending them. Set `TBG_NO_PAUSE=1` to skip the wrapper pause. The wrapper refuses to send when `BlacksmithGuild_Status.json` reports a non-map `session.readinessSurface`; close town/inventory screens and return to the map first. Native console output confirms each grant (`<N> attribute points added to the ...` / `<N> focus points added to the ...`), and the Character screen shows the unspent pools.
+It focuses Bannerlord, pastes the commands into the console via the clipboard (so command letters do not trigger game hotkeys), sends `config.cheat_mode 1`, `campaign.add_attribute_points_to_hero <N>`, `campaign.add_focus_points_to_hero <N>`, and/or `campaign.set_skill_player <Skill> | <Level>`, and closes the RGL console overlay in the same transaction. The RGL console is an internal transport only; receipts stay on the TBG console / local receipt log or in-game feed, never as a pinned RGL overlay. Add `-RestoreFocus` to return focus to your previous window. Each point pool accepts 1..1,000,000 per call and can be raised repeatedly. Skill levels accept `1..300` on the native console path. `-SkillLevels` accepts skill IDs and common aliases (`Smithing` maps to `Crafting`); `-AllSkills` uses the built-in Bannerlord list plus any skill IDs in the current `BlacksmithGuild_CharacterRules.json`. Use `-DryRun` to print the commands without sending them. Set `TBG_NO_PAUSE=1` to skip the wrapper pause. The native path accepts a console-safe campaign screen: `map_surface`, or `MapState` / `CharacterDeveloperState` with `campaignReady` and `mainHeroReady` true. Before any native input, the wrapper waits for 3,000 ms of operator mouse/keyboard idle and yields without sending if you are active (`WAIT_FOR_3000MS_IDLE`). Operators can use the same path from TBG Home (`TbgHome.cmd`).
 
 The repository-native path uses TBG dev command `GrantProgressionPoints` (no hotkey; inbox only) with `<Bannerlord install>\BlacksmithGuild_PointsGrant.json`:
 
 ```json
-{ "addAttributePoints": 100, "addFocusPoints": 100 }
+{ "addAttributePoints": 100, "addFocusPoints": 100, "skillTargets": { "Steward": 25, "Trade": 300 } }
 ```
 
 ```powershell
-.\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100 -ViaInbox
+.\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100 -SkillLevels Steward=25,Trade=300 -ViaInbox
 ```
 
-`-ViaInbox` writes that file and sends `GrantProgressionPoints` through `forge.ps1`. It requires a campaign map and a reload that includes `GrantProgressionPoints`; the value is capped at 1,000,000 unspent points per pool. The command logs before/after unspent totals in `BlacksmithGuild_Phase1.log` and sets test `GrantProgressionPoints` in `BlacksmithGuild_Status.json`.
+`-ViaInbox` writes that file and sends `GrantProgressionPoints` through `forge.ps1`. It requires a campaign map and a reload that includes `GrantProgressionPoints`; unspent pools cap at 1,000,000 per call and skill levels accept `1..1000`. The command resolves skills through the game's live `Skills.All` list, sets each level directly, applies the selected archetype's preferred perks, and fails closed on an unknown skill or invalid level. It logs before/after totals and skill levels in `BlacksmithGuild_Phase1.log` and sets test `GrantProgressionPoints` in `BlacksmithGuild_Status.json`.
 
 **Do not use the console for sprint certification.** Use TBG dev commands + `BlacksmithGuild_Status.json`.
 
@@ -220,6 +222,16 @@ Inbox path: `<Bannerlord install>\BlacksmithGuild_CommandInbox.json`
 | Mod log | `<Bannerlord install>\BlacksmithGuild_Phase1.log` |
 | Command ack | `<Bannerlord install>\BlacksmithGuild_CommandAck.json` |
 | Forge tooling status | `%USERPROFILE%\Documents\Mount and Blade II Bannerlord\BlacksmithGuild_Status.json` |
+
+---
+
+## 4. TBG Home — external local app
+
+`TbgHome.cmd` opens the external TBG home at `http://127.0.0.1:8738/` (local only). It keeps your **local profile and settings outside the native game** under `%LOCALAPPDATA%\TheBlacksmithGuild\Home` (`profile.json`, `settings.json`, `receipts.jsonl`; override with `TBG_HOME_DIR`). The page shows the live status/snapshot, edits profile/settings, and sends the same hero-progression and trainer live actions through the wrappers above.
+
+The app is the TBG console start surface for live mutations and never leaves an RGL overlay over the game. TBG console transport actions open the RGL console only internally and close it after every command, returning to the normal game screen; inbox actions (`-ViaInbox`) emit a colored in-game receipt using the report artwork in `ReportColors` / `ReportFormatter` / `ModDisplay` (gold cert header, colored lines, green footer). Local receipts are appended as `AGENT_ATTESTED` history; a dry run never touches the game. Stop the local server with `TbgHome.cmd stop`.
+
+Details and proof boundary: [handoff/tbg-home-native-console-bridge.md](handoff/tbg-home-native-console-bridge.md).
 
 ---
 

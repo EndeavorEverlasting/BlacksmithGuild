@@ -4,7 +4,7 @@
 
 **Rule:** TBG keeps no copied upstream bodies. It calls the upstream MoonWake files through one adapter command, `Invoke-MoonWakeContract.cmd` (script `scripts/tbg/Invoke-TbgMoonWakeContract.ps1`), and reads the canonical `SKILL.md` from MoonWake when a skill is invoked. MoonWake is read-only upstream: the adapter never writes there.
 
-Machine-readable contract: `.tbg/workflows/moonwake-contract-adapters.contract.json`, checked by `scripts/tbg/Test-TbgMoonWakeContractAdapters.ps1`. Skill: `.tbg/skills/moonwake-contract-adapters/SKILL.md`.
+Machine-readable contract: `.tbg/workflows/moonwake-contract-adapters.contract.json`, checked by `scripts/tbg/Test-TbgMoonWakeContractAdapters.ps1`. Skills: `.tbg/skills/moonwake-contract-adapters/SKILL.md` and the compatibility shortcut `.tbg/skills/the-foundry/SKILL.md`. Repo-local shortcut command: `TheFoundry.cmd` (forwards to the adapter; it does not install a native host slash command).
 
 Related: [`execution-entry-points.md`](execution-entry-points.md) · [`live-game-computer-use.md`](live-game-computer-use.md) · `.tbg/skills/manifest.json`
 

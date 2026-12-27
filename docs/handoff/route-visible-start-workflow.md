@@ -29,17 +29,13 @@ That JSON is the handoff artifact for AI review.
 
 ## Required first step
 
-Because this workflow builds, installs, launches, and reads runtime files, it must stop the game first.
+Because this workflow builds, installs, launches, and reads runtime files, the game must be closed first. Automation never closes or kills a running Bannerlord or launcher; it fails closed with `BLOCKED_GAME_RUNNING`.
 
-```powershell
-$env:FORGE_NO_PAUSE = '1'
-$env:FORGE_STOP_CHOICE = 'F'
-$env:FORGE_STOP_DEFAULT = 'F'
-$env:FORGE_STOP_TIMEOUT_SECONDS = '0'
-cmd /c .\ForgeStop.cmd force
-```
+1. In Bannerlord: save the campaign.
+2. Close Bannerlord yourself; automation never closes or kills a running game.
+3. After the game is closed, acknowledge with `scripts/tbg/Test-TbgRuntimeGuardrail.ps1 -Intent route-visible-start -StoppedGameConfirmed`.
 
-This rule is not optional. The matching guardrail acknowledgement flag is `-StoppedGameConfirmed`.
+This rule is not optional. The matching guardrail acknowledgement flag is `-StoppedGameConfirmed`. Any save created by AI, scripts, or automation must use the prefix `TBG_AI_AUTHORED_`; human saves stay untouched.
 
 ## Runtime premise
 
@@ -223,7 +219,7 @@ Use this when handing the result to an AI agent:
 We are in The Blacksmith Guild repo. Do not ask for a full collector run.
 Read artifacts/latest/route-visible-start.result.json.
 Patch only the exact blocker named by blockedReason or nextPatchHint.
-If you provide commands that assume Bannerlord should not be running, include ForgeStop first.
+If you provide commands that assume Bannerlord should not be running, the human must save and close the game first; never force-kill it.
 Use -StoppedGameConfirmed as the guardrail acknowledgement flag.
 The goal is product behavior: issue an in-game route travel command and write BlacksmithGuild_MapTradeRouteCert.json.
 ```

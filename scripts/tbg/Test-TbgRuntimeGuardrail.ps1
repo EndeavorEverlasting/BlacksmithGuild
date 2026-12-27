@@ -25,11 +25,10 @@ $requiresInactiveGame = @{
 }
 
 $requiredPreflight = @(
-    '$env:FORGE_NO_PAUSE = ''1''',
-    '$env:FORGE_STOP_CHOICE = ''F''',
-    '$env:FORGE_STOP_DEFAULT = ''F''',
-    '$env:FORGE_STOP_TIMEOUT_SECONDS = ''0''',
-    "cmd /c .\ForgeStop.cmd force"
+    'In Bannerlord: save the campaign (Save or Save As).',
+    'Close Bannerlord yourself. ForgeStop.cmd soft never closes it; automation never kills a running game.',
+    'If you are the human operator and must force-kill an emergency, run ForgeStop.cmd interactively: wait for 3s operator idle and type the exact confirmation phrase.',
+    'Rerun this checker with -StoppedGameConfirmed after the game is closed.'
 )
 
 $branch = $null
@@ -53,8 +52,8 @@ $result = [ordered]@{
 
 if ($requiresInactiveGame[$Intent] -and -not $StoppedGameConfirmed) {
     $result.verdict = 'BLOCKED'
-    $result.blockedReason = 'runtime-state guardrail requires ForgeStop before this intent'
-    $result.nextPatchHint = "Run the required preflight from this result, then rerun this checker with -StoppedGameConfirmed."
+    $result.blockedReason = 'BLOCKED_GAME_RUNNING: save and close Bannerlord yourself before this intent; automation never closes or kills a running game'
+    $result.nextPatchHint = 'Save in game, close Bannerlord yourself, then rerun this checker with -StoppedGameConfirmed.'
 
     if ($Json) {
         $result | ConvertTo-Json -Depth 8
@@ -62,7 +61,7 @@ if ($requiresInactiveGame[$Intent] -and -not $StoppedGameConfirmed) {
         Write-Host "BLOCKED: $($result.blockedReason)" -ForegroundColor Yellow
         Write-Host 'Required preflight:'
         foreach ($line in $requiredPreflight) {
-            Write-Host $line
+            Write-Host "  $line"
         }
         Write-Host $result.nextPatchHint
     }

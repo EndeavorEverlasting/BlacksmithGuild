@@ -8,7 +8,7 @@ The mod must not silently spend skill choices just because automation is running
 
 This document defines how future progression automation should recommend, stage, and eventually apply skill upgrades.
 
-This is doctrine only. It does not implement perk selection and does not claim runtime proof.
+This document started as doctrine only. The first codified slice now lives in `.tbg/harness/policies/character-perk-preferences.policy.json` with runtime mirror `CharacterPerkPreferenceRegistry.cs`, validator `scripts/test-character-perk-preferences.ps1`, and live snapshot checker `scripts/verify-character-perk-certification.ps1`. It does not claim live runtime proof.
 
 ## Core rule
 
@@ -276,3 +276,7 @@ evidence proves post-action state
 ```
 
 No silent build doctor. No mystery perk goblin.
+
+## Implemented starter policy (Steward 25..275)
+
+The tracked policy defines full Steward preferences for every archetype through the default list, plus per-archetype overrides. `AseraiTradeSmithCommander` uses the default path; `WarCaptain` overrides Steward 50 to `StewardSevenVeterans` and 250 to `StewardMasterOfWarcraft`. The live smoke certification target is Steward 25 with `StewardFrugal` for `AseraiTradeSmithCommander`. Other skills can be added to the same `defaults` map and overridden per archetype without changing the runtime lookup code.

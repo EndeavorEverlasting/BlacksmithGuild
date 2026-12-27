@@ -1,0 +1,6122 @@
+{
+  "schema": "tbg.workshop-economy-atlas/v1",
+  "ruleId": "TBG-WORKSHOP-ECONOMY-001",
+  "generatedAtUtc": "2026-12-27T05:18:35.2933440Z",
+  "sources": [
+    "Modules/SandBox/ModuleData/spworkshops.xml",
+    "Modules/SandBox/ModuleData/settlements.xml",
+    "Modules/SandBoxCore/ModuleData/items/*.xml"
+  ],
+  "semantics": {
+    "townCount": 53,
+    "villageCount": 273,
+    "workshopTypeCount": 11,
+    "distanceUnit": "map_coordinate_units_Euclidean",
+    "supplyRadius": 40.0,
+    "supplyWeight": "hearth/(1+distance/20)",
+    "villageTypeToInput": {
+      "wheat_farm": "grain",
+      "flax_plant": "flax",
+      "vineyard": "grape",
+      "olive_trees": "olives",
+      "clay_mine": "clay",
+      "iron_mine": "iron",
+      "silver_mine": "silver",
+      "lumberjack": "hardwood",
+      "sheep_farm": "wool",
+      "cattle_farm": "hides",
+      "swine_farm": "hides",
+      "silk_plant": "cotton"
+    },
+    "note": "Static installed-XML baseline. It is not a live workshop inventory, not current campaign ownership, and not observed profit. XML owner/culture are scenario defaults, not current campaign state."
+  },
+  "goodsBaseValues": {
+    "wool": 22.0,
+    "silver": 100.0,
+    "jewelry": 675.0,
+    "salt": 40.0,
+    "cotton": 80.0,
+    "flax": 15.0,
+    "clay": 18.0,
+    "pottery": 210.0,
+    "linen": 245.0,
+    "leather": 230.0,
+    "velvet": 575.0,
+    "cheese": 40.0,
+    "butter": 25.0,
+    "fish": 12.0,
+    "grape": 20.0,
+    "date_fruit": 50.0,
+    "olives": 30.0,
+    "beer": 50.0,
+    "wine": 90.0,
+    "oil": 290.0,
+    "fur": 400.0
+  },
+  "workshopTypes": [
+    {
+      "id": "brewery",
+      "name": "Brewery",
+      "equipmentCost": 3000,
+      "frequency": 1.0,
+      "primaryInputs": [
+        "grain"
+      ],
+      "productions": [
+        {
+          "conversionSpeed": "3.5",
+          "inputs": [
+            "grain"
+          ],
+          "outputs": [
+            {
+              "category": "beer",
+              "count": 2
+            }
+          ]
+        }
+      ],
+      "pricedOutputBaseValue": 100.0,
+      "inputBaseValues": {
+        "grain": null
+      }
+    },
+    {
+      "id": "velvet_weavery",
+      "name": "Velvet Weavery",
+      "equipmentCost": 5000,
+      "frequency": 2.0,
+      "primaryInputs": [
+        "cotton"
+      ],
+      "productions": [
+        {
+          "conversionSpeed": "0.75",
+          "inputs": [
+            "cotton"
+          ],
+          "outputs": [
+            {
+              "category": "velvet",
+              "count": 2
+            }
+          ]
+        }
+      ],
+      "pricedOutputBaseValue": 1150.0,
+      "inputBaseValues": {
+        "cotton": 80.0
+      }
+    },
+    {
+      "id": "linen_weavery",
+      "name": "Linen Weavery",
+      "equipmentCost": 3000,
+      "frequency": 2.0,
+      "primaryInputs": [
+        "flax"
+      ],
+      "productions": [
+        {
+          "conversionSpeed": "2",
+          "inputs": [
+            "flax"
+          ],
+          "outputs": [
+            {
+              "category": "linen",
+              "count": 2
+            }
+          ]
+        }
+      ],
+      "pricedOutputBaseValue": 490.0,
+      "inputBaseValues": {
+        "flax": 15.0
+      }
+    },
+    {
+      "id": "wine_press",
+      "name": "Wine Press",
+      "equipmentCost": 3000,
+      "frequency": 2.0,
+      "primaryInputs": [
+        "grape"
+      ],
+      "productions": [
+        {
+          "conversionSpeed": "2.5",
+          "inputs": [
+            "grape"
+          ],
+          "outputs": [
+            {
+              "category": "wine",
+              "count": 2
+            }
+          ]
+        }
+      ],
+      "pricedOutputBaseValue": 180.0,
+      "inputBaseValues": {
+        "grape": 20.0
+      }
+    },
+    {
+      "id": "pottery_shop",
+      "name": "Pottery Shop",
+      "equipmentCost": 1000,
+      "frequency": 2.0,
+      "primaryInputs": [
+        "clay"
+      ],
+      "productions": [
+        {
+          "conversionSpeed": "2",
+          "inputs": [
+            "clay"
+          ],
+          "outputs": [
+            {
+              "category": "pottery",
+              "count": 2
+            }
+          ]
+        }
+      ],
+      "pricedOutputBaseValue": 420.0,
+      "inputBaseValues": {
+        "clay": 18.0
+      }
+    },
+    {
+      "id": "olive_press",
+      "name": "Olive Press",
+      "equipmentCost": 5000,
+      "frequency": 2.0,
+      "primaryInputs": [
+        "olives"
+      ],
+      "productions": [
+        {
+          "conversionSpeed": "2",
+          "inputs": [
+            "olives"
+          ],
+          "outputs": [
+            {
+              "category": "oil",
+              "count": 2
+            }
+          ]
+        }
+      ],
+      "pricedOutputBaseValue": 580.0,
+      "inputBaseValues": {
+        "olives": 30.0
+      }
+    },
+    {
+      "id": "wool_weavery",
+      "name": "Wool Weavery",
+      "equipmentCost": 1000,
+      "frequency": 2.0,
+      "primaryInputs": [
+        "wool"
+      ],
+      "productions": [
+        {
+          "conversionSpeed": "1",
+          "inputs": [
+            "wool"
+          ],
+          "outputs": [
+            {
+              "category": "garment",
+              "count": 2
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "2",
+          "inputs": [
+            "wool"
+          ],
+          "outputs": [
+            {
+              "category": "felt",
+              "count": 2
+            }
+          ]
+        }
+      ],
+      "pricedOutputBaseValue": null,
+      "inputBaseValues": {
+        "wool": 22.0
+      }
+    },
+    {
+      "id": "tannery",
+      "name": "Tannery",
+      "equipmentCost": 1000,
+      "frequency": 1.0,
+      "primaryInputs": [
+        "hides"
+      ],
+      "productions": [
+        {
+          "conversionSpeed": "2",
+          "inputs": [
+            "hides"
+          ],
+          "outputs": [
+            {
+              "category": "leather",
+              "count": 2
+            }
+          ]
+        }
+      ],
+      "pricedOutputBaseValue": 460.0,
+      "inputBaseValues": {
+        "hides": null
+      }
+    },
+    {
+      "id": "wood_WorkshopType",
+      "name": "Wood Workshop",
+      "equipmentCost": 1000,
+      "frequency": 2.0,
+      "primaryInputs": [
+        "hardwood"
+      ],
+      "productions": [
+        {
+          "conversionSpeed": "2",
+          "inputs": [
+            "hardwood"
+          ],
+          "outputs": [
+            {
+              "category": "planks",
+              "count": 2
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.33",
+          "inputs": [
+            "hardwood"
+          ],
+          "outputs": [
+            {
+              "category": "ranged_weapons",
+              "count": 3
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.5",
+          "inputs": [
+            "hardwood"
+          ],
+          "outputs": [
+            {
+              "category": "ranged_weapons_2",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.4",
+          "inputs": [
+            "hardwood"
+          ],
+          "outputs": [
+            {
+              "category": "ranged_weapons_3",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.3",
+          "inputs": [
+            "hardwood"
+          ],
+          "outputs": [
+            {
+              "category": "ranged_weapons_4",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.2",
+          "inputs": [
+            "hardwood"
+          ],
+          "outputs": [
+            {
+              "category": "ranged_weapons_5",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "1",
+          "inputs": [
+            "hardwood"
+          ],
+          "outputs": [
+            {
+              "category": "shield",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.33",
+          "inputs": [
+            "hardwood"
+          ],
+          "outputs": [
+            {
+              "category": "shield_2",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.2",
+          "inputs": [
+            "hardwood"
+          ],
+          "outputs": [
+            {
+              "category": "shield_3",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.1",
+          "inputs": [
+            "hardwood"
+          ],
+          "outputs": [
+            {
+              "category": "shield_4",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.1",
+          "inputs": [
+            "hardwood"
+          ],
+          "outputs": [
+            {
+              "category": "shield_5",
+              "count": 1
+            }
+          ]
+        }
+      ],
+      "pricedOutputBaseValue": null,
+      "inputBaseValues": {
+        "hardwood": null
+      }
+    },
+    {
+      "id": "smithy",
+      "name": "Smithy",
+      "equipmentCost": 5000,
+      "frequency": 2.0,
+      "primaryInputs": [
+        "iron"
+      ],
+      "productions": [
+        {
+          "conversionSpeed": "1",
+          "inputs": [
+            "iron"
+          ],
+          "outputs": [
+            {
+              "category": "melee_weapons",
+              "count": 2
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "1",
+          "inputs": [
+            "iron"
+          ],
+          "outputs": [
+            {
+              "category": "melee_weapons_2",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.5",
+          "inputs": [
+            "iron"
+          ],
+          "outputs": [
+            {
+              "category": "melee_weapons_3",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.2",
+          "inputs": [
+            "iron"
+          ],
+          "outputs": [
+            {
+              "category": "melee_weapons_4",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.1",
+          "inputs": [
+            "iron"
+          ],
+          "outputs": [
+            {
+              "category": "melee_weapons_5",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "1",
+          "inputs": [
+            "iron"
+          ],
+          "outputs": [
+            {
+              "category": "medium_armor",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.25",
+          "inputs": [
+            "iron"
+          ],
+          "outputs": [
+            {
+              "category": "heavy_armor",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.1",
+          "inputs": [
+            "iron"
+          ],
+          "outputs": [
+            {
+              "category": "ultra_armor",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "1.5",
+          "inputs": [
+            "iron"
+          ],
+          "outputs": [
+            {
+              "category": "tools",
+              "count": 4
+            }
+          ]
+        }
+      ],
+      "pricedOutputBaseValue": null,
+      "inputBaseValues": {
+        "iron": null
+      }
+    },
+    {
+      "id": "silversmithy",
+      "name": "Silversmith",
+      "equipmentCost": 5000,
+      "frequency": 2.0,
+      "primaryInputs": [
+        "silver"
+      ],
+      "productions": [
+        {
+          "conversionSpeed": "0.75",
+          "inputs": [
+            "silver"
+          ],
+          "outputs": [
+            {
+              "category": "jewelry",
+              "count": 2
+            }
+          ]
+        }
+      ],
+      "pricedOutputBaseValue": 1350.0,
+      "inputBaseValues": {
+        "silver": 100.0
+      }
+    }
+  ],
+  "towns": [
+    {
+      "id": "town_EN1",
+      "name": "Epicrotea",
+      "culture": "empire",
+      "xmlOwner": "clan_empire_north_2",
+      "prosperity": 5100,
+      "posX": 407.645,
+      "posY": 474.297,
+      "boundVillages": [
+        {
+          "id": "village_EN1_3",
+          "name": "Gymos",
+          "type": "fisherman",
+          "input": null,
+          "hearth": 125,
+          "distance": 25.7
+        },
+        {
+          "id": "village_EN1_1",
+          "name": "Marathea",
+          "type": "iron_mine",
+          "input": "iron",
+          "hearth": 322,
+          "distance": 26.0
+        },
+        {
+          "id": "village_EN1_2",
+          "name": "Stathymos",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 125,
+          "distance": 22.6
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 75.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 132.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 45.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 22.6,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 106.6,
+          "boundMatches": 1
+        },
+        "grape": {
+          "nearestDistance": 77.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 20.9,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 288.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 36.7,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 117.5,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 10.8,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 392.8,
+          "boundMatches": 1
+        },
+        "olives": {
+          "nearestDistance": 97.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 44.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 142.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "iron",
+        "hardwood",
+        "hides"
+      ]
+    },
+    {
+      "id": "town_A3",
+      "name": "Iyakis",
+      "culture": "aserai",
+      "xmlOwner": "clan_aserai_4",
+      "prosperity": 1800,
+      "posX": 493.53702,
+      "posY": 111.743004,
+      "boundVillages": [
+        {
+          "id": "village_A3_1",
+          "name": "Abba",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 282,
+          "distance": 21.4
+        },
+        {
+          "id": "village_A3_3",
+          "name": "Bir Seif",
+          "type": "clay_mine",
+          "input": "clay",
+          "hearth": 131,
+          "distance": 29.0
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 29.0,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 53.5,
+          "boundMatches": 1
+        },
+        "cotton": {
+          "nearestDistance": 265.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 55.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 21.4,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 246.2,
+          "boundMatches": 1
+        },
+        "grape": {
+          "nearestDistance": 161.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 256.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 190.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 272.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 46.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 169.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 194.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "grain",
+        "clay"
+      ]
+    },
+    {
+      "id": "town_A4",
+      "name": "Razih",
+      "culture": "aserai",
+      "xmlOwner": "clan_aserai_2",
+      "prosperity": 4500,
+      "posX": 615.07996,
+      "posY": 180.537,
+      "boundVillages": [
+        {
+          "id": "village_A4_4",
+          "name": "Doqa",
+          "type": "fisherman",
+          "input": null,
+          "hearth": 454,
+          "distance": 15.7
+        },
+        {
+          "id": "village_A4_2",
+          "name": "Mussum",
+          "type": "date_farm",
+          "input": null,
+          "hearth": 454,
+          "distance": 19.5
+        },
+        {
+          "id": "village_A4_1",
+          "name": "Qablab",
+          "type": "salt_mine",
+          "input": null,
+          "hearth": 502,
+          "distance": 35.8
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 66.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 172.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 86.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 67.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 179.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 158.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 190.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 133.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 93.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 179.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 121.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": []
+    },
+    {
+      "id": "town_A5",
+      "name": "Hubyar",
+      "culture": "aserai",
+      "xmlOwner": "clan_aserai_3",
+      "prosperity": 3200,
+      "posX": 560.451,
+      "posY": 107.058,
+      "boundVillages": [
+        {
+          "id": "village_A5_2",
+          "name": "Liwas",
+          "type": "desert_horse_ranch",
+          "input": null,
+          "hearth": 150,
+          "distance": 23.2
+        },
+        {
+          "id": "village_A5_1",
+          "name": "Mahloul",
+          "type": "desert_horse_ranch",
+          "input": null,
+          "hearth": 231,
+          "distance": 31.5
+        },
+        {
+          "id": "village_A5_3",
+          "name": "Waltas",
+          "type": "flax_plant",
+          "input": "flax",
+          "hearth": 155,
+          "distance": 26.5
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 38.1,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 45.1,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 261.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 26.5,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 66.6,
+          "boundMatches": 1
+        },
+        "grain": {
+          "nearestDistance": 65.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 191.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 248.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 214.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 222.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 44.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 232.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 202.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "flax",
+        "clay"
+      ]
+    },
+    {
+      "id": "town_A6",
+      "name": "Sanala",
+      "culture": "aserai",
+      "xmlOwner": "clan_aserai_1",
+      "prosperity": 4300,
+      "posX": 401.068,
+      "posY": 207.927,
+      "boundVillages": [
+        {
+          "id": "village_A6_2",
+          "name": "Hamoshawat",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 210,
+          "distance": 31.5
+        },
+        {
+          "id": "village_A6_3",
+          "name": "Jahasim",
+          "type": "fisherman",
+          "input": null,
+          "hearth": 610,
+          "distance": 13.8
+        },
+        {
+          "id": "village_A6_1",
+          "name": "Mijayit",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 330,
+          "distance": 30.4
+        },
+        {
+          "id": "village_A6_4",
+          "name": "Nahlan",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 220,
+          "distance": 47.8
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 155.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 195.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 127.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 30.4,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 212.6,
+          "boundMatches": 3
+        },
+        "grape": {
+          "nearestDistance": 83.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 194.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 114.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 231.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 78.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 58.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 150.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "grain"
+      ]
+    },
+    {
+      "id": "town_A7",
+      "name": "Askar",
+      "culture": "aserai",
+      "xmlOwner": "clan_aserai_5",
+      "prosperity": 2100,
+      "posX": 379.425,
+      "posY": 118.472,
+      "boundVillages": [
+        {
+          "id": "village_A7_2",
+          "name": "Bait Hatif",
+          "type": "desert_horse_ranch",
+          "input": null,
+          "hearth": 219,
+          "distance": 43.6
+        },
+        {
+          "id": "village_A7_3",
+          "name": "Mabwaz",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 235,
+          "distance": 34.8
+        },
+        {
+          "id": "village_A7_4",
+          "name": "Zalm",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 258,
+          "distance": 23.5
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 143.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 285.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 166.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 23.5,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 204.5,
+          "boundMatches": 2
+        },
+        "grape": {
+          "nearestDistance": 170.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 282.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 202.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 320.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 107.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 82.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 231.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "grain"
+      ]
+    },
+    {
+      "id": "town_A8",
+      "name": "Qasira",
+      "culture": "aserai",
+      "xmlOwner": "clan_aserai_6",
+      "prosperity": 3500,
+      "posX": 490.694,
+      "posY": 163.097,
+      "boundVillages": [
+        {
+          "id": "village_A8_2",
+          "name": "Abghan",
+          "type": "fisherman",
+          "input": null,
+          "hearth": 233,
+          "distance": 25.6
+        },
+        {
+          "id": "village_A8_1",
+          "name": "Ezbet Nahul",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 326,
+          "distance": 24.4
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 61.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 214.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 64.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 24.4,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 146.8,
+          "boundMatches": 1
+        },
+        "grape": {
+          "nearestDistance": 110.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 205.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 139.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 250.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 46.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 148.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 144.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "grain"
+      ]
+    },
+    {
+      "id": "town_V1",
+      "name": "Sargot",
+      "culture": "vlandia",
+      "xmlOwner": "clan_vlandia_1",
+      "prosperity": 4500,
+      "posX": 210.378,
+      "posY": 383.893,
+      "boundVillages": [
+        {
+          "id": "village_V1_1",
+          "name": "Calioc",
+          "type": "flax_plant",
+          "input": "flax",
+          "hearth": 132,
+          "distance": 24.9
+        },
+        {
+          "id": "village_V1_2",
+          "name": "Etirfurd",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 101,
+          "distance": 23.3
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 53.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 287.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 24.9,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 58.8,
+          "boundMatches": 1
+        },
+        "grain": {
+          "nearestDistance": 23.3,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 216.6,
+          "boundMatches": 1
+        },
+        "grape": {
+          "nearestDistance": 57.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 104.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 62.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 38.4,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 160.3,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 26.5,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 264.4,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 101.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 47.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "olives",
+        "grain",
+        "iron"
+      ]
+    },
+    {
+      "id": "town_V2",
+      "name": "Ocs Hall",
+      "culture": "vlandia",
+      "xmlOwner": "clan_vlandia_7",
+      "prosperity": 4200,
+      "posX": 181.785,
+      "posY": 495.34802,
+      "boundVillages": [
+        {
+          "id": "village_V2_3",
+          "name": "Fregian",
+          "type": "flax_plant",
+          "input": "flax",
+          "hearth": 347,
+          "distance": 33.2
+        },
+        {
+          "id": "village_V2_1",
+          "name": "Mareiven",
+          "type": "lumberjack",
+          "input": "hardwood",
+          "hearth": 216,
+          "distance": 11.8
+        },
+        {
+          "id": "village_V2_2",
+          "name": "Oritan",
+          "type": "clay_mine",
+          "input": "clay",
+          "hearth": 347,
+          "distance": 15.9
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 15.9,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 323.7,
+          "boundMatches": 1
+        },
+        "cotton": {
+          "nearestDistance": 337.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 33.2,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 130.5,
+          "boundMatches": 1
+        },
+        "grain": {
+          "nearestDistance": 23.6,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 203.4,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 23.8,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 204.3,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 11.8,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 135.9,
+          "boundMatches": 1
+        },
+        "hides": {
+          "nearestDistance": 63.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 59.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 81.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 48.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 108.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "clay",
+        "grape",
+        "grain"
+      ]
+    },
+    {
+      "id": "town_V3",
+      "name": "Pravend",
+      "culture": "vlandia",
+      "xmlOwner": "clan_vlandia_2",
+      "prosperity": 3200,
+      "posX": 139.205,
+      "posY": 475.542,
+      "boundVillages": [
+        {
+          "id": "village_V3_3",
+          "name": "Larnac",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 360,
+          "distance": 19.9
+        },
+        {
+          "id": "village_V3_4",
+          "name": "Palisont",
+          "type": "vineyard",
+          "input": "grape",
+          "hearth": 360,
+          "distance": 26.8
+        },
+        {
+          "id": "village_V3_2",
+          "name": "Rulund",
+          "type": "swine_farm",
+          "input": "hides",
+          "hearth": 112,
+          "distance": 23.6
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 58.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 372.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 21.1,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 168.9,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 19.9,
+          "nearbyVillages": 3,
+          "nearbyWeightedHearth": 419.2,
+          "boundMatches": 1
+        },
+        "grape": {
+          "nearestDistance": 26.8,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 292.6,
+          "boundMatches": 1
+        },
+        "hardwood": {
+          "nearestDistance": 51.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 23.6,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 51.4,
+          "boundMatches": 1
+        },
+        "iron": {
+          "nearestDistance": 70.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 50.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 94.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 64.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "grain",
+        "grape",
+        "flax"
+      ]
+    },
+    {
+      "id": "town_V5",
+      "name": "Galend",
+      "culture": "vlandia",
+      "xmlOwner": "clan_vlandia_1",
+      "prosperity": 1900,
+      "posX": 107.5,
+      "posY": 411.689,
+      "boundVillages": [
+        {
+          "id": "village_V5_1",
+          "name": "Furbec",
+          "type": "vineyard",
+          "input": "grape",
+          "hearth": 488,
+          "distance": 18.8
+        },
+        {
+          "id": "village_V5_2",
+          "name": "Meroc",
+          "type": "fisherman",
+          "input": null,
+          "hearth": 527,
+          "distance": 23.9
+        },
+        {
+          "id": "village_V5_3",
+          "name": "Nogrent",
+          "type": "sheep_farm",
+          "input": "wool",
+          "hearth": 211,
+          "distance": 14.1
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 112.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 392.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 81.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 40.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 18.8,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 251.8,
+          "boundMatches": 1
+        },
+        "hardwood": {
+          "nearestDistance": 110.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 45.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 95.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 29.0,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 220.6,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 159.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 14.1,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 123.7,
+          "boundMatches": 1
+        }
+      },
+      "strongestLocalInputs": [
+        "grape",
+        "olives",
+        "wool"
+      ]
+    },
+    {
+      "id": "town_V6",
+      "name": "Jaculan",
+      "culture": "vlandia",
+      "xmlOwner": "clan_vlandia_3",
+      "prosperity": 4000,
+      "posX": 149.91,
+      "posY": 392.82602,
+      "boundVillages": [
+        {
+          "id": "village_V6_3",
+          "name": "Alorstan",
+          "type": "olive_trees",
+          "input": "olives",
+          "hearth": 157,
+          "distance": 12.4
+        },
+        {
+          "id": "village_V6_1",
+          "name": "Arromanc",
+          "type": "olive_trees",
+          "input": "olives",
+          "hearth": 120,
+          "distance": 27.3
+        },
+        {
+          "id": "village_V6_4",
+          "name": "Chornad",
+          "type": "swine_farm",
+          "input": "hides",
+          "hearth": 157,
+          "distance": 14.9
+        },
+        {
+          "id": "village_V6_2",
+          "name": "Mot",
+          "type": "olive_trees",
+          "input": "olives",
+          "hearth": 615,
+          "distance": 39.1
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 80.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 348.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 36.7,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 46.5,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 56.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 29.3,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 198.1,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 101.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 14.9,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 90.0,
+          "boundMatches": 1
+        },
+        "iron": {
+          "nearestDistance": 67.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 12.4,
+          "nearbyVillages": 5,
+          "nearbyWeightedHearth": 727.4,
+          "boundMatches": 3
+        },
+        "silver": {
+          "nearestDistance": 149.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 58.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "olives",
+        "grape",
+        "hides"
+      ]
+    },
+    {
+      "id": "town_V7",
+      "name": "Charas",
+      "culture": "vlandia",
+      "xmlOwner": "clan_vlandia_4",
+      "prosperity": 3000,
+      "posX": 174.27101,
+      "posY": 336.30298,
+      "boundVillages": [
+        {
+          "id": "village_V7_1",
+          "name": "Savinth",
+          "type": "vlandian_horse_ranch",
+          "input": null,
+          "hearth": 680,
+          "distance": 25.5
+        },
+        {
+          "id": "village_V7_2",
+          "name": "Vesin",
+          "type": "olive_trees",
+          "input": "olives",
+          "hearth": 169,
+          "distance": 12.8
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 109.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 326.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 56.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 82.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 82.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 150.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 74.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 98.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 12.8,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 144.1,
+          "boundMatches": 1
+        },
+        "silver": {
+          "nearestDistance": 132.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 100.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "olives"
+      ]
+    },
+    {
+      "id": "town_V8",
+      "name": "Ostican",
+      "culture": "vlandia",
+      "xmlOwner": "clan_vlandia_8",
+      "prosperity": 3900,
+      "posX": 135.09001,
+      "posY": 547.52,
+      "boundVillages": [
+        {
+          "id": "village_V8_2",
+          "name": "Cananc",
+          "type": "swine_farm",
+          "input": "hides",
+          "hearth": 340,
+          "distance": 34.1
+        },
+        {
+          "id": "village_V8_1",
+          "name": "Horsger",
+          "type": "vlandian_horse_ranch",
+          "input": null,
+          "hearth": 454,
+          "distance": 17.7
+        },
+        {
+          "id": "village_V8_3",
+          "name": "Remental",
+          "type": "trapper",
+          "input": null,
+          "hearth": 683,
+          "distance": 17.9
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 26.4,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 275.6,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 400.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 46.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 47.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 53.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 81.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 34.1,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 125.7,
+          "boundMatches": 1
+        },
+        "iron": {
+          "nearestDistance": 28.3,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 202.5,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 121.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 88.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 128.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "clay",
+        "iron",
+        "hides"
+      ]
+    },
+    {
+      "id": "town_V9",
+      "name": "Rovalt",
+      "culture": "vlandia",
+      "xmlOwner": "clan_vlandia_6",
+      "prosperity": 2800,
+      "posX": 179.50099,
+      "posY": 548.785,
+      "boundVillages": [
+        {
+          "id": "village_V9_1",
+          "name": "Alantas",
+          "type": "iron_mine",
+          "input": "iron",
+          "hearth": 489,
+          "distance": 18.0
+        },
+        {
+          "id": "village_V9_2",
+          "name": "Halisvust",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 282,
+          "distance": 15.9
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 32.9,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 360.3,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 361.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 42.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 15.9,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 157.0,
+          "boundMatches": 1
+        },
+        "grape": {
+          "nearestDistance": 29.7,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 68.4,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 63.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 43.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 18.0,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 257.3,
+          "boundMatches": 1
+        },
+        "olives": {
+          "nearestDistance": 131.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 47.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 148.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "clay",
+        "iron",
+        "grain"
+      ]
+    },
+    {
+      "id": "town_B1",
+      "name": "Marunath",
+      "culture": "battania",
+      "xmlOwner": "clan_battania_1",
+      "prosperity": 5000,
+      "posX": 291.2,
+      "posY": 442.757,
+      "boundVillages": [
+        {
+          "id": "village_B1_4",
+          "name": "Ath Cafal",
+          "type": "clay_mine",
+          "input": "clay",
+          "hearth": 374,
+          "distance": 20.5
+        },
+        {
+          "id": "village_B1_3",
+          "name": "Beglomuar",
+          "type": "iron_mine",
+          "input": "iron",
+          "hearth": 480,
+          "distance": 12.0
+        },
+        {
+          "id": "village_B1_1",
+          "name": "Dalmengus",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 131,
+          "distance": 22.4
+        },
+        {
+          "id": "village_B1_2",
+          "name": "Ebereth",
+          "type": "vineyard",
+          "input": "grape",
+          "hearth": 490,
+          "distance": 18.8
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 20.5,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 299.1,
+          "boundMatches": 1
+        },
+        "cotton": {
+          "nearestDistance": 217.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 33.6,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 122.4,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 22.4,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 61.8,
+          "boundMatches": 1
+        },
+        "grape": {
+          "nearestDistance": 18.8,
+          "nearbyVillages": 3,
+          "nearbyWeightedHearth": 514.4,
+          "boundMatches": 1
+        },
+        "hardwood": {
+          "nearestDistance": 32.8,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 50.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 33.8,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 237.4,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 12.0,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 299.7,
+          "boundMatches": 1
+        },
+        "olives": {
+          "nearestDistance": 63.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 76.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 59.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "grape",
+        "iron",
+        "clay"
+      ]
+    },
+    {
+      "id": "town_B2",
+      "name": "Dunglanys",
+      "culture": "battania",
+      "xmlOwner": "clan_battania_2",
+      "prosperity": 4000,
+      "posX": 266.398,
+      "posY": 483.399,
+      "boundVillages": [
+        {
+          "id": "village_B2_1",
+          "name": "Diantogmail",
+          "type": "clay_mine",
+          "input": "clay",
+          "hearth": 275,
+          "distance": 19.9
+        },
+        {
+          "id": "village_B2_2",
+          "name": "Glenlithrig",
+          "type": "lumberjack",
+          "input": "hardwood",
+          "hearth": 529,
+          "distance": 21.1
+        },
+        {
+          "id": "village_B2_3",
+          "name": "Morihig",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 442,
+          "distance": 20.6
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 19.9,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 137.9,
+          "boundMatches": 1
+        },
+        "cotton": {
+          "nearestDistance": 254.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 54.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 17.4,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 280.7,
+          "boundMatches": 1
+        },
+        "grape": {
+          "nearestDistance": 10.6,
+          "nearbyVillages": 3,
+          "nearbyWeightedHearth": 832.9,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 21.1,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 316.6,
+          "boundMatches": 1
+        },
+        "hides": {
+          "nearestDistance": 36.6,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 112.8,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 58.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 109.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 62.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 90.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "grape",
+        "hardwood",
+        "grain"
+      ]
+    },
+    {
+      "id": "town_B3",
+      "name": "Car Banseth",
+      "culture": "battania",
+      "xmlOwner": "clan_battania_3",
+      "prosperity": 2200,
+      "posX": 255.38701,
+      "posY": 515.614,
+      "boundVillages": [
+        {
+          "id": "village_B3_1",
+          "name": "Bog Beth",
+          "type": "trapper",
+          "input": null,
+          "hearth": 550,
+          "distance": 41.0
+        },
+        {
+          "id": "village_B3_2",
+          "name": "Geunat Nal",
+          "type": "trapper",
+          "input": null,
+          "hearth": 250,
+          "distance": 12.5
+        },
+        {
+          "id": "village_B3_3",
+          "name": "Tor Leiad",
+          "type": "lumberjack",
+          "input": "hardwood",
+          "hearth": 147,
+          "distance": 23.2
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 41.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 279.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 27.9,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 179.3,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 24.0,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 93.8,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 27.0,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 344.6,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 18.0,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 346.6,
+          "boundMatches": 1
+        },
+        "hides": {
+          "nearestDistance": 21.2,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 72.7,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 91.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 126.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 36.5,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 38.9,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 121.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "hardwood",
+        "grape",
+        "flax"
+      ]
+    },
+    {
+      "id": "town_B4",
+      "name": "Seonon",
+      "culture": "battania",
+      "xmlOwner": "clan_battania_4",
+      "prosperity": 2400,
+      "posX": 329.92,
+      "posY": 474.32,
+      "boundVillages": [
+        {
+          "id": "village_B4_2",
+          "name": "Andurn",
+          "type": "lumberjack",
+          "input": "hardwood",
+          "hearth": 145,
+          "distance": 17.4
+        },
+        {
+          "id": "village_B4_1",
+          "name": "Bryn Glas",
+          "type": "vineyard",
+          "input": "grape",
+          "hearth": 603,
+          "distance": 9.8
+        },
+        {
+          "id": "village_B4_3",
+          "name": "Mag Arba",
+          "type": "flax_plant",
+          "input": "flax",
+          "hearth": 328,
+          "distance": 16.4
+        },
+        {
+          "id": "village_B4_4",
+          "name": "Swenryn",
+          "type": "battanian_horse_ranch",
+          "input": null,
+          "hearth": 389,
+          "distance": 33.9
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 31.7,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 134.3,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 194.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 16.4,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 180.4,
+          "boundMatches": 1
+        },
+        "grain": {
+          "nearestDistance": 29.0,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 53.5,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 9.8,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 404.5,
+          "boundMatches": 1
+        },
+        "hardwood": {
+          "nearestDistance": 17.4,
+          "nearbyVillages": 3,
+          "nearbyWeightedHearth": 491.6,
+          "boundMatches": 1
+        },
+        "hides": {
+          "nearestDistance": 56.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 48.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 71.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 34.7,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 73.5,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 108.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "hardwood",
+        "grape",
+        "flax"
+      ]
+    },
+    {
+      "id": "town_B5",
+      "name": "Pen Cannoc",
+      "culture": "battania",
+      "xmlOwner": "clan_battania_5",
+      "prosperity": 3800,
+      "posX": 231.631,
+      "posY": 451.187,
+      "boundVillages": [
+        {
+          "id": "village_B5_1",
+          "name": "Durn",
+          "type": "clay_mine",
+          "input": "clay",
+          "hearth": 530,
+          "distance": 20.3
+        },
+        {
+          "id": "village_B5_3",
+          "name": "Fenon Etir",
+          "type": "iron_mine",
+          "input": "iron",
+          "hearth": 468,
+          "distance": 35.9
+        },
+        {
+          "id": "village_B5_2",
+          "name": "Gainseth",
+          "type": "clay_mine",
+          "input": "clay",
+          "hearth": 473,
+          "distance": 26.6
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 20.3,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 465.9,
+          "boundMatches": 2
+        },
+        "cotton": {
+          "nearestDistance": 276.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 75.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 26.9,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 356.1,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 16.5,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 153.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 47.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 21.4,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 154.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 34.9,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 263.8,
+          "boundMatches": 1
+        },
+        "olives": {
+          "nearestDistance": 62.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 74.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 62.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "clay",
+        "grain",
+        "iron"
+      ]
+    },
+    {
+      "id": "town_K1",
+      "name": "Baltakhand",
+      "culture": "khuzait",
+      "xmlOwner": "clan_khuzait_2",
+      "prosperity": 1800,
+      "posX": 732.504,
+      "posY": 536.542,
+      "boundVillages": [
+        {
+          "id": "village_K1_4",
+          "name": "Asalig",
+          "type": "steppe_horse_ranch",
+          "input": null,
+          "hearth": 321,
+          "distance": 22.4
+        },
+        {
+          "id": "village_K1_1",
+          "name": "Fisnar",
+          "type": "sheep_farm",
+          "input": "wool",
+          "hearth": 152,
+          "distance": 24.1
+        },
+        {
+          "id": "village_K1_2",
+          "name": "Ulaan",
+          "type": "flax_plant",
+          "input": "flax",
+          "hearth": 224,
+          "distance": 31.5
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 52.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 98.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 31.5,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 87.0,
+          "boundMatches": 1
+        },
+        "grain": {
+          "nearestDistance": 31.9,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 78.6,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 382.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 49.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 14.2,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 198.3,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 49.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 414.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 121.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 24.1,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 68.9,
+          "boundMatches": 1
+        }
+      },
+      "strongestLocalInputs": [
+        "hides",
+        "flax",
+        "grain"
+      ]
+    },
+    {
+      "id": "town_K2",
+      "name": "Akkalat",
+      "culture": "khuzait",
+      "xmlOwner": "clan_khuzait_4",
+      "prosperity": 1700,
+      "posX": 726.701,
+      "posY": 372.70398,
+      "boundVillages": [
+        {
+          "id": "village_K2_1",
+          "name": "Karakalat",
+          "type": "steppe_horse_ranch",
+          "input": null,
+          "hearth": 216,
+          "distance": 36.3
+        },
+        {
+          "id": "village_K2_2",
+          "name": "Tismil",
+          "type": "sheep_farm",
+          "input": "wool",
+          "hearth": 162,
+          "distance": 18.7
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 50.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 63.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 81.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 45.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 287.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 66.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 56.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 27.7,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 81.3,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 304.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 48.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 18.7,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 174.6,
+          "boundMatches": 1
+        }
+      },
+      "strongestLocalInputs": [
+        "wool",
+        "iron"
+      ]
+    },
+    {
+      "id": "town_K3",
+      "name": "Makeb",
+      "culture": "khuzait",
+      "xmlOwner": "clan_khuzait_1",
+      "prosperity": 3700,
+      "posX": 685.692,
+      "posY": 480.05603,
+      "boundVillages": [
+        {
+          "id": "village_K3_2",
+          "name": "Hanekhy",
+          "type": "iron_mine",
+          "input": "iron",
+          "hearth": 139,
+          "distance": 30.1
+        },
+        {
+          "id": "village_K3_3",
+          "name": "Mazen",
+          "type": "fisherman",
+          "input": null,
+          "hearth": 178,
+          "distance": 15.1
+        },
+        {
+          "id": "village_K3_1",
+          "name": "Shapeshte",
+          "type": "salt_mine",
+          "input": null,
+          "hearth": 212,
+          "distance": 15.7
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 54.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 39.4,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 114.5,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 33.5,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 157.9,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 41.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 310.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 24.3,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 210.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 27.9,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 92.7,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 30.1,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 55.5,
+          "boundMatches": 1
+        },
+        "olives": {
+          "nearestDistance": 353.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 66.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 38.6,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 44.3,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "hardwood",
+        "flax",
+        "cotton"
+      ]
+    },
+    {
+      "id": "town_K4",
+      "name": "Ortongard",
+      "culture": "khuzait",
+      "xmlOwner": "clan_khuzait_3",
+      "prosperity": 3200,
+      "posX": 745.826,
+      "posY": 448.187,
+      "boundVillages": [
+        {
+          "id": "village_K4_3",
+          "name": "Mivanjan",
+          "type": "sheep_farm",
+          "input": "wool",
+          "hearth": 204,
+          "distance": 35.4
+        },
+        {
+          "id": "village_K4_2",
+          "name": "Ransam",
+          "type": "steppe_horse_ranch",
+          "input": null,
+          "hearth": 108,
+          "distance": 32.8
+        },
+        {
+          "id": "village_K4_4",
+          "name": "Urunjan",
+          "type": "cattle_farm",
+          "input": "hides",
+          "hearth": 159,
+          "distance": 25.1
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 36.8,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 127.9,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 106.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 91.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 68.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 338.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 19.9,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 185.2,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 25.1,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 70.6,
+          "boundMatches": 1
+        },
+        "iron": {
+          "nearestDistance": 53.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 376.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 48.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 35.4,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 73.6,
+          "boundMatches": 1
+        }
+      },
+      "strongestLocalInputs": [
+        "hardwood",
+        "clay",
+        "wool"
+      ]
+    },
+    {
+      "id": "town_A2",
+      "name": "Husn Fulq",
+      "culture": "aserai",
+      "xmlOwner": "clan_aserai_2",
+      "prosperity": 4200,
+      "posX": 686.263,
+      "posY": 234.34401,
+      "boundVillages": [
+        {
+          "id": "village_A2_2",
+          "name": "Abu Khih",
+          "type": "date_farm",
+          "input": null,
+          "hearth": 297,
+          "distance": 37.8
+        },
+        {
+          "id": "village_A2_3",
+          "name": "Hoqqa",
+          "type": "desert_horse_ranch",
+          "input": null,
+          "hearth": 243,
+          "distance": 42.3
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 44.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 110.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 175.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 13.1,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 72.5,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 230.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 89.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 186.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 44.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 182.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 140.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 63.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "grain"
+      ]
+    },
+    {
+      "id": "town_K5",
+      "name": "Chaikand",
+      "culture": "khuzait",
+      "xmlOwner": "clan_khuzait_1",
+      "prosperity": 3900,
+      "posX": 684.81104,
+      "posY": 421.592,
+      "boundVillages": [
+        {
+          "id": "village_K5_3",
+          "name": "Ispantar",
+          "type": "sheep_farm",
+          "input": "wool",
+          "hearth": 327,
+          "distance": 26.5
+        },
+        {
+          "id": "village_K5_2",
+          "name": "Okhutan",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 326,
+          "distance": 15.4
+        },
+        {
+          "id": "village_K5_4",
+          "name": "Pabastan",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 239,
+          "distance": 19.5
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 37.7,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 52.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 44.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 25.5,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 112.6,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 15.4,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 305.1,
+          "boundMatches": 2
+        },
+        "grape": {
+          "nearestDistance": 272.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 56.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 45.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 37.9,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 67.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 321.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 24.1,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 59.8,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 20.9,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 204.2,
+          "boundMatches": 1
+        }
+      },
+      "strongestLocalInputs": [
+        "grain",
+        "wool",
+        "flax"
+      ]
+    },
+    {
+      "id": "town_A1",
+      "name": "Quyaz",
+      "culture": "aserai",
+      "xmlOwner": "clan_aserai_1",
+      "prosperity": 4000,
+      "posX": 299.55298,
+      "posY": 264.853,
+      "boundVillages": [
+        {
+          "id": "village_A1_2",
+          "name": "Baq",
+          "type": "olive_trees",
+          "input": "olives",
+          "hearth": 235,
+          "distance": 23.4
+        },
+        {
+          "id": "village_A1_4",
+          "name": "Hiblet",
+          "type": "date_farm",
+          "input": null,
+          "hearth": 183,
+          "distance": 39.2
+        },
+        {
+          "id": "village_A1_1",
+          "name": "Tasheba",
+          "type": "fisherman",
+          "input": null,
+          "hearth": 300,
+          "distance": 17.1
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 173.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 228.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 169.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 93.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 65.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 151.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 121.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 164.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 23.4,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 163.3,
+          "boundMatches": 1
+        },
+        "silver": {
+          "nearestDistance": 85.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 135.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "olives"
+      ]
+    },
+    {
+      "id": "town_S6",
+      "name": "Sibir",
+      "culture": "sturgia",
+      "xmlOwner": "clan_sturgia_6",
+      "prosperity": 1900,
+      "posX": 549.771,
+      "posY": 586.259,
+      "boundVillages": [
+        {
+          "id": "village_S6_3",
+          "name": "Alebat",
+          "type": "lumberjack",
+          "input": "hardwood",
+          "hearth": 201,
+          "distance": 20.4
+        },
+        {
+          "id": "village_S6_1",
+          "name": "Kvol",
+          "type": "cattle_farm",
+          "input": "hides",
+          "hearth": 508,
+          "distance": 23.3
+        },
+        {
+          "id": "village_S6_2",
+          "name": "Radakmed",
+          "type": "trapper",
+          "input": null,
+          "hearth": 339,
+          "distance": 14.1
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 216.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 101.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 120.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 82.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 250.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 20.4,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 99.5,
+          "boundMatches": 1
+        },
+        "hides": {
+          "nearestDistance": 23.3,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 343.0,
+          "boundMatches": 1
+        },
+        "iron": {
+          "nearestDistance": 96.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 278.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 140.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 112.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "hides",
+        "hardwood"
+      ]
+    },
+    {
+      "id": "town_EN2",
+      "name": "Diathma",
+      "culture": "empire",
+      "xmlOwner": "clan_empire_north_1",
+      "prosperity": 4700,
+      "posX": 465.971,
+      "posY": 475.17,
+      "boundVillages": [
+        {
+          "id": "village_EN2_1",
+          "name": "Alosea",
+          "type": "fisherman",
+          "input": null,
+          "hearth": 532,
+          "distance": 13.0
+        },
+        {
+          "id": "village_EN2_2",
+          "name": "Jeracos",
+          "type": "silver_mine",
+          "input": "silver",
+          "hearth": 705,
+          "distance": 28.5
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 131.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 79.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 74.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 40.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 135.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 53.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 42.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 48.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 144.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 28.5,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 290.7,
+          "boundMatches": 1
+        },
+        "wool": {
+          "nearestDistance": 124.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "silver"
+      ]
+    },
+    {
+      "id": "town_EN3",
+      "name": "Saneopa",
+      "culture": "empire",
+      "xmlOwner": "clan_empire_north_3",
+      "prosperity": 4600,
+      "posX": 513.339,
+      "posY": 419.099,
+      "boundVillages": [
+        {
+          "id": "village_EN3_3",
+          "name": "Crios",
+          "type": "europe_horse_ranch",
+          "input": null,
+          "hearth": 145,
+          "distance": 27.5
+        },
+        {
+          "id": "village_EN3_1",
+          "name": "Enoisa",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 275,
+          "distance": 21.4
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 106.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 37.7,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 215.1,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 121.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 15.3,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 258.2,
+          "boundMatches": 1
+        },
+        "grape": {
+          "nearestDistance": 153.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 51.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 32.6,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 247.8,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 108.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 173.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 46.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 69.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "grain",
+        "hides",
+        "cotton"
+      ]
+    },
+    {
+      "id": "town_EN4",
+      "name": "Argoron",
+      "culture": "empire",
+      "xmlOwner": "clan_empire_north_1",
+      "prosperity": 2800,
+      "posX": 534.622,
+      "posY": 495.80402,
+      "boundVillages": [
+        {
+          "id": "village_EN4_2",
+          "name": "Alatys",
+          "type": "fisherman",
+          "input": null,
+          "hearth": 646,
+          "distance": 15.3
+        },
+        {
+          "id": "village_EN4_4",
+          "name": "Hetania",
+          "type": "lumberjack",
+          "input": "hardwood",
+          "hearth": 346,
+          "distance": 28.3
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 172.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 50.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 97.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 87.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 206.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 28.3,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 143.2,
+          "boundMatches": 1
+        },
+        "hides": {
+          "nearestDistance": 47.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 119.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 215.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 57.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 102.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "hardwood"
+      ]
+    },
+    {
+      "id": "town_EN5",
+      "name": "Myzea",
+      "culture": "empire",
+      "xmlOwner": "clan_empire_north_5",
+      "prosperity": 3900,
+      "posX": 604.17303,
+      "posY": 426.101,
+      "boundVillages": [
+        {
+          "id": "village_EN5_2",
+          "name": "Orthra",
+          "type": "europe_horse_ranch",
+          "input": null,
+          "hearth": 305,
+          "distance": 34.2
+        },
+        {
+          "id": "village_EN5_4",
+          "name": "Samatha",
+          "type": "silk_plant",
+          "input": "cotton",
+          "hearth": 170,
+          "distance": 18.6
+        },
+        {
+          "id": "village_EN5_1",
+          "name": "Vealos",
+          "type": "europe_horse_ranch",
+          "input": null,
+          "hearth": 221,
+          "distance": 40.0
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 84.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 18.6,
+          "nearbyVillages": 3,
+          "nearbyWeightedHearth": 390.6,
+          "boundMatches": 1
+        },
+        "flax": {
+          "nearestDistance": 55.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 68.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 214.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 57.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 50.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 113.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 264.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 69.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 31.1,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 262.3,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "cotton",
+        "wool"
+      ]
+    },
+    {
+      "id": "town_EN6",
+      "name": "Amprela",
+      "culture": "empire",
+      "xmlOwner": "clan_empire_north_4",
+      "prosperity": 2300,
+      "posX": 620.34204,
+      "posY": 483.919,
+      "boundVillages": [
+        {
+          "id": "village_EN6_1",
+          "name": "Avasinton",
+          "type": "silk_plant",
+          "input": "cotton",
+          "hearth": 340,
+          "distance": 27.2
+        },
+        {
+          "id": "village_EN6_2",
+          "name": "Boreagora",
+          "type": "flax_plant",
+          "input": "flax",
+          "hearth": 411,
+          "distance": 19.1
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 114.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 27.2,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 358.6,
+          "boundMatches": 1
+        },
+        "flax": {
+          "nearestDistance": 19.1,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 364.8,
+          "boundMatches": 1
+        },
+        "grain": {
+          "nearestDistance": 65.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 268.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 33.8,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 157.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 44.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 93.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 291.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 110.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 76.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "flax",
+        "cotton",
+        "hardwood"
+      ]
+    },
+    {
+      "id": "town_EW1",
+      "name": "Lageta",
+      "culture": "empire",
+      "xmlOwner": "clan_empire_west_3",
+      "prosperity": 5200,
+      "posX": 315.28702,
+      "posY": 397.114,
+      "boundVillages": [
+        {
+          "id": "village_EW1_2",
+          "name": "Montos",
+          "type": "lumberjack",
+          "input": "hardwood",
+          "hearth": 132,
+          "distance": 19.7
+        },
+        {
+          "id": "village_EW1_1",
+          "name": "Primessos",
+          "type": "swine_farm",
+          "input": "hides",
+          "hearth": 333,
+          "distance": 20.3
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 52.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 183.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 66.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 38.0,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 105.9,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 23.1,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 227.7,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 19.7,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 66.5,
+          "boundMatches": 1
+        },
+        "hides": {
+          "nearestDistance": 20.3,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 165.3,
+          "boundMatches": 1
+        },
+        "iron": {
+          "nearestDistance": 41.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 25.9,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 151.1,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 48.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 58.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "grape",
+        "hides",
+        "olives"
+      ]
+    },
+    {
+      "id": "town_EW2",
+      "name": "Zeonica",
+      "culture": "empire",
+      "xmlOwner": "clan_empire_west_1",
+      "prosperity": 4500,
+      "posX": 412.41,
+      "posY": 287.631,
+      "boundVillages": [
+        {
+          "id": "village_EW2_3",
+          "name": "Alsasos",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 272,
+          "distance": 31.0
+        },
+        {
+          "id": "village_EW2_2",
+          "name": "Neocorys",
+          "type": "europe_horse_ranch",
+          "input": null,
+          "hearth": 192,
+          "distance": 39.6
+        },
+        {
+          "id": "village_EW2_4",
+          "name": "Zeocorys",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 143,
+          "distance": 22.0
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 139.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 124.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 78.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 22.0,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 174.7,
+          "boundMatches": 2
+        },
+        "grape": {
+          "nearestDistance": 21.8,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 261.4,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 128.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 56.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 153.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 118.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 116.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 93.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "grape",
+        "grain"
+      ]
+    },
+    {
+      "id": "town_EW3",
+      "name": "Jalmarys",
+      "culture": "empire",
+      "xmlOwner": "clan_empire_west_1",
+      "prosperity": 2700,
+      "posX": 376.986,
+      "posY": 341.692,
+      "boundVillages": [
+        {
+          "id": "village_EW3_2",
+          "name": "Aegosca",
+          "type": "europe_horse_ranch",
+          "input": null,
+          "hearth": 427,
+          "distance": 19.0
+        },
+        {
+          "id": "village_EW3_3",
+          "name": "Dradios",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 501,
+          "distance": 29.8
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 109.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 126.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 120.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 29.8,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 499.8,
+          "boundMatches": 1
+        },
+        "grape": {
+          "nearestDistance": 39.8,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 201.6,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 99.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 72.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 96.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 71.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 71.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 104.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "grain",
+        "grape"
+      ]
+    },
+    {
+      "id": "town_EW4",
+      "name": "Ortysia",
+      "culture": "empire",
+      "xmlOwner": "clan_empire_west_2",
+      "prosperity": 5600,
+      "posX": 303.859,
+      "posY": 331.889,
+      "boundVillages": [
+        {
+          "id": "village_EW4_1",
+          "name": "Arpotis",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 825,
+          "distance": 43.6
+        },
+        {
+          "id": "village_EW4_4",
+          "name": "Garengolia",
+          "type": "silver_mine",
+          "input": "silver",
+          "hearth": 395,
+          "distance": 18.0
+        },
+        {
+          "id": "village_EW4_3",
+          "name": "Vinela",
+          "type": "fisherman",
+          "input": null,
+          "hearth": 655,
+          "distance": 37.2
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 109.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 199.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 131.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 43.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 1
+        },
+        "grape": {
+          "nearestDistance": 55.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 84.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 55.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 104.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 77.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 18.0,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 208.1,
+          "boundMatches": 1
+        },
+        "wool": {
+          "nearestDistance": 77.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "silver"
+      ]
+    },
+    {
+      "id": "town_EW5",
+      "name": "Amitatys",
+      "culture": "empire",
+      "xmlOwner": "clan_empire_west_4",
+      "prosperity": 4400,
+      "posX": 441.84,
+      "posY": 352.923,
+      "boundVillages": [
+        {
+          "id": "village_EW5_1",
+          "name": "Elipa",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 187,
+          "distance": 22.2
+        },
+        {
+          "id": "village_EW5_2",
+          "name": "Phasos",
+          "type": "europe_horse_ranch",
+          "input": null,
+          "hearth": 187,
+          "distance": 34.5
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 120.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 61.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 72.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 22.2,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 167.7,
+          "boundMatches": 1
+        },
+        "grape": {
+          "nearestDistance": 65.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 72.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 58.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 103.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 113.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 117.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 39.0,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 45.1,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "grain",
+        "wool"
+      ]
+    },
+    {
+      "id": "town_EW6",
+      "name": "Rhotae",
+      "culture": "empire",
+      "xmlOwner": "clan_empire_west_5",
+      "prosperity": 4900,
+      "posX": 390.118,
+      "posY": 393.159,
+      "boundVillages": [
+        {
+          "id": "village_EW6_1",
+          "name": "Carphenion",
+          "type": "cattle_farm",
+          "input": "hides",
+          "hearth": 104,
+          "distance": 19.5
+        },
+        {
+          "id": "village_EW6_4",
+          "name": "Leblenion",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 339,
+          "distance": 38.2
+        },
+        {
+          "id": "village_EW6_3",
+          "name": "Thersenion",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 267,
+          "distance": 15.0
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 72.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 109.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 101.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 15.0,
+          "nearbyVillages": 3,
+          "nearbyWeightedHearth": 476.9,
+          "boundMatches": 2
+        },
+        "grape": {
+          "nearestDistance": 60.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 83.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 19.5,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 52.6,
+          "boundMatches": 1
+        },
+        "iron": {
+          "nearestDistance": 45.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 50.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 78.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 99.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "grain",
+        "hides"
+      ]
+    },
+    {
+      "id": "town_ES1",
+      "name": "Danustica",
+      "culture": "empire",
+      "xmlOwner": "clan_empire_south_3",
+      "prosperity": 4900,
+      "posX": 661.191,
+      "posY": 276.466,
+      "boundVillages": [
+        {
+          "id": "village_ES1_4",
+          "name": "Erebulos",
+          "type": "clay_mine",
+          "input": "clay",
+          "hearth": 231,
+          "distance": 32.4
+        },
+        {
+          "id": "village_ES1_2",
+          "name": "Polisia",
+          "type": "salt_mine",
+          "input": null,
+          "hearth": 218,
+          "distance": 19.9
+        },
+        {
+          "id": "village_ES1_3",
+          "name": "Tegresos",
+          "type": "sheep_farm",
+          "input": "wool",
+          "hearth": 231,
+          "distance": 16.6
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 32.4,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 206.1,
+          "boundMatches": 1
+        },
+        "cotton": {
+          "nearestDistance": 67.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 143.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 26.0,
+          "nearbyVillages": 3,
+          "nearbyWeightedHearth": 304.1,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 202.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 51.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 137.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 60.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 189.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 91.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 16.6,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 126.1,
+          "boundMatches": 1
+        }
+      },
+      "strongestLocalInputs": [
+        "grain",
+        "clay",
+        "wool"
+      ]
+    },
+    {
+      "id": "town_ES2",
+      "name": "Vostrum",
+      "culture": "empire",
+      "xmlOwner": "clan_empire_south_4",
+      "prosperity": 5100,
+      "posX": 568.779,
+      "posY": 239.989,
+      "boundVillages": [
+        {
+          "id": "village_ES2_4",
+          "name": "Alision",
+          "type": "salt_mine",
+          "input": null,
+          "hearth": 355,
+          "distance": 21.5
+        },
+        {
+          "id": "village_ES2_3",
+          "name": "Avalyps",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 355,
+          "distance": 40.0
+        },
+        {
+          "id": "village_ES2_2",
+          "name": "Gorcorys",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 355,
+          "distance": 27.1
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 64.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 145.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 98.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 27.1,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 269.1,
+          "boundMatches": 2
+        },
+        "grape": {
+          "nearestDistance": 114.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 139.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 118.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 152.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 107.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 132.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 83.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "grain"
+      ]
+    },
+    {
+      "id": "town_ES3",
+      "name": "Poros",
+      "culture": "empire",
+      "xmlOwner": "clan_empire_south_2",
+      "prosperity": 4500,
+      "posX": 471.018,
+      "posY": 269.821,
+      "boundVillages": [
+        {
+          "id": "village_ES3_1",
+          "name": "Canoros",
+          "type": "europe_horse_ranch",
+          "input": null,
+          "hearth": 202,
+          "distance": 29.5
+        },
+        {
+          "id": "village_ES3_2",
+          "name": "Tevea",
+          "type": "flax_plant",
+          "input": "flax",
+          "hearth": 440,
+          "distance": 35.2
+        },
+        {
+          "id": "village_ES3_3",
+          "name": "Zestea",
+          "type": "swine_farm",
+          "input": "hides",
+          "hearth": 273,
+          "distance": 31.1
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 86.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 111.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 35.2,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 159.4,
+          "boundMatches": 1
+        },
+        "grain": {
+          "nearestDistance": 67.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 12.6,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 191.6,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 106.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 31.1,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 106.9,
+          "boundMatches": 1
+        },
+        "iron": {
+          "nearestDistance": 190.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 143.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 147.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 57.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "grape",
+        "flax",
+        "hides"
+      ]
+    },
+    {
+      "id": "town_ES4",
+      "name": "Lycaron",
+      "culture": "empire",
+      "xmlOwner": "clan_empire_south_1",
+      "prosperity": 3800,
+      "posX": 515.33,
+      "posY": 333.56198,
+      "boundVillages": [
+        {
+          "id": "village_ES4_3",
+          "name": "Canterion",
+          "type": "europe_horse_ranch",
+          "input": null,
+          "hearth": 169,
+          "distance": 28.5
+        },
+        {
+          "id": "village_ES4_1",
+          "name": "Sagora",
+          "type": "sheep_farm",
+          "input": "wool",
+          "hearth": 500,
+          "distance": 28.8
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 47.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 47.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 42.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 39.2,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 55.0,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 85.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 34.0,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 75.1,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 58.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 168.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 188.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 111.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 28.8,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 249.8,
+          "boundMatches": 1
+        }
+      },
+      "strongestLocalInputs": [
+        "wool",
+        "hardwood",
+        "grain"
+      ]
+    },
+    {
+      "id": "town_ES5",
+      "name": "Onira",
+      "culture": "empire",
+      "xmlOwner": "clan_empire_south_1",
+      "prosperity": 3400,
+      "posX": 645.315,
+      "posY": 325.38498,
+      "boundVillages": [
+        {
+          "id": "village_ES5_1",
+          "name": "Lanthas",
+          "type": "sheep_farm",
+          "input": "wool",
+          "hearth": 402,
+          "distance": 25.1
+        },
+        {
+          "id": "village_ES5_2",
+          "name": "Lartusys",
+          "type": "salt_mine",
+          "input": null,
+          "hearth": 288,
+          "distance": 27.4
+        },
+        {
+          "id": "village_ES5_3",
+          "name": "Parasemnos",
+          "type": "salt_mine",
+          "input": null,
+          "hearth": 282,
+          "distance": 19.9
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 58.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 31.1,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 101.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 95.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 40.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 195.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 36.8,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 95.8,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 91.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 97.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 218.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 40.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 25.1,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 260.6,
+          "boundMatches": 1
+        }
+      },
+      "strongestLocalInputs": [
+        "wool",
+        "cotton",
+        "hardwood"
+      ]
+    },
+    {
+      "id": "town_ES6",
+      "name": "Phycaon",
+      "culture": "empire",
+      "xmlOwner": "clan_empire_south_6",
+      "prosperity": 2600,
+      "posX": 566.24005,
+      "posY": 347.43,
+      "boundVillages": [
+        {
+          "id": "village_ES6_1",
+          "name": "Saldannis",
+          "type": "clay_mine",
+          "input": "clay",
+          "hearth": 248,
+          "distance": 20.8
+        },
+        {
+          "id": "village_ES6_2",
+          "name": "Spotia",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 163,
+          "distance": 15.5
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 20.8,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 121.5,
+          "boundMatches": 1
+        },
+        "cotton": {
+          "nearestDistance": 74.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 90.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 15.5,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 386.0,
+          "boundMatches": 1
+        },
+        "grape": {
+          "nearestDistance": 133.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 56.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 37.9,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 126.8,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 155.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 210.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 59.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 57.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "grain",
+        "hides",
+        "clay"
+      ]
+    },
+    {
+      "id": "town_ES7",
+      "name": "Syronea",
+      "culture": "empire",
+      "xmlOwner": "clan_empire_south_5",
+      "prosperity": 4000,
+      "posX": 651.026,
+      "posY": 387.79102,
+      "boundVillages": [
+        {
+          "id": "village_ES7_1",
+          "name": "Psotai",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 268,
+          "distance": 22.9
+        },
+        {
+          "id": "village_ES7_2",
+          "name": "Vargornis",
+          "type": "fisherman",
+          "input": null,
+          "hearth": 223,
+          "distance": 16.2
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 26.5,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 64.5,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 29.3,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 276.9,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 32.7,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 97.1,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 22.9,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 125.0,
+          "boundMatches": 1
+        },
+        "grape": {
+          "nearestDistance": 226.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 71.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 75.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 63.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 275.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 38.8,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 152.3,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 42.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "cotton",
+        "silver",
+        "grain"
+      ]
+    },
+    {
+      "id": "town_S1",
+      "name": "Varcheg",
+      "culture": "sturgia",
+      "xmlOwner": "clan_sturgia_1",
+      "prosperity": 3100,
+      "posX": 361.256,
+      "posY": 554.313,
+      "boundVillages": [
+        {
+          "id": "village_S1_3",
+          "name": "Kargrev",
+          "type": "fisherman",
+          "input": null,
+          "hearth": 197,
+          "distance": 20.7
+        },
+        {
+          "id": "village_S1_1",
+          "name": "Rodobas",
+          "type": "trapper",
+          "input": null,
+          "hearth": 311,
+          "distance": 29.2
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 112.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 208.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 51.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 51.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 94.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 60.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 58.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 95.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 152.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 87.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 191.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": []
+    },
+    {
+      "id": "town_S2",
+      "name": "Balgard",
+      "culture": "sturgia",
+      "xmlOwner": "clan_sturgia_1",
+      "prosperity": 2300,
+      "posX": 467.86,
+      "posY": 570.50903,
+      "boundVillages": [
+        {
+          "id": "village_S2_2",
+          "name": "Marabrot",
+          "type": "iron_mine",
+          "input": "iron",
+          "hearth": 322,
+          "distance": 26.6
+        },
+        {
+          "id": "village_S2_1",
+          "name": "Safna",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 112,
+          "distance": 13.7
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 181.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 143.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 43.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 13.7,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 66.5,
+          "boundMatches": 1
+        },
+        "grape": {
+          "nearestDistance": 173.4,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 51.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 25.1,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 241.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 26.6,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 138.1,
+          "boundMatches": 1
+        },
+        "olives": {
+          "nearestDistance": 210.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 113.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 189.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "hides",
+        "iron",
+        "grain"
+      ]
+    },
+    {
+      "id": "town_S3",
+      "name": "Omor",
+      "culture": "sturgia",
+      "xmlOwner": "clan_sturgia_2",
+      "prosperity": 3200,
+      "posX": 451.107,
+      "posY": 515.464,
+      "boundVillages": [
+        {
+          "id": "village_S3_1",
+          "name": "Chornobas",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 125,
+          "distance": 27.6
+        },
+        {
+          "id": "village_S3_2",
+          "name": "Skorin",
+          "type": "fisherman",
+          "input": null,
+          "hearth": 161,
+          "distance": 18.3
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 133.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 112.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 31.7,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 155.9,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 27.6,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 52.5,
+          "boundMatches": 1
+        },
+        "grape": {
+          "nearestDistance": 130.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 41.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 67.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 55.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 157.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 67.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 166.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "flax",
+        "grain"
+      ]
+    },
+    {
+      "id": "town_S4",
+      "name": "Varnovapol",
+      "culture": "sturgia",
+      "xmlOwner": "clan_sturgia_4",
+      "prosperity": 3300,
+      "posX": 540.416,
+      "posY": 548.273,
+      "boundVillages": [
+        {
+          "id": "village_S4_1",
+          "name": "Borchovagorka",
+          "type": "fisherman",
+          "input": null,
+          "hearth": 440,
+          "distance": 34.3
+        },
+        {
+          "id": "village_S4_3",
+          "name": "Omkany",
+          "type": "swine_farm",
+          "input": "hides",
+          "hearth": 283,
+          "distance": 11.1
+        },
+        {
+          "id": "village_S4_4",
+          "name": "Yangutum",
+          "type": "lumberjack",
+          "input": "hardwood",
+          "hearth": 333,
+          "distance": 24.8
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 209.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 88.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 104.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 68.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 225.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 24.8,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 221.4,
+          "boundMatches": 1
+        },
+        "hides": {
+          "nearestDistance": 11.1,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 182.2,
+          "boundMatches": 1
+        },
+        "iron": {
+          "nearestDistance": 97.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 247.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 101.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 116.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "hardwood",
+        "hides"
+      ]
+    },
+    {
+      "id": "town_S5",
+      "name": "Tyal",
+      "culture": "sturgia",
+      "xmlOwner": "clan_sturgia_3",
+      "prosperity": 1700,
+      "posX": 647.07904,
+      "posY": 569.10803,
+      "boundVillages": [
+        {
+          "id": "village_S5_2",
+          "name": "Bukits",
+          "type": "cattle_farm",
+          "input": "hides",
+          "hearth": 126,
+          "distance": 27.4
+        },
+        {
+          "id": "village_S5_1",
+          "name": "Visibrot",
+          "type": "sheep_farm",
+          "input": "wool",
+          "hearth": 530,
+          "distance": 20.5
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 126.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 58.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 71.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 29.9,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 62.9,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 333.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 86.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 27.4,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 107.8,
+          "boundMatches": 1
+        },
+        "iron": {
+          "nearestDistance": 102.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 348.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 163.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 20.5,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 261.6,
+          "boundMatches": 1
+        }
+      },
+      "strongestLocalInputs": [
+        "wool",
+        "hides",
+        "grain"
+      ]
+    },
+    {
+      "id": "town_S7",
+      "name": "Revyl",
+      "culture": "sturgia",
+      "xmlOwner": "clan_sturgia_5",
+      "prosperity": 3100,
+      "posX": 296.82,
+      "posY": 580.83203,
+      "boundVillages": [
+        {
+          "id": "village_S7_2",
+          "name": "Karbur",
+          "type": "wheat_farm",
+          "input": "grain",
+          "hearth": 296,
+          "distance": 18.9
+        },
+        {
+          "id": "village_S7_1",
+          "name": "Korsyas",
+          "type": "fisherman",
+          "input": null,
+          "hearth": 527,
+          "distance": 15.2
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 110.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 277.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 67.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 18.9,
+          "nearbyVillages": 1,
+          "nearbyWeightedHearth": 152.2,
+          "boundMatches": 1
+        },
+        "grape": {
+          "nearestDistance": 100.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 83.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 56.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 136.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 182.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 95.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 191.3,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        }
+      },
+      "strongestLocalInputs": [
+        "grain"
+      ]
+    },
+    {
+      "id": "town_K6",
+      "name": "Odokh",
+      "culture": "khuzait",
+      "xmlOwner": "clan_khuzait_5",
+      "prosperity": 1700,
+      "posX": 752.864,
+      "posY": 336.823,
+      "boundVillages": [
+        {
+          "id": "village_K6_3",
+          "name": "Danara",
+          "type": "salt_mine",
+          "input": null,
+          "hearth": 272,
+          "distance": 17.8
+        },
+        {
+          "id": "village_K6_1",
+          "name": "Karahan",
+          "type": "steppe_horse_ranch",
+          "input": null,
+          "hearth": 221,
+          "distance": 28.0
+        },
+        {
+          "id": "village_K6_2",
+          "name": "Nutyuk",
+          "type": "sheep_farm",
+          "input": "wool",
+          "hearth": 168,
+          "distance": 30.5
+        }
+      ],
+      "supply": {
+        "clay": {
+          "nearestDistance": 51.5,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "cotton": {
+          "nearestDistance": 82.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "flax": {
+          "nearestDistance": 124.7,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grain": {
+          "nearestDistance": 72.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "grape": {
+          "nearestDistance": 302.1,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hardwood": {
+          "nearestDistance": 72.0,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "hides": {
+          "nearestDistance": 69.6,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "iron": {
+          "nearestDistance": 71.9,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "olives": {
+          "nearestDistance": 297.2,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "silver": {
+          "nearestDistance": 91.8,
+          "nearbyVillages": 0,
+          "nearbyWeightedHearth": 0.0,
+          "boundMatches": 0
+        },
+        "wool": {
+          "nearestDistance": 30.5,
+          "nearbyVillages": 2,
+          "nearbyWeightedHearth": 121.7,
+          "boundMatches": 1
+        }
+      },
+      "strongestLocalInputs": [
+        "wool"
+      ]
+    }
+  ]
+}

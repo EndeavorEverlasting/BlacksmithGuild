@@ -6,6 +6,7 @@
     ["Mount and Blade II Bannerlord", "Game Saves", "Native"]
   ],
   "namePatterns": [
+    "TBG_AI_AUTHORED_*.sav",
     "BlacksmithGuild_DevStart*.sav",
     "BlacksmithGuildDevStart*.sav",
     "BlacksmithGuild_Disposable_*.sav",
@@ -14,6 +15,7 @@
     "DISPOSABLE*.sav"
   ],
   "preferredLeafNames": [
+    "TBG_AI_AUTHORED_DevStart.sav",
     "BlacksmithGuildDevStart.sav",
     "BlacksmithGuild_DevStart.sav",
     "DISPOSABLECandidate002.sav",

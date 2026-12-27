@@ -56,7 +56,7 @@ namespace BlacksmithGuild.DevTools
         public static int CharacterCreationDecisionPauseMs = 750;
         public static bool AutoApplyCharacterBuild = false;
         public static bool CharacterBuildCatalogMode = false;
-        public static string CharacterBuildTestSavePrefix = "BSG_ASR_TEST_";
+        public static string CharacterBuildTestSavePrefix = "TBG_AI_AUTHORED_";
         public static bool HotkeyTraceEnabled = true;
         public static bool HotkeyTraceVisibleKeys = false;
         public static bool LegacyF12MarketHotkey = false;

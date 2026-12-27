@@ -96,8 +96,8 @@ function Get-GovernorDisposableSavePolicy {
     if (-not (Test-Path -LiteralPath $path)) {
         return [pscustomobject]@{
             schema = 'TbgDisposableSavePolicy.v1'
-            namePatterns = @('BlacksmithGuild_DevStart*.sav', 'BlacksmithGuild_Disposable_*.sav', 'TBG_Disposable_*.sav')
-            preferredLeafNames = @('BlacksmithGuild_DevStart.sav')
+            namePatterns = @('TBG_AI_AUTHORED_*.sav', 'BlacksmithGuild_DevStart*.sav', 'BlacksmithGuild_Disposable_*.sav', 'TBG_Disposable_*.sav')
+            preferredLeafNames = @('TBG_AI_AUTHORED_DevStart.sav', 'BlacksmithGuild_DevStart.sav')
             activePinRelativePath = '.local/disposable-save.active.json'
             operatorAuthorityRelativePath = '.local/disposable-save.operator.json'
             saveRootRelativeSegments = @(

@@ -1,6 +1,6 @@
 ---
 name: interoperability-enforcement
-description: Enforce the MoonWake-standard interoperability contracts across all TBG lifecycles through Invoke-InteropGate.cmd — operator-first 3 s idle/yield arbitration, host-effect boundary, per-primitive window admission, hard-denied close/destructive primitives, parent-objective closeout refusal.
+description: Enforce the MoonWake-standard interoperability contracts across all TBG lifecycles through Invoke-InteropGate.cmd and TbgSessionGuard.ps1 — operator-first 3 s idle/yield arbitration, host-effect boundary, per-primitive window admission, hard-denied close/destructive primitives, no automation game termination, save-before-close, AI-authored save prefix TBG_AI_AUTHORED_, RGL console internal-transport-only never a user-facing overlay, parent-objective closeout refusal.
 ---
 
 # Skill: interoperability-enforcement
@@ -12,6 +12,7 @@ description: Enforce the MoonWake-standard interoperability contracts across all
 - You need to know whether a primitive is allowed, held, or yielded for a lifecycle.
 - You are changing computer-use governance, execution entry points, the MoonWake adapters, or the pre-push hook.
 - Bringing TBG behaviour in line with MoonWake interoperability contracts (operator-idle-interop, host-effect-boundary, desktop-window-admission, parent-objective-continuity).
+- Running or changing a live console transport (`RGL_CONSOLE_TRANSPORT`), wrapper receipt path, or TBG Home live action: the RGL Command line console is internal transport only and must close after every command; user-facing receipts stay on the TBG console or in-game feed.
 
 ## Do not use when
 
@@ -38,14 +39,19 @@ description: Enforce the MoonWake-standard interoperability contracts across all
 ## Forbidden scope
 
 - Using computer use to close, quit, kill, or exit the game, launcher, or process (`HOLD_DESTRUCTIVE_PRIMITIVE_DENIED`).
+- Closing or force-killing a running game through preflight, watchdog, F7, cert, or force-stop wrappers; soft `ForgeStop.cmd` never closes the game and `ForgeStop.cmd force` is human-only with interactive typed confirmation and 3 s idle.
 - Stopping or restarting the game outside `ForgeStop.cmd` and the restart gate (operator has saved, operator is idle, goal set includes restart).
+- Creating a save from an AI agent, script, mod automation, or runner without the `TBG_AI_AUTHORED_` prefix, or renaming/overwriting a human save.
 - Treating idle presence or a bound contract as authority.
 - Skipping a `HOLD_*`, replaying an `UNKNOWN_EFFECT`, or claiming completion after closing the game.
+- Opening or typing into the RGL Command line console directly, pinning it open, or using the RGL overlay as the user-facing receipt (`HOLD_RGL_CONSOLE_NOT_TBG_ROUTED`, `HOLD_RGL_OVERLAY_LEFT_OPEN`, `HOLD_RGL_OVERLAY_NOT_USER_FACING`).
 - Writing inside the MoonWake checkout.
 
 ## Done gate
 
 - The gate decision for each lifecycle action is recorded with its state and exit code.
 - `Test-TbgInteropEnforcement.ps1` reports `PASS` and writes `artifacts/latest/interoperability/interoperability-enforcement.result.json`.
+- RGL console transport proof: `RGL_CONSOLE_TRANSPORT` policy checks pass; wrappers/helper contain no `keepConsoleOpen` or pin-open path; RGL closes after every command; receipts route to TBG console or in-game feed; no RGL overlay remains over the game screen.
 - `Test-TbgLiveGameComputerUse.ps1`, `Test-TbgExecutionEntryPoints.ps1`, `Test-TbgMoonWakeContractAdapters.ps1`, `Test-TbgSkillRouting.ps1`, `Test-TbgHarnessDoctrine.ps1`, `Test-TbgHarnessCompleteness.ps1` pass.
-- The report names what remains unproven: native Windows human-input proof, real host consumption in live scripts, provider readback.
+- The report names what remains unproven: live game close/restart behavior, real in-game human-input measurement, provider readback.
+- `TbgSessionGuard.ps1` supplies `Get-TbgOperatorIdleMs`, `Assert-TbgNoRunningGameForAutomation`, `New-TbgAiAuthoredSaveName`, and `Assert-TbgAiAuthoredSaveName`; termination paths and save authors use them.

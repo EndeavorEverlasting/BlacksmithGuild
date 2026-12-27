@@ -6,7 +6,7 @@
 
 Machine-readable contract: `.tbg/workflows/live-game-computer-use.contract.json`, checked by `scripts/tbg/Test-TbgLiveGameComputerUse.ps1`.
 
-Related: [`interoperability-enforcement.md`](interoperability-enforcement.md) · [`execution-entry-points.md`](execution-entry-points.md) · [`launcher-foreground-doctrine.md`](launcher-foreground-doctrine.md) · [`moonwake-contract-adapters.md`](moonwake-contract-adapters.md) · `.tbg/skills/launcher-lifecycle/SKILL.md` · `.tbg/skills/moonwake-contract-adapters/SKILL.md`
+Related: [`party-disposal-governance.md`](party-disposal-governance.md) · [`interoperability-enforcement.md`](interoperability-enforcement.md) · [`execution-entry-points.md`](execution-entry-points.md) · [`launcher-foreground-doctrine.md`](launcher-foreground-doctrine.md) · [`moonwake-contract-adapters.md`](moonwake-contract-adapters.md) · `.tbg/skills/launcher-lifecycle/SKILL.md` · `.tbg/skills/moonwake-contract-adapters/SKILL.md`
 
 ---
 
@@ -22,7 +22,7 @@ Related: [`interoperability-enforcement.md`](interoperability-enforcement.md) ·
 | `launcher-dialogs` | Caution, Module Mismatch, Mod change detected, Safe Mode | Accept or decline game-asked launcher dialogs that no entry automation owns, as the goal set or workflow directs. Starting a new session still uses a registered entry point. |
 | `main-menu-new-campaign` | Main menu, New Campaign start dialog | Pick the start the goal set names (for example Default Start) when the entry path or workflow leaves the choice to the session; record the choice. |
 | `character-creation` | Culture, narrative, face, banner, clan naming, review, options, final skills Done | Read the offered options from the screen and pick the route the goal set names; fill only what the workflow authorizes. |
-| `campaign-map` | Campaign map, pause menu, party and settlement menus | Observe state and act on the goal set's game work (trade, smithing, party, inventory), within the task workflow's authority. |
+| `campaign-map` | Campaign map, pause menu, party and settlement menus | Observe state and act on the goal set's game work (trade including town-trade-first disposal, smithing, party, inventory), within the task workflow's authority. |
 | `menus-dialogs` | Save dialog, exit confirmation, in-game prompts and notices | Answer game-asked prompts, and let the operator save or exit when the operator is acting; agent input never confirms a stop or restart on its own. |
 
 ## 2. Restart gate (application and mod)
@@ -47,7 +47,7 @@ When the gate holds: do not close the game, do not restart it, do not reload mod
 1. Confirm the operator has saved (save complete and flushed).
 2. Confirm the operator is idle.
 3. Confirm the goal set includes restart with latest mods.
-4. Stop through `ForgeStop.cmd` (soft; `force` only under explicit emergency authority). The stop is logged to `BlacksmithGuild_Launch.log`.
+4. Stop through soft `ForgeStop.cmd` (it never closes the game). If the human operator must force-kill an emergency case, `ForgeStop.cmd force` is human-only with interactive typed confirmation and 3000 ms idle. The stop is logged to `BlacksmithGuild_Launch.log`.
 5. Build and install the latest mods.
 6. Relaunch through the registered entry point that matches the goal set (`Forge.cmd`, `ForgeContinue.cmd`, or `RunCharacterBuildAttach.cmd`); one game at a time.
 7. Record the gate decision, the unmet-precondition result if held, the stop audit line, and the new launch intent.
@@ -64,4 +64,4 @@ Every computer-use action in every life cycle above first passes the interoperab
 
 ## 4. Proof boundary
 
-This convention governs authority for computer use and restart; it grants no gameplay, save, or certification authority by itself. Validation is static plus a truth table over the three restart preconditions. No game session is started, stopped, or restarted by the validator.
+This convention governs authority for computer use and restart; it grants no gameplay, save, or certification authority by itself. Automation never closes or kills a running Bannerlord or launcher: preflight, watchdog, F7, and cert paths fail closed with `BLOCKED_GAME_RUNNING`. The human operator saves before closing, and every save created by AI, scripts, or automation must use the prefix `TBG_AI_AUTHORED_`; human saves stay untouched. Validation is static plus a truth table over the three restart preconditions. No game session is started, stopped, or restarted by the validator.

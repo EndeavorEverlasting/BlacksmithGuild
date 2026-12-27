@@ -41,6 +41,8 @@ namespace BlacksmithGuild.DevTools
                 CharacterProgressionTestScenarios.GrantProgressionPointsCommand,
                 TrainerModelService.ApplyCommand,
                 TrainerModelService.ShowCommand,
+                HeroNamingService.ApplyCommand,
+                HeroNamingService.ShowCommand,
                 TreasuryDeltaWatchService.TreasurySnapshotNowCommand,
                 ForgeRecommendationService.RankForgeCandidatesCommand,
                 ForgeRecommendationService.SetForgeCandidateSourceStubCommand,

@@ -170,12 +170,14 @@ namespace BlacksmithGuild.HorseMarket
                     }
                 }
 
-                // Herd penalty: spare mounts > troops/4
+                // Herding starts when inventory animals exceed total party men; penalty is -0.3 x (animals - men) / men, capped at -0.8.
+                // Do not use troops/4: that was an incorrect advisory threshold and adding troops only lowers Base speed.
                 try
                 {
                     var spareMounts = packCount + ridingCount + warCount + nobleCount + livestockCount + unknownCount;
-                    herdPenalty = spareMounts > Math.Max(2, troopCount / 4);
-                    if (herdPenalty == true) excessSellable += Math.Max(0, livestockCount + ridingCount / 2);
+                    var men = Math.Max(1, troopCount);
+                    herdPenalty = spareMounts > men;
+                    if (herdPenalty == true) excessSellable += Math.Max(0, spareMounts - men);
                 }
                 catch { }
             }
@@ -225,7 +227,7 @@ namespace BlacksmithGuild.HorseMarket
                 FoodCapacityBufferProtected = bufferPct >= targetBuffer,
                 ProfitPostureBasesCovered = profitBasesCovered,
                 BuyPosture = posture == HerdLedgerPosture.CapacityDeficitBuyPack ? "buy_pack_animal" : "hold",
-                SellPosture = herdPenalty == true ? "sell_excess_livestock_or_surplus_riding; protect_pack_war_noble_reserve" : "hold",
+                SellPosture = herdPenalty == true ? "town_trade_first_sell_excess_animals; protect_pack_war_noble_reserve; discard_only_unbuyable_remainder_when_no_town_trade" : "hold",
                 RecommendedPosture = posture.ToString()
             };
 

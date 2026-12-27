@@ -17,6 +17,7 @@ if (-not [IO.Path]::IsPathRooted($OutputPath)) {
     $OutputPath = Join-Path $RepoRoot $OutputPath
 }
 . (Join-Path $PSScriptRoot 'TbgInterop.ps1')
+. (Join-Path $PSScriptRoot 'TbgSessionGuard.ps1')
 
 $failures = [System.Collections.Generic.List[string]]::new()
 $passes = 0
@@ -84,6 +85,11 @@ Require-Match 'doc names RESUME_CANDIDATE' $doc 'RESUME_CANDIDATE'
 Require-Match 'doc names the gate command' $doc 'Invoke-InteropGate\.cmd'
 Require-Match 'doc names ForgeStop stop path' $doc 'ForgeStop\.cmd'
 Require-Match 'doc states close primitives are hard-denied' $doc 'hard-denied'
+Require-Match 'doc bans RGL overlay as user-facing surface' $doc 'RGL console is an internal transport only'
+Require-Match 'doc requires RGL close after every command' $doc 'closes it completely'
+Require-Match 'doc routes receipts to TBG console or in-game feed' $doc 'TBG console.*in-game feed'
+Require-Match 'doc names RGL transport primitive' $doc 'RGL_CONSOLE_TRANSPORT'
+Require-Match 'doc names RGL holds' $doc 'HOLD_RGL_OVERLAY_LEFT_OPEN'
 if ($null -ne $skillText) {
     foreach ($section in @('## Use when', '## Do not use when', '## Read first', '## Owned scope', '## Forbidden scope', '## Done gate')) {
         if ($skillText -match [regex]::Escape($section)) { Add-Pass "skill has $section" } else { Add-Failure "skill has $section" }
@@ -96,6 +102,11 @@ if ($null -ne $master) {
     Assert-True 'master contract operator entry' ([string]$master.operatorEntry -eq 'Invoke-InteropGate.cmd')
     Assert-True 'master contract policy library' ([string]$master.policyLibrary -eq 'scripts/tbg/TbgInterop.ps1')
     Assert-True 'master contract gate script' ([string]$master.gateScript -eq 'scripts/tbg/Invoke-TbgInteropGate.ps1')
+    Assert-True 'master contract session guard' ([string]$master.sessionGuard.path -eq 'scripts/tbg/TbgSessionGuard.ps1')
+    Assert-True 'master contract forbids automated game termination' ($master.sessionGuard.automatedGameTerminationAllowed -eq $false -and $master.globalInvariants.automationNeverClosesRunningGame -eq $true)
+    Assert-True 'master contract AI save prefix' ([string]$master.sessionGuard.aiAuthoredSavePrefix -eq 'TBG_AI_AUTHORED_' -and [string]$master.globalInvariants.aiAuthoredSavePrefix -eq 'TBG_AI_AUTHORED_')
+    Assert-True 'master contract save-before-close invariant' ($master.globalInvariants.saveBeforeClose -eq $true)
+    Assert-True 'master contract operator idle threshold' ([int]$master.sessionGuard.operatorIdleThresholdMs -eq 3000)
     Assert-True 'master contract declares read-only MoonWake upstream' ([string]$master.upstreamStandard.repository -eq 'EndeavorEverlasting/Moonwake' -and $master.upstreamStandard.readOnly -eq $true)
     Assert-True 'master contract binds at least six upstream interop contracts' (@($master.upstreamStandard.contracts).Count -ge 6)
     Assert-True 'master contract binds four local interop contracts' (@($master.interopContracts).Count -eq 4)
@@ -110,11 +121,18 @@ if ($null -ne $master) {
     $registryIds = @($script:TbgInteropLifecycleTable.Keys)
     $registryMissing = @($expectedLifecycles | Where-Object { $registryIds -notcontains $_ })
     Assert-True 'policy lifecycle table matches master contract' ($registryMissing.Count -eq 0 -and $registryIds.Count -eq $expectedLifecycles.Count)
-    foreach ($inv in @('idlePresenceNeverGrantsAuthority', 'closeDestructiveHardDeniedEveryLifecycle', 'gateNeverExecutesEffect', 'unknownEffectNoBlindRetry', 'closeGameIsNeverCompletion', 'yieldIsCheckpointNotFailure', 'holdNeverSidestepped', 'bindingDoesNotFuseAuthority')) {
+    foreach ($inv in @('idlePresenceNeverGrantsAuthority', 'closeDestructiveHardDeniedEveryLifecycle', 'gateNeverExecutesEffect', 'unknownEffectNoBlindRetry', 'closeGameIsNeverCompletion', 'yieldIsCheckpointNotFailure', 'holdNeverSidestepped', 'bindingDoesNotFuseAuthority', 'automationNeverClosesRunningGame', 'saveBeforeClose', 'rglConsoleInternalTransportOnly', 'rglOverlayNeverUserFacing', 'rglConsoleClosedAfterEveryCommand')) {
         Assert-True "master invariant $inv" ($master.globalInvariants.$inv -eq $true)
     }
     Assert-True 'master contract yields declared' (@($master.yieldDispositions) -contains 'WAIT_FOR_3000MS_IDLE')
     Assert-True 'master contract holds declared' (@($master.holdDispositions) -contains 'HOLD_DESTRUCTIVE_PRIMITIVE_DENIED')
+    Assert-True 'master contract holds RGL overlay violations' (@($master.holdDispositions) -contains 'HOLD_RGL_CONSOLE_NOT_TBG_ROUTED' -and @($master.holdDispositions) -contains 'HOLD_RGL_OVERLAY_LEFT_OPEN' -and @($master.holdDispositions) -contains 'HOLD_RGL_OVERLAY_NOT_USER_FACING')
+    $cop = $master.consoleOverlayPolicy
+    Assert-True 'master contract consoleOverlayPolicy schema' ([string]$cop.schema -eq 'tbg.console-overlay-policy/v1')
+    Assert-True 'master contract RGL internal transport only' ($cop.rglConsoleIsInternalTransportOnly -eq $true -and $cop.rglOverlayNeverUserFacing -eq $true -and $cop.rglOverlayMustCloseAfterEveryCommand -eq $true -and $cop.rglOverlayCloseIncludesErrors -eq $true -and $cop.noKeepOpenOrPinOption -eq $true)
+    Assert-True 'master contract RGL starts from TBG console paths' (@($cop.mustStartFrom) -contains 'TBG_CONSOLE' -and @($cop.mustStartFrom) -contains 'TBG_HOME' -and @($cop.mustStartFrom) -contains 'TBG_WRAPPER')
+    Assert-True 'master contract RGL user-facing receipts' (@($cop.userFacingReceiptSurfaces) -contains 'TBG_CONSOLE' -and @($cop.userFacingReceiptSurfaces) -contains 'IN_GAME_FEED' -and @($cop.forbiddenReceiptSurfaces) -contains 'RGL_OVERLAY')
+    Assert-True 'master contract RGL transport primitive' ([string]$cop.primitive -eq 'RGL_CONSOLE_TRANSPORT')
 }
 if ($null -ne $idleContract) {
     Assert-True 'idle contract schema' ([string]$idleContract.schema -eq 'tbg.operator-idle-interop/v1')
@@ -135,6 +153,8 @@ if ($null -ne $hostContract) {
     Assert-True 'host effect contract close semantics' ([string]$hostContract.closingSemantics -match 'never means closing')
     Assert-True 'host effect contract restart rule' ([string]$hostContract.restartRule -match 'HOLD_RESTART_NOT_AUTHORIZED')
     Assert-True 'host effect contract stop entry' ([string]$hostContract.stopEntryPoint -eq 'ForgeStop.cmd')
+    Assert-True 'host effect contract force stop human-only' ([string]$hostContract.forceStopRule -match 'human-only' -and [string]$hostContract.forceStopRule -match 'typed confirmation' -and [string]$hostContract.forceStopRule -match '3000 ms')
+    Assert-True 'host effect contract save-before-close and AI prefix' ([string]$hostContract.saveBeforeCloseRule -match 'TBG_AI_AUTHORED_' -and [string]$hostContract.saveBeforeCloseRule -match 'save')
     Assert-True 'host effect contract launch entries' (@($hostContract.registeredLaunchEntries) -contains 'Forge.cmd' -and @($hostContract.registeredLaunchEntries) -contains 'ForgeContinue.cmd')
 }
 if ($null -ne $windowContract) {
@@ -171,11 +191,60 @@ Require-Match 'live-game contract references interop master contract' $liveContr
 Require-Match 'execution entry points doc references interop enforcement' $entryDoc 'interoperability-enforcement\.md'
 Require-Match 'execution entry points contract references interop master contract' $entryContractRaw 'interoperability-enforcement\.contract\.json'
 Require-Match 'MoonWake adapter doc references interop enforcement' $moonDoc 'interoperability-enforcement\.md'
+Require-Match 'AGENTS names no-automation-kill rule' $agents 'Automation never closes or kills a running Bannerlord/launcher'
+Require-Match 'AGENTS names AI-authored save prefix' $agents 'TBG_AI_AUTHORED_'
+Require-Match 'live-game doc names no-automation-kill rule' $liveDoc 'BLOCKED_GAME_RUNNING'
+Require-Match 'live-game doc names AI-authored save prefix' $liveDoc 'TBG_AI_AUTHORED_'
+Require-Match 'execution entry doc names no-automation-kill rule' $entryDoc 'BLOCKED_GAME_RUNNING'
+Require-Match 'execution entry doc names AI-authored save prefix' $entryDoc 'TBG_AI_AUTHORED_'
+Require-Match 'interop doc names AI-authored save prefix' $doc 'TBG_AI_AUTHORED_'
+Require-Match 'skill names AI-authored save prefix' $skillText 'TBG_AI_AUTHORED_'
 Require-Match 'pre-push hook runs interop validator' $prePush 'Test-TbgInteropEnforcement\.ps1'
 Require-Match 'interop workflow runs interop validator' (Get-Text '.github/workflows/interoperability-enforcement.yml') 'Test-TbgInteropEnforcement\.ps1'
 
-$expectedFunctions = @('Get-TbgInteropIdleDecision', 'Invoke-TbgInteropEffectBoundary', 'Invoke-TbgInteropCooperativeSteps', 'Get-TbgHostEffectDecision', 'Get-TbgWindowAdmissionDecision', 'Get-TbgParentObjectiveCloseout', 'Get-TbgInteropGateDecision')
+$expectedFunctions = @('Get-TbgInteropIdleDecision', 'Invoke-TbgInteropEffectBoundary', 'Invoke-TbgInteropCooperativeSteps', 'Get-TbgRglConsoleTransportDecision', 'Get-TbgHostEffectDecision', 'Get-TbgWindowAdmissionDecision', 'Get-TbgParentObjectiveCloseout', 'Get-TbgInteropGateDecision')
 foreach ($fn in $expectedFunctions) { Assert-True "policy function $fn" ($null -ne (Get-Command $fn -ErrorAction SilentlyContinue)) }
+foreach ($fn in @('Get-TbgOperatorIdleMs', 'Get-TbgOperatorIdleReadiness', 'Assert-TbgOperatorIdleForGameEffect', 'Get-TbgGameSessionProcesses', 'Assert-TbgNoRunningGameForAutomation', 'Test-TbgAiAuthoredSaveName', 'New-TbgAiAuthoredSaveName', 'Assert-TbgAiAuthoredSaveName')) {
+    Assert-True "session guard function $fn" ($null -ne (Get-Command $fn -ErrorAction SilentlyContinue))
+}
+Assert-True 'AI save name prefixes plain base' ((New-TbgAiAuthoredSaveName -BaseName 'DevStart') -eq 'TBG_AI_AUTHORED_DevStart')
+Assert-True 'AI save name is idempotent' ((New-TbgAiAuthoredSaveName -BaseName 'TBG_AI_AUTHORED_DevStart') -eq 'TBG_AI_AUTHORED_DevStart')
+Assert-True 'human save is not AI-authored' (-not (Test-TbgAiAuthoredSaveName -SaveName 'MyHumanSave'))
+$authorshipBlocked = $false
+try { Assert-TbgAiAuthoredSaveName -SaveName 'MyHumanSave' | Out-Null } catch { $authorshipBlocked = $_.Exception.Message -match 'BLOCKED_SAVE_AUTHORSHIP' }
+Assert-True 'assert rejects unprefixed AI save name' $authorshipBlocked
+$assistRunnerSource = Get-Text 'scripts/run-autonomous-assist-session.ps1'
+Require-Match 'assist runner waits for 3000 ms operator idle before game effects' $assistRunnerSource 'Get-TbgOperatorIdleReadiness'
+Require-Match 'assist runner uses 3000 ms idle threshold' $assistRunnerSource '3000'
+$guardSource = Get-Text 'scripts/tbg/TbgSessionGuard.ps1'
+Require-Match 'guard defines AI save prefix' $guardSource "TBG_AI_AUTHORED_"
+Require-Match 'guard defines 3000 ms threshold' $guardSource '3000'
+Require-Match 'guard fails closed on running game' $guardSource 'BLOCKED_GAME_RUNNING'
+$preflightSource = Get-Text 'scripts/process-lifecycle-authority.ps1'
+Require-Match 'preflight fails closed on running game' $preflightSource 'BLOCKED_GAME_RUNNING'
+Assert-True 'preflight never terminates game processes' ($preflightSource -notmatch 'Stop-Process|CloseMainWindow|\.Kill\(')
+$nativeConsoleSource = Get-Text 'scripts/tbg/TbgNativeConsole.cs'
+$heroPointsSource = Get-Text 'scripts/tbg/Invoke-TbgHeroPoints.ps1'
+$trainerLeversSource = Get-Text 'scripts/tbg/Invoke-TbgTrainer.ps1'
+$tbgHomeHtmlSource = Get-Text 'scripts/tbg/TbgHome.html'
+$tbgHomeServerSource = Get-Text 'scripts/tbg/Start-TbgHome.ps1'
+$tbgHomeStoreSource = Get-Text 'scripts/tbg/TbgHomeStore.ps1'
+Assert-True 'native console helper forbids keep-open receipt mode' ($nativeConsoleSource -notmatch 'keepConsoleOpen' -and $nativeConsoleSource -match 'internal transport only' -and $nativeConsoleSource -match 'finally' -and $nativeConsoleSource -match 'ToggleConsole\(\);') ''
+Assert-True 'hero wrapper closes RGL after transport and has no keep-open path' ($heroPointsSource -notmatch 'keepConsoleOpen' -and $heroPointsSource -match 'RGL console overlay was closed' -and $heroPointsSource -match 'SendCommands\(\[string\[\]\]\$commands\.ToArray\(\), \$restoreFocus') ''
+Assert-True 'trainer wrapper closes RGL after transport and has no keep-open path' ($trainerLeversSource -notmatch 'keepConsoleOpen' -and $trainerLeversSource -match 'RGL console overlay was closed' -and $trainerLeversSource -match 'SendCommands\(\[string\[\]\]\$commands\.ToArray\(\), \$restoreFocus') ''
+Assert-True 'TBG Home removes pin-open RGL receipt option' ($tbgHomeHtmlSource -notmatch 'pinNativeConsoleReceipt' -and $tbgHomeHtmlSource -notmatch 'Pin the native console open' -and $tbgHomeHtmlSource -match 'internal transport only' -and $tbgHomeHtmlSource -match 'TBG console') ''
+Assert-True 'TBG Home server/store do not pin RGL open' ($tbgHomeServerSource -notmatch 'pinNativeConsoleReceipt' -and $tbgHomeStoreSource -notmatch 'pinNativeConsoleReceipt') ''
+$forgeStopSource = Get-Text 'scripts/forge-stop.ps1'
+Require-Match 'forge-stop has human typed confirmation' $forgeStopSource 'FORCE KILL BANNERLORD - I CONFIRMED SAVE OR LOSS'
+Require-Match 'forge-stop requires 3000 ms idle' $forgeStopSource '3000'
+Require-Match 'forge-stop fails closed without interactive console' $forgeStopSource 'HOLD_OPERATOR_CONFIRMATION_REQUIRED'
+foreach ($killFreeScript in @('scripts/launcher-auto-nav.ps1', 'scripts/run-f7-autonomous-loop.ps1', 'scripts/run-f7-gate-continue.ps1', 'scripts/run-f7-hook-mask-bisect.ps1', 'scripts/run-live-assistive-cert.ps1')) {
+    $scriptText = Get-Text $killFreeScript
+    if ($null -ne $scriptText) {
+        Assert-True "$killFreeScript never kills game process" ($scriptText -notmatch 'Stop-Process|CloseMainWindow|taskkill')
+        Assert-True "$killFreeScript has no-running-game gate" ($scriptText -match 'Assert-TbgNoRunningGameForAutomation|BLOCKED_GAME_RUNNING')
+    }
+}
 
 # ---------------- Operator-idle policy truth table ----------------
 Assert-State 'idle: exact 3000 ms boundary yields RESUME_CANDIDATE' (Get-TbgInteropIdleDecision -Observation (New-Obs -Idle 3000) -SessionRef 'console-1' -NowMs 1000 -PriorInputEpoch 5) 'RESUME_CANDIDATE'
@@ -446,8 +515,12 @@ $d = Get-TbgHostEffectDecision -Lifecycle 'session-stop' -Primitive 'FORGE_STOP'
 Assert-State 'host effect: stop outside ForgeStop.cmd denied' $d 'HOLD_STOP_ENTRYPOINT_REQUIRED' 2
 $d = Get-TbgHostEffectDecision -Lifecycle 'session-stop' -Primitive 'FORGE_STOP_FORCE' -EntryPoint 'ForgeStop.cmd force' -EmergencyAuthority $false
 Assert-State 'host effect: force stop without emergency authority denied' $d 'HOLD_FORCE_STOP_REQUIRES_EMERGENCY_AUTHORITY' 2
-$d = Get-TbgHostEffectDecision -Lifecycle 'session-stop' -Primitive 'FORGE_STOP_FORCE' -EntryPoint 'ForgeStop.cmd force' -EmergencyAuthority $true
-Assert-State 'host effect: force stop with explicit emergency authority allowed' $d 'ALLOW_OPERATOR_FORCE_STOP' 0
+$d = Get-TbgHostEffectDecision -Lifecycle 'session-stop' -Primitive 'FORGE_STOP_FORCE' -EntryPoint 'ForgeStop.cmd force' -EmergencyAuthority $true -OperatorIdle $false -OperatorConfirmed $true
+Assert-State 'host effect: force stop without operator idle denied' $d 'HOLD_OPERATOR_NOT_IDLE' 2
+$d = Get-TbgHostEffectDecision -Lifecycle 'session-stop' -Primitive 'FORGE_STOP_FORCE' -EntryPoint 'ForgeStop.cmd force' -EmergencyAuthority $true -OperatorIdle $true -OperatorConfirmed $false
+Assert-State 'host effect: force stop without human confirmation denied' $d 'HOLD_OPERATOR_CONFIRMATION_REQUIRED' 2
+$d = Get-TbgHostEffectDecision -Lifecycle 'session-stop' -Primitive 'FORGE_STOP_FORCE' -EntryPoint 'ForgeStop.cmd force' -EmergencyAuthority $true -OperatorIdle $true -OperatorConfirmed $true
+Assert-State 'host effect: force stop with emergency idle and human confirmation allowed' $d 'ALLOW_OPERATOR_FORCE_STOP' 0
 $d = Get-TbgHostEffectDecision -Lifecycle 'launcher-start' -Primitive 'LAUNCH_GAME' -EntryPoint 'Forge.cmd' -GameRunning $false
 Assert-State 'host effect: registered launch entry allowed when no game runs' $d 'ALLOW_LAUNCH_ENTRYPOINT' 0
 $d = Get-TbgHostEffectDecision -Lifecycle 'launcher-start' -Primitive 'LAUNCH_GAME' -EntryPoint 'Forge.cmd' -GameRunning $true
@@ -532,6 +605,25 @@ $d = Get-TbgInteropGateDecision (New-DesktopRequest -Authorizes $false)
 Assert-State 'gate: goal set must authorize computer use' $d 'HOLD_GOAL_SET_DOES_NOT_AUTHORIZE_COMPUTER_USE' 2
 $d = Get-TbgInteropGateDecision (New-DesktopRequest -Primitive 'CLOSE_WINDOW')
 Assert-State 'gate: close window hard-denied in desktop lifecycle' $d 'HOLD_DESTRUCTIVE_PRIMITIVE_DENIED' 2
+$d = Get-TbgInteropGateDecision (New-DesktopRequest -Primitive 'RGL_CONSOLE_TRANSPORT')
+Assert-State 'gate: RGL transport without TBG console route holds' $d 'HOLD_RGL_CONSOLE_NOT_TBG_ROUTED' 2
+$rglReq = New-DesktopRequest -Primitive 'RGL_CONSOLE_TRANSPORT'
+$rglReq | Add-Member -NotePropertyName consoleRoute -NotePropertyValue ([pscustomobject]@{ startedBy = 'AGENT_RAW'; closeAfterCommand = $true; receiptSurface = 'TBG_CONSOLE'; rawRglOverlay = $false }) -Force
+$d = Get-TbgInteropGateDecision $rglReq
+Assert-State 'gate: RGL transport started outside TBG console holds' $d 'HOLD_RGL_CONSOLE_NOT_TBG_ROUTED' 2
+$rglReq = New-DesktopRequest -Primitive 'RGL_CONSOLE_TRANSPORT'
+$rglReq | Add-Member -NotePropertyName consoleRoute -NotePropertyValue ([pscustomobject]@{ startedBy = 'TBG_CONSOLE'; closeAfterCommand = $false; receiptSurface = 'TBG_CONSOLE'; rawRglOverlay = $false }) -Force
+$d = Get-TbgInteropGateDecision $rglReq
+Assert-State 'gate: RGL transport that leaves overlay open holds' $d 'HOLD_RGL_OVERLAY_LEFT_OPEN' 2
+$rglReq = New-DesktopRequest -Primitive 'RGL_CONSOLE_TRANSPORT'
+$rglReq | Add-Member -NotePropertyName consoleRoute -NotePropertyValue ([pscustomobject]@{ startedBy = 'TBG_WRAPPER'; closeAfterCommand = $true; receiptSurface = 'RGL_OVERLAY'; rawRglOverlay = $true }) -Force
+$d = Get-TbgInteropGateDecision $rglReq
+Assert-State 'gate: RGL overlay as user-facing receipt holds' $d 'HOLD_RGL_OVERLAY_NOT_USER_FACING' 2
+$rglReq = New-DesktopRequest -Primitive 'RGL_CONSOLE_TRANSPORT'
+$rglReq | Add-Member -NotePropertyName consoleRoute -NotePropertyValue ([pscustomobject]@{ startedBy = 'TBG_CONSOLE'; closeAfterCommand = $true; receiptSurface = 'TBG_CONSOLE'; rawRglOverlay = $false }) -Force
+$d = Get-TbgInteropGateDecision $rglReq
+Assert-State 'gate: valid TBG console RGL transport returns RESUME_CANDIDATE' $d 'RESUME_CANDIDATE' 0
+Assert-True 'gate: RGL transport keeps operator idle arbitration and admission' ($d.allowed -eq $false -and $d.consoleRoute -eq 'TBG_CONSOLE_TRANSPORT_CLOSED_AFTER_COMMAND')
 $req = New-DesktopRequest
 $req.target = $null
 $d = Get-TbgInteropGateDecision $req

@@ -3070,9 +3070,8 @@ function Wait-PostHandoffWatchdog {
         }
 
         if ($stallDetected) {
-            Write-LaunchLog "load stall watchdog: C# stall signature in Phase1.log — terminating Bannerlord"
-            Stop-Process -Name $gameExeName -Force -ErrorAction SilentlyContinue
-            throw "load stall watchdog triggered (C# stall signature)"
+            Write-LaunchLog "load stall watchdog: C# stall signature in Phase1.log — BLOCKED_GAME_RUNNING: leaving Bannerlord running for the operator to save; no process kill performed"
+            throw "load stall watchdog triggered (C# stall signature); BLOCKED_GAME_RUNNING: automation never closes or kills a running game"
         }
 
         if (Test-Path -LiteralPath $statusJsonPath) {
@@ -3082,9 +3081,8 @@ function Wait-PostHandoffWatchdog {
                     if (-not $gameLoadingSince) {
                         $gameLoadingSince = Get-Date
                     } elseif (((Get-Date) - $gameLoadingSince).TotalSeconds -ge $loadStallSec) {
-                        Write-LaunchLog "load stall watchdog: GameLoadingState exceeded ${loadStallSec}s — terminating Bannerlord"
-                        Stop-Process -Name $gameExeName -Force -ErrorAction SilentlyContinue
-                        throw "load stall watchdog triggered after ${loadStallSec}s in GameLoadingState"
+                        Write-LaunchLog "load stall watchdog: GameLoadingState exceeded ${loadStallSec}s — BLOCKED_GAME_RUNNING: leaving Bannerlord running for the operator to save; no process kill performed"
+                        throw "load stall watchdog triggered after ${loadStallSec}s in GameLoadingState; BLOCKED_GAME_RUNNING: automation never closes or kills a running game"
                     }
                 } else {
                     $gameLoadingSince = $null

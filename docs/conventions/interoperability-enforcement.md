@@ -2,7 +2,7 @@
 
 **Problem:** TBG had live-game computer-use and entry-point rules, but it had no interoperability contracts. A lifecycle could close the game or act on the shared desktop without operator-first idle arbitration, without per-primitive window admission, and without a closeout gate. MoonWake already proves this standard; TBG now adopts it.
 
-**Rule:** Every TBG lifecycle consults one deterministic gate: `Invoke-InteropGate.cmd` (`scripts/tbg/Invoke-TbgInteropGate.ps1`, policy `scripts/tbg/TbgInterop.ps1`). The gate decides; it never clicks, closes, launches, or mutates anything. Close and destructive primitives are hard-denied to agents in every lifecycle. The game stops only through `ForgeStop.cmd`, restarts only through the restart gate (operator has saved, operator is idle, goal set includes restart), and closing the game is never completion.
+**Rule:** Every TBG lifecycle consults one deterministic gate: `Invoke-InteropGate.cmd` (`scripts/tbg/Invoke-TbgInteropGate.ps1`, policy `scripts/tbg/TbgInterop.ps1`). The gate decides; it never clicks, closes, launches, or mutates anything. The RGL Command line console is an internal transport only, started from the TBG console path and always closed after every command; it is never a user-facing overlay or receipt surface. Close and destructive primitives are hard-denied to agents in every lifecycle. Automation never closes or kills a running Bannerlord or launcher: preflight, watchdog, F7, and cert paths fail closed with `BLOCKED_GAME_RUNNING` instead of terminating it. A human operator saves in game before closing; soft `ForgeStop.cmd` never closes the game. Any save created by an AI agent, script, mod automation, or runner must use the prefix `TBG_AI_AUTHORED_` so its authorship cannot be confused with human-created saves; human saves stay untouched. The game stops only through a human-confirmed `ForgeStop.cmd`, restarts only through the restart gate (operator has saved, operator is idle, goal set includes restart), and closing the game is never completion.
 
 Machine-readable contracts: `.tbg/workflows/interoperability-enforcement.contract.json` plus `.tbg/workflows/operator-idle-interop.contract.json`, `.tbg/workflows/host-effect-boundary.contract.json`, `.tbg/workflows/desktop-window-admission.contract.json`, and `.tbg/workflows/parent-objective-continuity.contract.json`. Validator: `scripts/tbg/Test-TbgInteropEnforcement.ps1`. Skill: `.tbg/skills/interoperability-enforcement/SKILL.md`.
 
@@ -43,13 +43,35 @@ The refusal state is `HOLD_DESTRUCTIVE_PRIMITIVE_DENIED`.
 
 | Operation on the game session | Disposition |
 |---|---|
-| `FORGE_STOP` through `ForgeStop.cmd` | allowed operator stop |
-| `FORGE_STOP_FORCE` through `ForgeStop.cmd force` | only with explicit emergency authority |
+| `FORGE_STOP` through `ForgeStop.cmd` | allowed operator soft stop; never closes the game |
+| `FORGE_STOP_FORCE` through `ForgeStop.cmd force` | human-only emergency: interactive typed confirmation, operator idle >= 3000 ms, and explicit emergency authority (`HOLD_OPERATOR_CONFIRMATION_REQUIRED` / `HOLD_OPERATOR_NOT_IDLE` otherwise) |
 | `RESTART_GAME` or `RELOAD_MODS` | `HOLD_RESTART_NOT_AUTHORIZED` unless operator has saved, operator is idle, and the goal set includes restart; entry must be `ForgeStop.cmd` or a registered launch entry |
 | `LAUNCH_GAME` | registered launch entry only (`Forge.cmd`, `ForgeContinue.cmd`, `RunCharacterBuildAttach.cmd`); `HOLD_GAME_RUNNING` when a game is running |
 | Computer-use click/keys near Exit or Close | hard-denied; agent input never confirms a stop or restart |
 
 Closing out work means a proven closeout. It never means closing, quitting, or killing the game, launcher, window, or process.
+
+### 3.1 Save-before-close and AI-authored save names
+
+- **Never close while the user is playing.** Automated paths (`Invoke-TbgFreshTestLaunchPreflight`, `Run-Tbg...`, F7 loops, live certs, launcher stall watchdog) throw `BLOCKED_GAME_RUNNING` and leave Bannerlord running. They never call `Stop-Process`, `CloseMainWindow`, or `taskkill` on Bannerlord or its launcher.
+- **Save before any operator close.** The human operator saves in game before closing; emergency `ForgeStop.cmd force` requires an interactive console, 3000 ms idle, and the exact typed confirmation phrase. Noninteractive/agent attempts fail closed (`HOLD_OPERATOR_CONFIRMATION_REQUIRED`).
+- **Authorship is semantic.** Every save written by the mod, a script, a runner, or a clone helper uses the prefix `TBG_AI_AUTHORED_` (for example `TBG_AI_AUTHORED_DevStart` or `TBG_AI_AUTHORED_...`). Legacy human and approved disposable saves remain readable but are never renamed or overwritten. Central helpers: `scripts/tbg/TbgSessionGuard.ps1`; runtime mirror: `DevSaveResolver.EnsureAiAuthoredSaveName` and `SaveSafetyClassifier`.
+- **3-second idle before any game effect.** Scripted game commands and desktop effects wait for 3000 ms of continuous operator input idle (`Get-TbgOperatorIdleMs`); active input yields instead of acting.
+
+### 3.2 RGL console is internal transport only — never a user-facing overlay
+
+**Incident (2026-12-27):** an agent typed live commands directly into the raw **RGL Command line console** over the game screen and left that overlay visible as the receipt. That breaks the game experience and the interoperability contracts. The RGL console is an internal transport only. It is never the operator-facing interface, never a receipt, and never left open over the game.
+
+| Rule | Requirement |
+|---|---|
+| Start path | A live command must start from a registered TBG console path (`TBG_CONSOLE`: TBG Home, `Grant-TbgHeroPoints.cmd`, `Grant-TbgTrainer.cmd`, or their wrappers). Agents never open or type into RGL directly. |
+| Transport primitive | The only admitted RGL use is gate primitive `RGL_CONSOLE_TRANSPORT` with `consoleRoute.startedBy` in `TBG_CONSOLE`, `TBG_HOME`, `TBG_WRAPPER`. |
+| Close after every command | The same TBG transaction opens RGL only for the bounded transport and closes it completely in a `finally` path, including errors. There is no `keepConsoleOpen` / pin-open option. |
+| User-facing receipts | Receipts stay on the **TBG console** (TBG Home local receipt log/app) or the **in-game feed** (`InformationManager.DisplayMessage`, `NativeConsoleReceipt`). `RGL_OVERLAY` is a forbidden receipt surface. |
+| Restore normal screen | After transport the game remains open on its normal screen with no RGL overlay; closeout reports if an RGL overlay remains. |
+| Gate holds | `HOLD_RGL_CONSOLE_NOT_TBG_ROUTED` (missing/unknown starter), `HOLD_RGL_OVERLAY_LEFT_OPEN` (`closeAfterCommand` not true), `HOLD_RGL_OVERLAY_NOT_USER_FACING` (`rawRglOverlay` true or `receiptSurface` not `TBG_CONSOLE` / `IN_GAME_FEED`). |
+
+Enforced in `scripts/tbg/TbgNativeConsole.cs` (always closes RGL in `finally`), `scripts/tbg/TbgInterop.ps1` (`Get-TbgRglConsoleTransportDecision`), the wrappers, TBG Home, and `Test-TbgInteropEnforcement.ps1` / `Test-TbgHome.ps1`.
 
 ## 4. Desktop window admission
 
@@ -100,4 +122,4 @@ Exit codes: `0` no hold (allowed decision or yield checkpoint; check `allowed`, 
 
 The gate is referenced by `AGENTS.md`, the live-game computer-use contract, the execution-entry-points contract, the MoonWake adapter contract, `.githooks/pre-push`, and the `interoperability-enforcement` CI workflow. Validation covers static contracts, a policy truth table, synthetic host callbacks, and gate CLI fixtures for every lifecycle.
 
-Proof ceiling: source-level policy and synthetic callbacks. NOT proven here: native Windows human-input measurement, real host consumption inside the game or launcher scripts, live game close/restart behavior, provider readback.
+Proof ceiling: source-level policy, synthetic callbacks, and central guard scripts. NOT proven here: live game close/restart behavior, real in-game 3000 ms input measurement, provider readback. The running Bannerlord PID is not touched by validation.

@@ -43,10 +43,11 @@ $stopEvent = [ordered]@{
 $stopEvent | ConvertTo-Json -Depth 4 | Out-File -FilePath (Join-Path ([System.IO.Path]::GetTempPath()) "tbg-stop-event-$runId.json") -Encoding UTF8
 
 if ($ForceKill) {
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'forge-stop.ps1') -ForceKill -RepoRoot $RepoRoot
-} else {
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'forge-stop.ps1') -RepoRoot $RepoRoot
+    Write-Host 'HOLD_OPERATOR_CONFIRMATION_REQUIRED - automation cannot force-kill Bannerlord through this wrapper.' -ForegroundColor Red
+    Write-Host 'Save in game and close it yourself, or run ForgeStop.cmd interactively as the human operator.' -ForegroundColor Yellow
+    exit 2
 }
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'forge-stop.ps1') -RepoRoot $RepoRoot
 
 $exit = $LASTEXITCODE
 Write-Host ''

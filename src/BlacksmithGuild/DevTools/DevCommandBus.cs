@@ -526,6 +526,7 @@ namespace BlacksmithGuild.DevTools
                 || commandName == CharacterProgressionTestScenarios.AddEnduranceAttributeCommand
                 || commandName == CharacterProgressionTestScenarios.GrantProgressionPointsCommand
                 || commandName == TrainerModelService.ApplyCommand
+                || commandName == HeroNamingService.ApplyCommand
                 || commandName == AutoCharacterBuildService.ApplyAutoCharacterBuildCommand
                 || commandName == DevSaveService.SaveDevStartSaveNowCommand
                 || commandName == SmithingSafeActionService.RunSmithingSafeActionNowCommand
@@ -578,6 +579,10 @@ namespace BlacksmithGuild.DevTools
                     return TrainerModelService.ApplyTrainerLevers();
                 case TrainerModelService.ShowCommand:
                     return TrainerModelService.ShowTrainerLevers();
+                case HeroNamingService.ApplyCommand:
+                    return HeroNamingService.ApplyHeroNaming();
+                case HeroNamingService.ShowCommand:
+                    return HeroNamingService.ShowHeroNaming();
                 case TreasuryDeltaWatchService.TreasurySnapshotNowCommand:
                     return TreasuryDeltaWatchService.RunSnapshotNow()
                         ? DevCommandResult.Success

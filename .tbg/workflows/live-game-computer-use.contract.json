@@ -52,6 +52,13 @@
       "force-enabling BlacksmithGuild in LauncherData.xml"
     ]
   },
+  "saveAuthorship": {
+    "aiAuthoredSavePrefix": "TBG_AI_AUTHORED_",
+    "humanSavesUntouched": true,
+    "saveBeforeClose": true,
+    "automatedGameTerminationAllowed": false,
+    "operatorIdleBeforeGameEffectMs": 3000
+  },
   "restartGate": {
     "actor": "TBG application and mod",
     "effect": "restart the game and load the latest mods",
@@ -68,7 +75,7 @@
       "confirm the operator has saved",
       "confirm the operator is idle",
       "confirm the goal set includes restart with latest mods",
-      "stop through ForgeStop.cmd (soft; force only under explicit emergency authority)",
+      "stop through soft ForgeStop.cmd (never closes the game); force is human-only interactive emergency with 3000 ms idle and typed confirmation; automation never terminates Bannerlord",
       "build and install the latest mods",
       "relaunch through the registered entry point that matches the goal set, one game at a time",
       "record the gate decision, stop audit line, and new launch intent"

@@ -9,18 +9,14 @@ param(
 $ErrorActionPreference = 'Continue'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $repoRoot
+. (Join-Path $PSScriptRoot 'tbg\TbgSessionGuard.ps1')
 
 $summaryPath = Join-Path $repoRoot 'docs\evidence\live-cert\f7-autonomous-loop-summary.json'
 $results = @()
 $maskIndex = 0
 
-function Stop-GameProcesses {
-    foreach ($name in @('Bannerlord', 'TaleWorlds.MountAndBlade.Launcher')) {
-        Get-Process -Name $name -ErrorAction SilentlyContinue | ForEach-Object {
-            Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
-        }
-    }
-    Start-Sleep -Seconds 3
+function Assert-NoGameProcessesForF7 {
+    Assert-TbgNoRunningGameForAutomation -Purpose 'f7_autonomous_loop'
 }
 
 for ($round = 1; $round -le $MaxRounds; $round++) {
@@ -30,7 +26,7 @@ for ($round = 1; $round -le $MaxRounds; $round++) {
     Write-Host ''
     Write-Host "========== F7 LOOP round $round/$MaxRounds mask=$mask ==========" -ForegroundColor Cyan
 
-    Stop-GameProcesses
+    Assert-NoGameProcessesForF7
 
     Write-Host 'Building Release...' -ForegroundColor Yellow
     dotnet build (Join-Path $repoRoot 'src\BlacksmithGuild\BlacksmithGuild.csproj') -c Release

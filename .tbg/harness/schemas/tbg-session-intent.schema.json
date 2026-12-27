@@ -42,6 +42,17 @@
     "certSegment": { "type": "string", "description": "Declared certification segment." },
     "branch": { "type": "string", "description": "Git branch being exercised." },
     "commitSha": { "type": "string", "description": "Git commit SHA at session start." },
+    "saveAuthorship": {
+      "type": "object",
+      "description": "Save authorship declaration. AI/automation/script-created saves must use the TBG_AI_AUTHORED_ prefix so they cannot be confused with human saves.",
+      "properties": {
+        "driver": { "type": "string", "enum": ["human_player", "ai_agent", "automation_script", "ci_cd", "unknown"] },
+        "aiAuthoredSavePrefix": { "type": "string", "enum": ["TBG_AI_AUTHORED_"] },
+        "saveName": { "type": "string" },
+        "humanSavesUntouched": { "type": "boolean" },
+        "saveBeforeClose": { "type": "boolean" }
+      }
+    },
     "comment": { "type": "string", "description": "Free-form operator note." }
   }
 }

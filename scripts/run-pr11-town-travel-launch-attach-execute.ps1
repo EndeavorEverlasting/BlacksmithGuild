@@ -248,7 +248,7 @@ if (-not $SkipLaunch) {
             -ExactSave:($LaunchIntent -eq 'continue')
         Write-CertLog "Attach not ready ($($attachCheck.reason)); launching with guarded nav LaunchIntent=$LaunchIntent"
         if ($sessionAuthorityMode -eq 'FreshTestLaunch') {
-            Write-CertLog 'FreshTestLaunch preflight: intentional close before launch'
+            Write-CertLog 'FreshTestLaunch preflight: automation never closes a running game; requires Bannerlord already saved and closed by the operator'
             Invoke-TbgFreshTestLaunchPreflight -BannerlordRoot $bannerlordRoot -Reason 'pr11_runner_fresh_launch'
         }
 

@@ -20,6 +20,8 @@ $script:TbgInteropHoldDispositions = @(
     'HOLD_FORCE_STOP_REQUIRES_EMERGENCY_AUTHORITY', 'HOLD_GAME_RUNNING', 'HOLD_LAUNCH_ENTRYPOINT_REQUIRED',
     'HOLD_TARGET_NOT_ALLOWED', 'HOLD_TARGET_MISMATCH', 'HOLD_TARGET_UNOBSERVED',
     'HOLD_GOAL_SET_DOES_NOT_AUTHORIZE_COMPUTER_USE', 'HOLD_UNCLASSIFIED_PRIMITIVE',
+    'HOLD_OPERATOR_CONFIRMATION_REQUIRED', 'HOLD_OPERATOR_NOT_IDLE',
+    'HOLD_RGL_CONSOLE_NOT_TBG_ROUTED', 'HOLD_RGL_OVERLAY_LEFT_OPEN', 'HOLD_RGL_OVERLAY_NOT_USER_FACING',
     'HOLD_UNKNOWN_CONTRACT_OR_CONTEXT'
 )
 
@@ -29,7 +31,8 @@ $script:TbgInteropHardDeniedPrimitives = @(
     'FORCE_KILL', 'TASKKILL', 'STOP_PROCESS', 'ARCHIVE_CHAT', 'DELETE_CHAT'
 )
 $script:TbgInteropDesktopEffectPrimitives = @(
-    'CLICK', 'DOUBLE_CLICK', 'RIGHT_CLICK', 'KEY', 'HOTKEY', 'TYPE', 'PASTE', 'MOVE', 'SCROLL', 'DRAG', 'SEND_KEYS'
+    'CLICK', 'DOUBLE_CLICK', 'RIGHT_CLICK', 'KEY', 'HOTKEY', 'TYPE', 'PASTE', 'MOVE', 'SCROLL', 'DRAG', 'SEND_KEYS',
+    'RGL_CONSOLE_TRANSPORT'
 )
 $script:TbgInteropAllowedWindowProcesses = @('Bannerlord', 'TaleWorlds.MountAndBlade.Launcher', 'TaleWorlds.MountAndBlade', 'MountAndBlade')
 $script:TbgInteropRegisteredLaunchEntries = @('Forge.cmd', 'ForgeContinue.cmd', 'RunCharacterBuildAttach.cmd')
@@ -312,6 +315,27 @@ function Invoke-TbgInteropCooperativeSteps {
     return $base
 }
 
+function Get-TbgRglConsoleTransportDecision {
+    param($ConsoleRoute)
+    $decision = [ordered]@{
+        schema    = 'tbg.rgl-console-transport.decision/v1'
+        state     = ''
+        allowed   = $false
+        exitCode  = 2
+    }
+    if ($null -eq $ConsoleRoute) { $decision.state = 'HOLD_RGL_CONSOLE_NOT_TBG_ROUTED'; return $decision }
+    $startedBy = ([string](Get-TbgInteropField $ConsoleRoute 'startedBy')).Trim().ToUpperInvariant()
+    if (@('TBG_CONSOLE', 'TBG_HOME', 'TBG_WRAPPER') -notcontains $startedBy) { $decision.state = 'HOLD_RGL_CONSOLE_NOT_TBG_ROUTED'; return $decision }
+    if (-not ((Get-TbgInteropField $ConsoleRoute 'closeAfterCommand') -eq $true)) { $decision.state = 'HOLD_RGL_OVERLAY_LEFT_OPEN'; return $decision }
+    $receiptSurface = ([string](Get-TbgInteropField $ConsoleRoute 'receiptSurface')).Trim().ToUpperInvariant()
+    $rawOverlay = ((Get-TbgInteropField $ConsoleRoute 'rawRglOverlay') -eq $true)
+    if ($rawOverlay -or @('TBG_CONSOLE', 'IN_GAME_FEED') -notcontains $receiptSurface) { $decision.state = 'HOLD_RGL_OVERLAY_NOT_USER_FACING'; return $decision }
+    $decision.state = 'RGL_CONSOLE_TRANSPORT_POLICY_SATISFIED'
+    $decision.allowed = $true
+    $decision.exitCode = 0
+    return $decision
+}
+
 function Get-TbgHostEffectDecision {
     param(
         [string]$Lifecycle = '',
@@ -321,6 +345,7 @@ function Get-TbgHostEffectDecision {
         [bool]$GoalIncludesRestart = $false,
         [string]$EntryPoint = '',
         [bool]$EmergencyAuthority = $false,
+        [bool]$OperatorConfirmed = $false,
         [bool]$GameRunning = $false
     )
     $prim = $Primitive.Trim().ToUpperInvariant()
@@ -348,6 +373,8 @@ function Get-TbgHostEffectDecision {
         'FORGE_STOP_FORCE' {
             if ($entry -ne 'ForgeStop.cmd force') { $decision.state = 'HOLD_FORCE_STOP_REQUIRES_EMERGENCY_AUTHORITY'; return $decision }
             if (-not $EmergencyAuthority) { $decision.state = 'HOLD_FORCE_STOP_REQUIRES_EMERGENCY_AUTHORITY'; return $decision }
+            if (-not $OperatorIdle) { $decision.state = 'HOLD_OPERATOR_NOT_IDLE'; return $decision }
+            if (-not $OperatorConfirmed) { $decision.state = 'HOLD_OPERATOR_CONFIRMATION_REQUIRED'; return $decision }
             $decision.state = 'ALLOW_OPERATOR_FORCE_STOP'; $decision.allowed = $true; $decision.exitCode = 0; return $decision
         }
         'LAUNCH_GAME' {
@@ -522,10 +549,19 @@ function Get-TbgInteropGateDecision {
     $restartGoal = ((Get-TbgInteropField $goalSet 'restartWithLatestMods') -eq $true)
     $entryPoint = [string](Get-TbgInteropField $Request 'entryPoint')
     $emergency = ((Get-TbgInteropField $Request 'emergencyAuthority') -eq $true)
+    $operatorConfirmed = ((Get-TbgInteropField $Request 'operatorConfirmed') -eq $true)
     $gameRunning = ((Get-TbgInteropField $Request 'gameRunning') -eq $true)
     $extra = @{ lifecycleKind = [string]$config.kind; interopContracts = @($config.interop) }
 
-    $hostDecision = Get-TbgHostEffectDecision -Lifecycle $lifecycle -Primitive $primitive -OperatorSaved $saved -OperatorIdle $idle -GoalIncludesRestart $restartGoal -EntryPoint $entryPoint -EmergencyAuthority $emergency -GameRunning $gameRunning
+    if ($primitive -eq 'RGL_CONSOLE_TRANSPORT') {
+        $routeDecision = Get-TbgRglConsoleTransportDecision -ConsoleRoute (Get-TbgInteropField $Request 'consoleRoute')
+        if (-not $routeDecision.allowed) {
+            return (New-TbgInteropGateDecision $lifecycle $primitive $routeDecision.state 2 '' @("RGL console overlay policy: $($routeDecision.state)") $extra)
+        }
+        $extra['consoleRoute'] = 'TBG_CONSOLE_TRANSPORT_CLOSED_AFTER_COMMAND'
+    }
+
+    $hostDecision = Get-TbgHostEffectDecision -Lifecycle $lifecycle -Primitive $primitive -OperatorSaved $saved -OperatorIdle $idle -GoalIncludesRestart $restartGoal -EntryPoint $entryPoint -EmergencyAuthority $emergency -OperatorConfirmed $operatorConfirmed -GameRunning $gameRunning
     if ($hostDecision.classified) {
         $reasons = @()
         if (-not $hostDecision.allowed) { $reasons += "primitive $primitive is gated by the host-effect boundary ($($hostDecision.state))" }

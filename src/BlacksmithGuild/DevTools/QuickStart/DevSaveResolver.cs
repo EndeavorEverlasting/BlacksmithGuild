@@ -7,8 +7,32 @@ namespace BlacksmithGuild.DevTools.QuickStart
 {
     public static class DevSaveResolver
     {
-        public const string DevSavePrefix = "BlacksmithGuild_DevStart";
+        public const string AiAuthoredSavePrefix = "TBG_AI_AUTHORED_";
+        public const string DevSavePrefix = AiAuthoredSavePrefix + "DevStart";
+        public const string LegacyDevSavePrefix = "BlacksmithGuild_DevStart";
         public const string LegacyDevSaveName = "BlacksmithGuildDevStart";
+
+        public static bool IsAiAuthoredSaveName(string saveName)
+        {
+            return !string.IsNullOrWhiteSpace(saveName)
+                && saveName.StartsWith(AiAuthoredSavePrefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static string EnsureAiAuthoredSaveName(string saveName)
+        {
+            if (string.IsNullOrWhiteSpace(saveName))
+            {
+                return AiAuthoredSavePrefix + "Save";
+            }
+
+            var trimmed = saveName.Trim();
+            if (IsAiAuthoredSaveName(trimmed))
+            {
+                return trimmed;
+            }
+
+            return AiAuthoredSavePrefix + trimmed;
+        }
 
         public static bool TryGetLatest(out SaveGameFileInfo saveInfo)
         {
@@ -20,14 +44,16 @@ namespace BlacksmithGuild.DevTools.QuickStart
                         info != null
                         && !string.IsNullOrEmpty(info.Name)
                         && IsDisposableSaveName(info.Name))
-                    .OrderByDescending(info => info.Name, StringComparer.OrdinalIgnoreCase)
+                    .OrderByDescending(info => IsAiAuthoredSaveName(info.Name))
+                    .ThenByDescending(info => info.Name, StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
                 if (candidates.Count == 0)
                 {
                     var names = MBSaveLoad.GetSaveFileNames()
-                    ?.Where(IsDisposableSaveName)
-                        .OrderByDescending(name => name, StringComparer.OrdinalIgnoreCase)
+                        ?.Where(IsDisposableSaveName)
+                        .OrderByDescending(name => IsAiAuthoredSaveName(name))
+                        .ThenByDescending(name => name, StringComparer.OrdinalIgnoreCase)
                         .ToList();
 
                     if (names == null || names.Count == 0)
@@ -55,16 +81,18 @@ namespace BlacksmithGuild.DevTools.QuickStart
 
             try
             {
-                var candidates = MBSaveLoad.GetSaveFiles(info =>
+                var allCandidates = MBSaveLoad.GetSaveFiles(info =>
                         info != null
                         && !string.IsNullOrEmpty(info.Name)
                         && IsDisposableSaveName(info.Name))
                     .ToList();
+                var aiCandidates = allCandidates.Where(info => IsAiAuthoredSaveName(info.Name)).ToList();
+                var candidates = aiCandidates.Count > 0 ? aiCandidates : allCandidates;
 
                 if (candidates.Count > 1)
                 {
                     GuildLog.Info(
-                        $"[TBG QUICKSTART] dev save auto-load blocked: expected one {DevSavePrefix}* save, found {candidates.Count}.",
+                        $"[TBG QUICKSTART] dev save auto-load blocked: expected one {DevSavePrefix}* or legacy disposable save, found {candidates.Count}.",
                         showInGame: false);
                     return false;
                 }
@@ -75,17 +103,22 @@ namespace BlacksmithGuild.DevTools.QuickStart
                     return true;
                 }
 
-                var names = MBSaveLoad.GetSaveFileNames()
-                        ?.Where(IsDisposableSaveName)
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                var allNames = MBSaveLoad.GetSaveFileNames()
+                    ?.Where(IsDisposableSaveName)
                     .ToList();
+                var aiNames = allNames == null
+                    ? null
+                    : allNames.Where(IsAiAuthoredSaveName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                var names = aiNames != null && aiNames.Count > 0
+                    ? aiNames
+                    : allNames?.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
                 if (names == null || names.Count != 1)
                 {
                     if (names != null && names.Count > 1)
                     {
                         GuildLog.Info(
-                            $"[TBG QUICKSTART] dev save auto-load blocked: expected one {DevSavePrefix}* save, found {names.Count}.",
+                            $"[TBG QUICKSTART] dev save auto-load blocked: expected one {DevSavePrefix}* or legacy disposable save, found {names.Count}.",
                             showInGame: false);
                     }
 
@@ -106,10 +139,8 @@ namespace BlacksmithGuild.DevTools.QuickStart
         {
             return !string.IsNullOrWhiteSpace(saveName)
                 && (saveName.StartsWith(DevSavePrefix, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(
-                        saveName,
-                        LegacyDevSaveName,
-                        StringComparison.OrdinalIgnoreCase));
+                    || saveName.StartsWith(LegacyDevSavePrefix, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(saveName, LegacyDevSaveName, StringComparison.OrdinalIgnoreCase));
         }
     }
 }

@@ -19,6 +19,7 @@ Set-Location -LiteralPath $repoRoot
 . (Join-Path $PSScriptRoot 'f7-external-state-classifier.ps1')
 . (Join-Path $PSScriptRoot 'automation-checkpoint-contract.ps1')
 . (Join-Path $PSScriptRoot 'autonomous-assist-session.ps1')
+. (Join-Path $PSScriptRoot 'tbg\TbgSessionGuard.ps1')
 # Gate uses f7-launch-contract helpers: Test-F7StrongPreIntentGameSignal, Get-F7PreIntentContaminationResult, pre_intent_game_spawn
 # Wrong-window guard lives in f7-external-state-classifier.ps1: Test-F7GuardedActionAllowed (used by launcher-auto-nav.ps1)
 
@@ -137,26 +138,21 @@ function Stop-F7CertProcesses {
         Remove-Item -LiteralPath $lockPath -Force -ErrorAction SilentlyContinue
         Write-Host "Cleared nav lock for F7 cert: $lockPath" -ForegroundColor DarkYellow
     }
-    foreach ($name in @('Bannerlord', 'TaleWorlds.MountAndBlade.Launcher', 'Watchdog')) {
-        Get-Process -Name $name -ErrorAction SilentlyContinue | ForEach-Object {
-            Write-Host "Stopping $name (PID $($_.Id))..." -ForegroundColor DarkYellow
-            Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
-        }
+    try {
+        Assert-TbgNoRunningGameForAutomation -Purpose 'f7_gate_preflight' | Out-Null
+    } catch {
+        Write-Host "F7 preflight: $($_.Exception.Message)" -ForegroundColor Red
+        throw
     }
-    Start-Sleep -Seconds 3
 }
 
 function Confirm-F7PreflightCleanState {
     $state = Test-F7PreflightCleanState -BannerlordRoot $bannerlordRoot
     if ($state.clean) { return $state }
 
-    Write-Host "Preflight not clean ($($state.reason)) - retrying process stop once..." -ForegroundColor Yellow
-    foreach ($name in @('Bannerlord', 'TaleWorlds.MountAndBlade.Launcher', 'Watchdog')) {
-        Get-Process -Name $name -ErrorAction SilentlyContinue | ForEach-Object {
-            Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
-        }
-    }
-    Start-Sleep -Seconds 3
+    Write-Host "Preflight not clean ($($state.reason)) - clearing nav lock and re-checking; no process kill is performed..." -ForegroundColor Yellow
+    $lockPath = Get-NavLockPath -BannerlordRoot $bannerlordRoot
+    if (Test-Path -LiteralPath $lockPath) { Remove-Item -LiteralPath $lockPath -Force -ErrorAction SilentlyContinue }
     $script:BannerlordProcessDetectionCache = $null
     $script:BannerlordProcessDetectionCacheUtc = [datetime]::MinValue
     return Test-F7PreflightCleanState -BannerlordRoot $bannerlordRoot

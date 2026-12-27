@@ -1,4 +1,8 @@
+using System;
+using BlacksmithGuild.DevTools.AutoCharacterBuild;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.CharacterDevelopment;
+using TaleWorlds.CampaignSystem.Extensions;
 using TaleWorlds.Core;
 
 namespace BlacksmithGuild.DevTools
@@ -9,6 +13,8 @@ namespace BlacksmithGuild.DevTools
         private const int MaxSkillXpIterations = 50;
         public const int MaxGrantPoints = 1_000_000;
         public const int MaxUnspentPoints = 1_000_000;
+        public const int MinSkillLevel = 1;
+        public const int MaxSkillLevel = 1000;
 
         public static bool AddSmithingXp(Hero hero, float xpDelta)
         {
@@ -86,6 +92,50 @@ namespace BlacksmithGuild.DevTools
             {
                 return false;
             }
+        }
+
+        public static bool SetSkillLevel(Hero hero, SkillObject skill, int targetLevel)
+        {
+            if (hero?.HeroDeveloper == null || skill == null || targetLevel < MinSkillLevel || targetLevel > MaxSkillLevel)
+            {
+                return false;
+            }
+
+            try
+            {
+                hero.HeroDeveloper.SetInitialSkillLevel(skill, targetLevel);
+                return hero.GetSkillValue(skill) == targetLevel;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static SkillObject FindSkill(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name) || Skills.All == null)
+            {
+                return null;
+            }
+
+            var normalized = Normalize(name);
+            foreach (var skill in Skills.All)
+            {
+                if (skill == null)
+                {
+                    continue;
+                }
+
+                if (string.Equals(skill.StringId, name, StringComparison.OrdinalIgnoreCase)
+                    || Normalize(skill.StringId) == normalized
+                    || Normalize(skill.Name?.ToString()) == normalized)
+                {
+                    return skill;
+                }
+            }
+
+            return null;
         }
 
         public static bool EnsureAttribute(Hero hero, CharacterAttribute attribute, int target)
@@ -183,6 +233,84 @@ namespace BlacksmithGuild.DevTools
             {
                 return false;
             }
+        }
+
+        public static bool EnsurePreferredPerks(Hero hero, SkillObject skill, int achievedLevel, string archetypeId)
+        {
+            if (hero?.HeroDeveloper == null || skill == null || achievedLevel <= 0)
+            {
+                return false;
+            }
+
+            try
+            {
+                var preferences = CharacterPerkPreferenceRegistry.GetOrderedPreferences(archetypeId, skill.StringId);
+                if (preferences.Count == 0)
+                {
+                    return true;
+                }
+
+                foreach (var preference in preferences)
+                {
+                    if (preference.Level > achievedLevel)
+                    {
+                        break;
+                    }
+
+                    var preferred = FindPerkById(preference.PerkId);
+                    if (preferred == null)
+                    {
+                        return false;
+                    }
+
+                    if (hero.GetPerkValue(preferred))
+                    {
+                        continue;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(preference.AlternativeId))
+                    {
+                        var alternative = FindPerkById(preference.AlternativeId);
+                        if (alternative != null && hero.GetPerkValue(alternative))
+                        {
+                            return false;
+                        }
+                    }
+
+                    hero.HeroDeveloper.AddPerk(preferred);
+                }
+
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static PerkObject FindPerkById(string perkId)
+        {
+            if (string.IsNullOrWhiteSpace(perkId))
+            {
+                return null;
+            }
+
+            foreach (var perk in PerkObject.All)
+            {
+                if (perk != null && string.Equals(perk.StringId, perkId, StringComparison.OrdinalIgnoreCase))
+                {
+                    return perk;
+                }
+            }
+
+            return null;
+        }
+
+        private static string Normalize(string value)
+        {
+            return string.IsNullOrWhiteSpace(value)
+                ? string.Empty
+                : value.Replace(" ", string.Empty).Replace("_", string.Empty).Replace("-", string.Empty).ToLowerInvariant();
         }
 
         private static int GetCurrentFocus(Hero hero, SkillObject skill)

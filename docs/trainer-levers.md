@@ -21,9 +21,9 @@ No installed game file is edited. Model wrappers live in the loaded BlacksmithGu
 
 ---
 
-## Instant path: native console (game stays open, no reload)
+## Instant path: TBG console transport (game stays open, no reload)
 
-Run on the **campaign map** with town/inventory screens closed. The helper briefly focuses Bannerlord, pastes commands through the clipboard, closes the console, and restores focus. It refuses when status reports a non-map surface.
+Run on the **campaign map** with town/inventory screens closed. The helper starts from the TBG console wrapper/TBG Home, focuses Bannerlord, pastes commands through the clipboard, and **closes the RGL console overlay after every command** (including errors). The RGL console is an internal transport only and is never a user-facing receipt or pinned overlay; receipts stay on the TBG console and in-game feed. Add `-RestoreFocus` to return focus to your previous window. It refuses when status reports a non-map surface. `TbgHome.cmd` provides the external local profile/settings home and calls this same TBG console transport path.
 
 ```powershell
 # All 18 skills to 250 immediately (native cap is 300)
@@ -44,6 +44,9 @@ Run on the **campaign map** with town/inventory screens closed. The helper brief
 # Influence and renown
 .\Grant-TbgTrainer.cmd -Influence 1000 -Renown 1000
 
+# Add a specific troop or item (native console syntax after the command name)
+.\Grant-TbgTrainer.cmd -AddTroops "aserai_faris | 1" -AddItem "noble_horse_southern | null | 1"
+
 # Print without sending
 .\Grant-TbgTrainer.cmd -AllSkills 250 -DryRun
 ```
@@ -60,6 +63,11 @@ Native path command mapping:
 - `-UnlockCraftingPieces` → `campaign.unlock_all_crafting_pieces`
 - `-Influence` → `campaign.add_influence <N>`
 - `-Renown` → `campaign.add_renown_to_clan <N>`
+- `-AddTroops` → `campaign.add_troops <TroopId> | <Count>` (Soldier/Gangster occupation; optional third party name)
+- `-AddPrisoners` → `campaign.add_prisoner <TroopId> | <Count>` (bandit occupation; recruit in the Party screen; `add_troops` rejects Bandit)
+- `-AddItem` → `campaign.add_item_to_player_party <ItemId> | <ModifierId> | <Amount>`
+
+For friendly troop names and aliases, use `Spawn-TbgTroops.cmd` (for example `Spawn-TbgTroops.cmd -Troops "looters | 20"`, `"britannian archers | 10"`, `"khuzait best troops | 10"`, or `-List`). It resolves names against installed game XML and reuses this trainer transport. See [conventions/troop-spawn.md](conventions/troop-spawn.md).
 
 Skill aliases are accepted (`Smithing` maps to `Crafting`, `Two-Handed` to `TwoHanded`, and so on). Settlement names with spaces also work through the console parser, but StringIds are safer for scripts.
 

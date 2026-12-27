@@ -194,6 +194,7 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
             ApplyAttributes(hero, profile, report);
             ApplyFocus(hero, profile, report);
             ApplySkillFloors(hero, profile, report);
+            ApplyPreferredPerks(hero, profile, report);
 
             var after = CharacterBuildSnapshot.Capture(hero, profile);
             after.CopyAttributesTo(report.AfterAttributes);
@@ -327,6 +328,24 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
                 if (after < target)
                 {
                     report.Warnings.Add($"skill {skill.StringId}: below floor {target} after apply (after={after})");
+                }
+            }
+        }
+
+        private static void ApplyPreferredPerks(Hero hero, AutoCharacterBuildProfile profile, AutoCharacterBuildReport report)
+        {
+            foreach (var entry in profile.SkillFloorTargets)
+            {
+                var skill = entry.Key;
+                var achieved = ReadSkill(hero, skill);
+                if (achieved <= 0)
+                {
+                    continue;
+                }
+
+                if (!HeroProgressionDevTools.EnsurePreferredPerks(hero, skill, achieved, profile.Id))
+                {
+                    report.Warnings.Add($"perk preference conflict or unavailable for {skill.StringId} up to {achieved}");
                 }
             }
         }

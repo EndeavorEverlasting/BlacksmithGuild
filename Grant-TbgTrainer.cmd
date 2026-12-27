@@ -10,6 +10,7 @@ echo   Grant-TbgTrainer.cmd -Gold 1000000 -AttributePoints 100 -FocusPoints 100
 echo   Grant-TbgTrainer.cmd -SettlementFood town_A1=5000,town_B1=3000
 echo   Grant-TbgTrainer.cmd -HealParty -CraftingMaterials -UnlockCraftingPieces
 echo   Grant-TbgTrainer.cmd -Influence 1000 -Renown 1000
+echo   Grant-TbgTrainer.cmd -AddTroops "aserai_faris | 1" -AddItem "noble_horse_southern | null | 1"
 echo   Grant-TbgTrainer.cmd -AllSkills 500 -UnlockAllPerks -MaxSkillLevel 500 -ViaInbox
 echo   Grant-TbgTrainer.cmd -FoodConsumptionMultiplier 0 -PartySizeBonus 200 -InventoryCapacityBonus 5000 -ViaInbox
 echo   Grant-TbgTrainer.cmd -Attributes Vigor=20,Endurance=20 -ViaInbox
@@ -18,6 +19,8 @@ echo   Grant-TbgTrainer.cmd -DisableTrainer -ViaInbox   (vanilla behavior)
 echo   Add -DryRun to any line to print commands/config without sending.
 echo.
 echo Native console path (default) works on the campaign map now; skills cap at 300 and no reload is needed.
+echo It focuses Bannerlord, uses the RGL console as internal transport only, and always closes RGL after every command; add -RestoreFocus to return focus to your previous window.
+echo The TBG Home app (TbgHome.cmd) is the external local profile/settings home for these actions.
 echo -ViaInbox writes BlacksmithGuild_Trainer.json and sends ApplyTrainerLevers (needs mod reload with the trainer build).
 echo Save impact: changes main hero, party, models, settlements, inventory, or gold. Use a disposable save unless accepted.
 echo Run on the campaign map with town/inventory screens closed. The game stays open.

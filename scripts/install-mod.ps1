@@ -70,7 +70,7 @@ try {
         try { $branch = (git -C $RepoRoot branch --show-current 2>$null).Trim() } catch { }
         Initialize-TbgProcessLifecycle -RunId $runId -BannerlordRoot $BannerlordRoot `
             -SessionAuthorityMode FreshTestLaunch -Operation 'forge_cmd_launch' -Branch $branch | Out-Null
-        Write-Host '[lifecycle] FreshTestLaunch preflight: intentional close before build/install' -ForegroundColor Cyan
+        Write-Host '[lifecycle] FreshTestLaunch preflight: automation never closes a running game; requires Bannerlord already saved and closed by the operator' -ForegroundColor Cyan
         Invoke-TbgFreshTestLaunchPreflight -BannerlordRoot $BannerlordRoot -Reason 'fresh_test_launch_dll_reload'
     }
 
