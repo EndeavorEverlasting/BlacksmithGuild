@@ -77,7 +77,7 @@ try {
     Assert-True 'home page uses native report header palette' ($html -match '--header:\s*#ffd959') ''
     Assert-True 'home page uses native report footer palette' ($html -match '--footer:\s*#8cf28c') ''
     Assert-True 'home page names local profile and TBG console' ($html -match 'Local Profile' -and $html -match 'TBG console') ''
-    Assert-True 'home page bans pinned RGL overlay and routes receipts to TBG console' ($html -notmatch 'Pin the native console open' -and $html -notmatch 'pinNativeConsoleReceipt' -and $html -match 'internal transport only' -and $html -match 'TBG console and in-game feed') ''
+    Assert-True 'home page bans pinned RGL overlay, hides RGL by default, and routes receipts to TBG console' ($html -notmatch 'Pin the native console open' -and $html -notmatch 'pinNativeConsoleReceipt' -and $html -match 'internal transport only' -and $html -match 'hidden by default' -and $html -match 'explicit -ShowConsole' -and $html -match 'TBG console and in-game feed') ''
 
     $serverText = Get-Content -LiteralPath $serverPath -Raw
     Assert-True 'server listens only on 127.0.0.1' ($serverText -match 'http://127\.0\.0\.1:\$Port/' -and $serverText -notmatch '0\.0\.0\.0') ''
@@ -96,7 +96,9 @@ try {
     Assert-True 'shared console helper treats RGL as internal transport and always closes it' ($consoleText -notmatch 'keepConsoleOpen' -and $consoleText -match 'internal transport only' -and $consoleText -match 'restoreFocus' -and $consoleText -match 'FocusGame' -and $consoleText -match 'finally') ''
     Assert-True 'hero wrapper closes RGL after TBG console transport' ($heroText -match '\$RestoreFocus' -and $heroText -notmatch 'keepConsoleOpen' -and $heroText -match 'SendCommands\(\[string\[\]\]\$commands\.ToArray\(\), \$restoreFocus' -and $heroText -match 'TbgNativeConsole\.cs') ''
     Assert-True 'trainer wrapper closes RGL after TBG console transport' ($trainerText -match '\$RestoreFocus' -and $trainerText -notmatch 'keepConsoleOpen' -and $trainerText -match 'SendCommands\(\[string\[\]\]\$commands\.ToArray\(\), \$restoreFocus' -and $trainerText -match 'Focus-TbgGameWindowForReceipt') ''
-    Assert-True 'TBG Home server does not pin RGL open' ($serverText -notmatch 'pinNativeConsoleReceipt' -and $serverText -match 'RGL console always closes') ''
+    Assert-True 'TBG Home server does not pin RGL open and defaults to hidden backend' ($serverText -notmatch 'pinNativeConsoleReceipt' -and $serverText -match 'hidden TBG backend by default') ''
+    Assert-True 'hero wrapper defaults to hidden backend and keeps explicit ShowConsole opt-in' ($heroText -match 'Send-TbgNativeConsoleBackend' -and $heroText -match '\[switch\]\$ShowConsole' -and $heroText -notmatch 'keepConsoleOpen') ''
+    Assert-True 'trainer wrapper defaults to hidden backend and keeps explicit ShowConsole opt-in' ($trainerText -match 'Send-TbgNativeConsoleBackend' -and $trainerText -match '\[switch\]\$ShowConsole' -and $trainerText -notmatch 'keepConsoleOpen') ''
     Assert-True 'wrapper inbox path focuses the game for in-game receipt' ($heroText -match 'Focus-TbgGameWindowForReceipt' -and $trainerText -match 'Focus-TbgGameWindowForReceipt') ''
     Assert-True 'wrappers enforce operator idle before game effect' ($heroText -match 'Wait-TbgOperatorIdleForGameEffect' -and $trainerText -match 'Wait-TbgOperatorIdleForGameEffect' -and $guardText -match 'TbgOperatorIdleThresholdMs = 3000') ''
     Assert-True 'hero wrapper allows Character screen console path' ($heroText -match 'CharacterDeveloperState' -and $heroText -match 'Assert-TbgNativeConsoleSurface') ''

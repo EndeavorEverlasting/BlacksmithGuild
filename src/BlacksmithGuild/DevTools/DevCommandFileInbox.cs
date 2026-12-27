@@ -41,16 +41,21 @@ namespace BlacksmithGuild.DevTools
             RuntimeTrace.RunSafe("DevCommandFileInbox", "SyncForgeStatus", () => GameSessionState.SyncForgeStatus());
 
             AssistReadinessEvaluator.ApplyInboxAndAssistFlags();
-
+            var allowNativeConsoleOnly = false;
             if (!GameSessionState.CanPollFileInbox)
             {
-                if (GameSessionState.IsCampaignLoaded && !GameSessionState.IsMainHeroReady && !_loggedWaitingForHero)
+                if (!NativeConsoleTransportService.CanUseNativeConsoleSurface(out _))
                 {
-                    _loggedWaitingForHero = true;
-                    DebugLogger.Test("[TBG INBOX] waiting: MainHero not ready", showInGame: false);
+                    if (GameSessionState.IsCampaignLoaded && !GameSessionState.IsMainHeroReady && !_loggedWaitingForHero)
+                    {
+                        _loggedWaitingForHero = true;
+                        DebugLogger.Test("[TBG INBOX] waiting: MainHero not ready", showInGame: false);
+                    }
+
+                    return;
                 }
 
-                return;
+                allowNativeConsoleOnly = true;
             }
 
             if (CampaignSetupStateTracker.IsMapLoadTransitionWindow)
@@ -75,6 +80,12 @@ namespace BlacksmithGuild.DevTools
 
                 var json = File.ReadAllText(InboxPath);
                 if (!TryParseInbox(json, out var sequence, out var command, out var source))
+                {
+                    return;
+                }
+
+                if (allowNativeConsoleOnly
+                    && !string.Equals(command, NativeConsoleTransportService.RunCommand, StringComparison.Ordinal))
                 {
                     return;
                 }

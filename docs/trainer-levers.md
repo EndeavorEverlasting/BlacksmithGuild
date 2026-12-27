@@ -21,9 +21,9 @@ No installed game file is edited. Model wrappers live in the loaded BlacksmithGu
 
 ---
 
-## Instant path: TBG console transport (game stays open, no reload)
+## Instant path: hidden TBG backend (game stays open, no reload)
 
-Run on the **campaign map** with town/inventory screens closed. The helper starts from the TBG console wrapper/TBG Home, focuses Bannerlord, pastes commands through the clipboard, and **closes the RGL console overlay after every command** (including errors). The RGL console is an internal transport only and is never a user-facing receipt or pinned overlay; receipts stay on the TBG console and in-game feed. Add `-RestoreFocus` to return focus to your previous window. It refuses when status reports a non-map surface. `TbgHome.cmd` provides the external local profile/settings home and calls this same TBG console transport path.
+Run on the **campaign map** with town/inventory screens closed. The helper starts from the TBG console wrapper/TBG Home and sends commands through the hidden mod-side backend (`RunNativeConsoleCommands`), so no RGL console overlay opens and focus is not stolen. The RGL console is an internal transport only and is never a user-facing receipt or pinned overlay; receipts stay on the TBG console and in-game feed. Add `-ShowConsole` to force the visible RGL console for one debug transaction; it closes after every command including errors. Add `-RestoreFocus` with `-ShowConsole` to return focus to your previous window. It refuses when status reports a non-map surface. `TbgHome.cmd` provides the external local profile/settings home and calls this same path.
 
 ```powershell
 # All 18 skills to 250 immediately (native cap is 300)

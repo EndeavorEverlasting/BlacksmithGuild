@@ -359,9 +359,10 @@ public static class TbgTrainerConsole
         return SendCommands(commands, true, out error);
     }
 
-    // RGL Command line console is an internal transport only. It is never a user-facing
-    // overlay or receipt surface. This TBG transaction always closes it, including on error;
-    // user-facing receipts belong to the TBG console and the in-game feed.
+    // Explicit visible RGL transport only (-ShowConsole opt-in). The default TBG path is the
+    // hidden mod-side backend (RunNativeConsoleCommands). RGL is internal transport only,
+    // never a user-facing overlay or receipt surface. This TBG transaction always closes it,
+    // including on error; user-facing receipts belong to the TBG console and the in-game feed.
     public static bool SendCommands(string[] commands, bool restoreFocus, out string error)
     {
         error = null;

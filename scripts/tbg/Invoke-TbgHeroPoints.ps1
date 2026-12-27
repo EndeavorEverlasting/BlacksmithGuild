@@ -1,6 +1,6 @@
 ﻿# Grant arbitrary unspent attribute/focus points and/or direct skill levels to the current main hero.
-# Default path uses Bannerlord's native developer console (Alt+`); the game stays open, focused,
-# from the TBG console path. The RGL console is an internal transport only and always closes after the command; use -RestoreFocus to return focus to your previous window.
+# Default path uses the hidden TBG mod-side backend (no RGL console overlay, no focus steal).
+# -ShowConsole explicitly forces the old visible RGL transport for debugging; it closes after the command.
 # -ViaInbox writes BlacksmithGuild_PointsGrant.json and sends the TBG GrantProgressionPoints command.
 param(
     [ValidateRange(0, 1000000)]
@@ -11,6 +11,7 @@ param(
     [ValidateRange(0, 1000)]
     [int]$AllSkills = 0,
     [switch]$ViaInbox,
+    [switch]$ShowConsole,
     [switch]$RestoreFocus,
     [switch]$DryRun
 )
@@ -20,6 +21,7 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 . (Join-Path $repoRoot 'scripts\bannerlord-paths.ps1')
 . (Join-Path $repoRoot 'scripts\tbg\TbgSessionGuard.ps1')
+. (Join-Path $repoRoot 'scripts\tbg\TbgNativeConsoleTransport.ps1')
 $bannerlordRoot = Get-BannerlordRootFromRepo -RepoRoot $repoRoot
 
 $allSkillIds = @(
@@ -142,6 +144,10 @@ if ($AttributePoints -le 0 -and $FocusPoints -le 0 -and $skillTargets.Count -eq 
     throw 'Specify -AttributePoints N, -FocusPoints N, -SkillLevels Skill=Level,... and/or -AllSkills N. Example: .\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100 -SkillLevels Steward=25,Trade=300'
 }
 
+if ($ViaInbox -and $ShowConsole) {
+    throw '-ShowConsole only applies to the native console path; -ViaInbox uses the hidden mod inbox.'
+}
+
 if ($ViaInbox) {
     $grantPath = Join-Path $bannerlordRoot 'BlacksmithGuild_PointsGrant.json'
     $payload = [ordered]@{
@@ -195,7 +201,7 @@ foreach ($skill in $skillTargets.Keys) {
 }
 
 if ($DryRun) {
-    Write-Host 'DryRun: native dev console commands (Alt+`), nothing sent:'
+    Write-Host 'DryRun: native commands for the hidden TBG console backend, nothing sent (add -ShowConsole to force the visible RGL console):'
     foreach ($command in $commands) {
         Write-Host "  $command"
     }
@@ -204,12 +210,19 @@ if ($DryRun) {
 
 Assert-TbgNativeConsoleSurface -BannerlordRoot $bannerlordRoot
 $null = Wait-TbgOperatorIdleForGameEffect -Purpose 'native_console_progression'
-Initialize-TbgNativeConsoleType -RepoRoot $repoRoot
-$restoreFocus = [bool]$RestoreFocus
-$errorText = $null
-if (-not [TbgTrainerConsole]::SendCommands([string[]]$commands.ToArray(), $restoreFocus, [ref]$errorText)) {
-    throw $errorText
+if ($ShowConsole) {
+    Initialize-TbgNativeConsoleType -RepoRoot $repoRoot
+    $restoreFocus = [bool]$RestoreFocus
+    $errorText = $null
+    if (-not [TbgTrainerConsole]::SendCommands([string[]]$commands.ToArray(), $restoreFocus, [ref]$errorText)) {
+        throw $errorText
+    }
+
+    Write-Host "Sent TBG console transport commands to Bannerlord: attribute +$AttributePoints, focus +$FocusPoints, skill targets $($skillTargets.Count)." -ForegroundColor Green
+    Write-Host 'Explicit -ShowConsole: the RGL console overlay was closed after the command. Receipts stay on the TBG console and in-game feed; the game stays open on its normal screen.' -ForegroundColor Cyan
+    exit 0
 }
 
-Write-Host "Sent TBG console transport commands to Bannerlord: attribute +$AttributePoints, focus +$FocusPoints, skill targets $($skillTargets.Count)." -ForegroundColor Green
-Write-Host 'The RGL console overlay was closed after the command. Receipts stay on the TBG console and in-game feed; the game stays open on its normal screen.' -ForegroundColor Cyan
+$result = Send-TbgNativeConsoleBackend -Commands ([string[]]$commands.ToArray()) -Source 'Invoke-TbgHeroPoints.ps1' -BannerlordRoot $bannerlordRoot -RepoRoot $repoRoot
+Write-Host "Sent $($result.executedCount) command(s) through the hidden TBG console backend: attribute +$AttributePoints, focus +$FocusPoints, skill targets $($skillTargets.Count)." -ForegroundColor Green
+Write-Host 'No RGL console overlay opened; focus was not stolen. Receipts stay on the TBG console and in-game feed; the game stays open on its normal screen.' -ForegroundColor Cyan

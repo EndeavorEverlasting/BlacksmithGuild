@@ -1,5 +1,6 @@
-﻿# TBG trainer levers: native console path for instant grants, or -ViaInbox for
+﻿# TBG trainer levers: hidden mod-side console backend for instant grants, or -ViaInbox for
 # model/config levers (skill caps, learning rate, food, party size, inventory, perks).
+# -ShowConsole explicitly forces the visible RGL transport for debugging.
 param(
     [int]$Gold = 0,
     [int]$Influence = 0,
@@ -27,6 +28,7 @@ param(
     [switch]$DisableTrainer,
     [switch]$ViaInbox,
     [switch]$Status,
+    [switch]$ShowConsole,
     [switch]$RestoreFocus,
     [switch]$DryRun
 )
@@ -36,6 +38,7 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 . (Join-Path $repoRoot 'scripts\bannerlord-paths.ps1')
 . (Join-Path $repoRoot 'scripts\tbg\TbgSessionGuard.ps1')
+. (Join-Path $repoRoot 'scripts\tbg\TbgNativeConsoleTransport.ps1')
 $bannerlordRoot = Get-BannerlordRootFromRepo -RepoRoot $repoRoot
 $configPath = Join-Path $bannerlordRoot 'BlacksmithGuild_Trainer.json'
 
@@ -284,6 +287,9 @@ if ($Status) {
 }
 
 if (-not $ViaInbox) {
+    if ($Status -and $ShowConsole) {
+        throw '-ShowConsole only applies to the native console path; -Status does not send commands.'
+    }
     if ($hasModelParams) {
         throw 'Model/stat/perk levers require -ViaInbox (BlacksmithGuild_Trainer.json + ApplyTrainerLevers). The native console path only handles gold, unspent points, skills up to 300, settlement food, healing, crafting materials/pieces, influence, and renown.'
     }
@@ -319,26 +325,36 @@ if (-not $ViaInbox) {
     if ($Renown -gt 0) { $commands.Add("campaign.add_renown_to_clan $Renown") }
 
     if ($DryRun) {
-        Write-Host 'DryRun: native dev console commands (Alt+`), nothing sent:'
+        Write-Host 'DryRun: native commands for the hidden TBG console backend, nothing sent (add -ShowConsole to force the visible RGL console):'
         foreach ($command in $commands) { Write-Host "  $command" }
         exit 0
     }
 
     Assert-TbgNativeConsoleSurface -BannerlordRoot $bannerlordRoot
     $null = Wait-TbgOperatorIdleForGameEffect -Purpose 'native_console_trainer'
-    Initialize-TbgNativeConsoleType -RepoRoot $repoRoot
-    $restoreFocus = [bool]$RestoreFocus
-    $errorText = $null
-    if (-not [TbgTrainerConsole]::SendCommands([string[]]$commands.ToArray(), $restoreFocus, [ref]$errorText)) {
-        throw $errorText
+    if ($ShowConsole) {
+        Initialize-TbgNativeConsoleType -RepoRoot $repoRoot
+        $restoreFocus = [bool]$RestoreFocus
+        $errorText = $null
+        if (-not [TbgTrainerConsole]::SendCommands([string[]]$commands.ToArray(), $restoreFocus, [ref]$errorText)) {
+            throw $errorText
+        }
+
+        Write-Host "Sent $($commands.Count - 1) TBG console transport command(s) to Bannerlord." -ForegroundColor Green
+        Write-Host 'Explicit -ShowConsole: the RGL console overlay was closed after the command. Receipts stay on the TBG console and in-game feed; the game stays open on its normal screen.' -ForegroundColor Cyan
+        exit 0
     }
 
-    Write-Host "Sent $($commands.Count - 1) TBG console transport command(s) to Bannerlord." -ForegroundColor Green
-    Write-Host 'The RGL console overlay was closed after the command. Receipts stay on the TBG console and in-game feed; the game stays open on its normal screen.' -ForegroundColor Cyan
+    $result = Send-TbgNativeConsoleBackend -Commands ([string[]]$commands.ToArray()) -Source 'Invoke-TbgTrainer.ps1' -BannerlordRoot $bannerlordRoot -RepoRoot $repoRoot
+    Write-Host "Sent $($result.executedCount) TBG console command(s) through the hidden backend to Bannerlord." -ForegroundColor Green
+    Write-Host 'No RGL console overlay opened; focus was not stolen. Receipts stay on the TBG console and in-game feed; the game stays open on its normal screen.' -ForegroundColor Cyan
     exit 0
 }
 
 # ViaInbox path: merge config file and send ApplyTrainerLevers.
+if ($ShowConsole) {
+    throw '-ShowConsole only applies to the native console path; -ViaInbox uses the hidden mod inbox.'
+}
 if (-not $leverBound) {
     throw 'Specify at least one lever with -ViaInbox. Example: -AllSkills 500 -UnlockAllPerks -MaxSkillLevel 500 -ViaInbox'
 }

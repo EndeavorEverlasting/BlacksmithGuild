@@ -145,7 +145,8 @@ function Invoke-TbgHomeLiveAction {
 
 function Resolve-TbgHomeFocusArgs {
     param($Settings)
-    # The RGL console always closes after transport; there is no pin-open receipt option.
+    # Native actions use the hidden TBG backend by default and never open the RGL console.
+    # Explicit -ShowConsole is the only visible RGL path and still always closes after transport.
     $keepFocused = ConvertTo-TbgBool (Get-TbgHomeProperty $Settings 'keepGameFocused' $true) $true
     if (-not $keepFocused) {
         return @('-RestoreFocus')

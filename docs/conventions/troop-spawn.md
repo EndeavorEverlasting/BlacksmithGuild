@@ -1,6 +1,6 @@
 # Troop spawn capability (Strangler rule TBG-TROOP-SPAWN-001)
 
-Meaning: choose any Bannerlord troop type by friendly name, alias, or exact troop id and spawn it into the player party through the gated native console transport. This replaces the manual judgement of remembering internal troop ids, command syntax, and catalog lookup.
+Meaning: choose any Bannerlord troop type by friendly name, alias, or exact troop id and spawn it into the player party through the gated hidden native console backend (explicit `-ShowConsole` can force the visible RGL console). This replaces the manual judgement of remembering internal troop ids, command syntax, and catalog lookup.
 
 - Rule id: `TBG-TROOP-SPAWN-001`
 - Mechanism class: `DETERMINISTIC_CODE`
@@ -54,7 +54,7 @@ Any other installed troop type works by its exact id (for example `aserai_faris`
 - Unknown or ambiguous troop names fail closed before any game input.
 - Counts must be `1..10000` per entry and `10000` total per call.
 - `-DryRun` reads the catalog and prints the resolution plus native commands; it never opens the console or sends input.
-- Live sends reuse `Invoke-TbgTrainer.ps1`: campaign-safe surface check, 3000 ms operator-idle wait, TBG console transport, and RGL console closes after every command. The game stays open.
+- Live sends reuse `Invoke-TbgTrainer.ps1`: campaign-safe surface check, 3000 ms operator-idle wait, hidden TBG backend by default with no RGL popup; explicit `-ShowConsole` forces the visible RGL console and closes it after every command. The game stays open.
 - The running game's status file must describe a console-safe campaign surface; do not send input during a battle or mission.
 - Game XML is read-only. No installed game file is edited.
 

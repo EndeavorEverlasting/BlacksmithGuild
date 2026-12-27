@@ -12,6 +12,7 @@ function Get-DevCommandNames {
         'AddSmithingFocus',
         'AddEnduranceAttribute',
         'GrantProgressionPoints',
+        'RunNativeConsoleCommands',
         'ApplyTrainerLevers',
         'ShowTrainerLevers',
         'LevelTroopNow',

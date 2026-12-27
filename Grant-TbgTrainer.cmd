@@ -16,10 +16,12 @@ echo   Grant-TbgTrainer.cmd -FoodConsumptionMultiplier 0 -PartySizeBonus 200 -In
 echo   Grant-TbgTrainer.cmd -Attributes Vigor=20,Endurance=20 -ViaInbox
 echo   Grant-TbgTrainer.cmd -Status
 echo   Grant-TbgTrainer.cmd -DisableTrainer -ViaInbox   (vanilla behavior)
+echo   Grant-TbgTrainer.cmd -Gold 1000 -ShowConsole   (force visible RGL console; debug only)
 echo   Add -DryRun to any line to print commands/config without sending.
 echo.
-echo Native console path (default) works on the campaign map now; skills cap at 300 and no reload is needed.
-echo It focuses Bannerlord, uses the RGL console as internal transport only, and always closes RGL after every command; add -RestoreFocus to return focus to your previous window.
+echo Native backend path (default) works on the campaign map now; skills cap at 300 and no reload is needed.
+echo It sends commands through the hidden TBG mod backend, opens no RGL console, and does not steal focus.
+echo Add -ShowConsole to force the visible RGL console; it closes after every command. Add -RestoreFocus with it to return focus to your previous window.
 echo The TBG Home app (TbgHome.cmd) is the external local profile/settings home for these actions.
 echo -ViaInbox writes BlacksmithGuild_Trainer.json and sends ApplyTrainerLevers (needs mod reload with the trainer build).
 echo Save impact: changes main hero, party, models, settlements, inventory, or gold. Use a disposable save unless accepted.

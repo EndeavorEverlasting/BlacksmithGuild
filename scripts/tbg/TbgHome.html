@@ -73,7 +73,7 @@
 <header>
   <div>
     <h1>Blacksmith Guild <span>— Home</span></h1>
-    <p class="sub">Local profile and settings live outside Bannerlord. Live actions start from the TBG console (this app or the Grant wrappers). The RGL console is an internal transport only and closes after every command; receipts stay on the TBG console and in-game feed, never as an RGL overlay.</p>
+    <p class="sub">Local profile and settings live outside Bannerlord. Live actions start from the TBG console (this app or the Grant wrappers). The RGL console is an internal transport only and stays hidden by default; only explicit -ShowConsole forces it, and it closes after every command. Receipts stay on the TBG console and in-game feed, never as an RGL overlay.</p>
   </div>
   <div class="pill" id="homeRoot">loading local home…</div>
 </header>
@@ -143,14 +143,14 @@
         <div>
           <label for="pointsMode">Path</label>
           <select id="pointsMode">
-            <option value="native">TBG console transport (RGL auto-closes; skill caps 300)</option>
+            <option value="native">TBG console backend (hidden; no RGL popup; skill caps 300)</option>
             <option value="inbox">Mod inbox (skills 1..1000)</option>
           </select>
         </div>
       </div>
       <label for="pointsSkills">Skill targets (for example Steward=25)</label>
       <input id="pointsSkills" type="text" placeholder="Steward=25,Trade=300">
-      <p class="muted small">Enter unspent point amounts to add. The TBG console path works on the campaign map, settlement menu, or Character screen. The RGL console is an internal transport only and closes immediately after the command. If you are typing or moving the mouse, it waits for 3 seconds of quiet before sending; nothing is sent while you are active.</p>
+      <p class="muted small">Enter unspent point amounts to add. The TBG console path works on the campaign map, settlement menu, or Character screen. It uses the hidden backend by default; the RGL console is an internal transport only, never pops up in front, and only an explicit -ShowConsole forces it (closing immediately after the command). If you are typing or moving the mouse, it waits for 3 seconds of quiet before sending; nothing is sent while you are active.</p>
       <div class="actions">
         <button class="gold" onclick="sendPoints(false)">Send live via TBG console</button>
         <button class="ghost" onclick="sendPoints(true)">Dry run</button>
@@ -209,7 +209,7 @@
 </main>
 
 <footer>
-  TBG Home · local app at 127.0.0.1 · TBG console starts every live action · RGL overlay closes after transport · receipts on TBG console / in-game feed · game stays open
+  TBG Home · local app at 127.0.0.1 · TBG console starts every live action · hidden backend by default, no RGL popup · receipts on TBG console / in-game feed · game stays open
 </footer>
 
 <script>

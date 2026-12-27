@@ -1,6 +1,6 @@
 ﻿# TBG deterministic troop spawner (rule TBG-TROOP-SPAWN-001).
 # Resolves friendly troop names/aliases against installed Bannerlord XML, then reuses
-# Invoke-TbgTrainer.ps1 for the gated native console path. Soldier/Gangster troops use
+# Invoke-TbgTrainer.ps1 for the gated hidden native console backend (use -ShowConsole to force RGL). Soldier/Gangster troops use
 # `campaign.add_troops`; bandit-occupation troops use `campaign.add_prisoner` because the
 # installed game rejects Bandit occupation in add_troops with
 # "Troup occupation should be Soldier or Gangster to add party". Recruit prisoner looters in the Party screen.
@@ -11,6 +11,7 @@ param(
     [string]$Culture = '',
     [switch]$List,
     [switch]$DryRun,
+    [switch]$ShowConsole,
     [switch]$RestoreFocus,
     [string]$CatalogRoot = ''
 )
@@ -274,6 +275,7 @@ $trainerPath = Join-Path $repoRoot 'scripts/tbg/Invoke-TbgTrainer.ps1'
 $forward = @{}
 if ($addEntries.Count -gt 0) { $forward['AddTroops'] = [string[]]$addEntries.ToArray() }
 if ($prisonerEntries.Count -gt 0) { $forward['AddPrisoners'] = [string[]]$prisonerEntries.ToArray() }
+if ($ShowConsole) { $forward['ShowConsole'] = $true }
 if ($RestoreFocus) { $forward['RestoreFocus'] = $true }
 & $trainerPath @forward
 exit $LASTEXITCODE

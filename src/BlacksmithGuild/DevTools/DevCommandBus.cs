@@ -429,6 +429,13 @@ namespace BlacksmithGuild.DevTools
                 return FoodAdvisoryService.LastFailReason ?? "food advisory failed";
             }
 
+            if (commandName == NativeConsoleTransportService.RunCommand)
+            {
+                return NativeConsoleTransportService.LastFailReason
+                       ?? NativeConsoleTransportService.LastBlockedReason
+                       ?? "hidden native console transport failed";
+            }
+
             if (commandName == TroopLevelingService.LevelTroopNowCommand ||
                 commandName == TroopLevelingService.ShowCandidatesCommand)
             {
@@ -539,6 +546,7 @@ namespace BlacksmithGuild.DevTools
                 || commandName == CharacterProgressionTestScenarios.AddSmithingFocusCommand
                 || commandName == CharacterProgressionTestScenarios.AddEnduranceAttributeCommand
                 || commandName == CharacterProgressionTestScenarios.GrantProgressionPointsCommand
+                || commandName == NativeConsoleTransportService.RunCommand
                 || commandName == TrainerModelService.ApplyCommand
                 || commandName == TroopLevelingService.LevelTroopNowCommand
                 || commandName == HeroNamingService.ApplyCommand
@@ -591,6 +599,8 @@ namespace BlacksmithGuild.DevTools
                     return CharacterProgressionTestScenarios.RunAddEnduranceAttributeOnly();
                 case CharacterProgressionTestScenarios.GrantProgressionPointsCommand:
                     return CharacterProgressionTestScenarios.RunGrantProgressionPoints();
+                case NativeConsoleTransportService.RunCommand:
+                    return NativeConsoleTransportService.RunNativeConsoleCommands();
                 case TrainerModelService.ApplyCommand:
                     return TrainerModelService.ApplyTrainerLevers();
                 case TrainerModelService.ShowCommand:

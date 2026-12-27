@@ -60,18 +60,20 @@ Closing out work means a proven closeout. It never means closing, quitting, or k
 
 ### 3.2 RGL console is internal transport only — never a user-facing overlay
 
-**Incident (2026-12-27):** an agent typed live commands directly into the raw **RGL Command line console** over the game screen and left that overlay visible as the receipt. That breaks the game experience and the interoperability contracts. The RGL console is an internal transport only. It is never the operator-facing interface, never a receipt, and never left open over the game.
+**Incident (2026-12-27):** an agent typed live commands directly into the raw **RGL Command line console** over the game screen and left that overlay visible as the receipt. That breaks the game experience and the interoperability contracts. The RGL console is an internal transport only and is hidden by default. Default TBG native commands use the hidden mod-side backend (`RunNativeConsoleCommands`), which calls Bannerlord's command dispatcher directly and never opens, focuses, or leaves RGL on screen. Only an explicit `-ShowConsole` opt-in may force the visible RGL console for one bounded transaction.
 
 | Rule | Requirement |
 |---|---|
 | Start path | A live command must start from a registered TBG console path (`TBG_CONSOLE`: TBG Home, `Grant-TbgHeroPoints.cmd`, `Grant-TbgTrainer.cmd`, or their wrappers). Agents never open or type into RGL directly. |
-| Transport primitive | The only admitted RGL use is gate primitive `RGL_CONSOLE_TRANSPORT` with `consoleRoute.startedBy` in `TBG_CONSOLE`, `TBG_HOME`, `TBG_WRAPPER`. |
-| Close after every command | The same TBG transaction opens RGL only for the bounded transport and closes it completely in a `finally` path, including errors. There is no `keepConsoleOpen` / pin-open option. |
+| Default hidden backend | Default TBG native commands go through `NativeConsoleTransportService` (`RunNativeConsoleCommands`) and `scripts/tbg/TbgNativeConsoleTransport.ps1`. The mod executes whitelisted native commands in-process via `CommandLineFunctionality.CallFunction`; no RGL overlay is opened or focused, and the operator's focus is not stolen. |
+| Explicit visible opt-in | `-ShowConsole` on the hero, trainer, or spawn wrappers is the only path that forces the visible RGL console, and only for one bounded transaction. It is never the default. |
+| Transport primitive | The admitted RGL use is gate primitive `RGL_CONSOLE_TRANSPORT` with `consoleRoute.startedBy` in `TBG_CONSOLE`, `TBG_HOME`, `TBG_WRAPPER`. |
+| Close after every command | The same TBG transaction opens RGL only for the explicit bounded transport and closes it completely in a `finally` path, including errors. There is no `keepConsoleOpen` / pin-open option. |
 | User-facing receipts | Receipts stay on the **TBG console** (TBG Home local receipt log/app) or the **in-game feed** (`InformationManager.DisplayMessage`, `NativeConsoleReceipt`). `RGL_OVERLAY` is a forbidden receipt surface. |
 | Restore normal screen | After transport the game remains open on its normal screen with no RGL overlay; closeout reports if an RGL overlay remains. |
 | Gate holds | `HOLD_RGL_CONSOLE_NOT_TBG_ROUTED` (missing/unknown starter), `HOLD_RGL_OVERLAY_LEFT_OPEN` (`closeAfterCommand` not true), `HOLD_RGL_OVERLAY_NOT_USER_FACING` (`rawRglOverlay` true or `receiptSurface` not `TBG_CONSOLE` / `IN_GAME_FEED`). |
 
-Enforced in `scripts/tbg/TbgNativeConsole.cs` (always closes RGL in `finally`), `scripts/tbg/TbgInterop.ps1` (`Get-TbgRglConsoleTransportDecision`), the wrappers, TBG Home, and `Test-TbgInteropEnforcement.ps1` / `Test-TbgHome.ps1`.
+Enforced in `src/BlacksmithGuild/DevTools/NativeConsoleTransportService.cs` (hidden default, no RGL toggle), `scripts/tbg/TbgNativeConsoleTransport.ps1` (default wrapper transport), `scripts/tbg/TbgNativeConsole.cs` (explicit `-ShowConsole` only; always closes RGL in `finally`), `scripts/tbg/TbgInterop.ps1` (`Get-TbgRglConsoleTransportDecision`), the wrappers, TBG Home, and `Test-TbgInteropEnforcement.ps1` / `Test-TbgHome.ps1`.
 
 ## 4. Desktop window admission
 

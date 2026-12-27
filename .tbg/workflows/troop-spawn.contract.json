@@ -2,7 +2,7 @@
   "schema": "tbg.troop-spawn/v1",
   "ruleId": "TBG-TROOP-SPAWN-001",
   "mechanismClass": "DETERMINISTIC_CODE",
-  "meaning": "Resolve any installed Bannerlord troop by friendly name, alias, or exact id and spawn it into the player party through the gated native console path.",
+  "meaning": "Resolve any installed Bannerlord troop by friendly name, alias, or exact id and spawn it into the player party through the gated hidden native console backend (explicit -ShowConsole can force the visible RGL console).",
   "entrypoint": "Spawn-TbgTroops.cmd",
   "script": "scripts/tbg/Invoke-TbgSpawnTroops.ps1",
   "delegatesTo": "scripts/tbg/Invoke-TbgTrainer.ps1",
@@ -29,6 +29,8 @@
     "NO_NONPOSITIVE_AMOUNT",
     "NO_GAME_INPUT_ON_DRY_RUN",
     "REUSE_TBG_IDLE_AND_CONSOLE_TRANSPORT",
+    "HIDDEN_BACKEND_DEFAULT_NO_RGL_POPUP",
+    "RGL_VISIBLE_ONLY_BY_EXPLICIT_SHOWCONSOLE",
     "RGL_CLOSED_AFTER_EVERY_COMMAND",
     "NO_RAW_PRIVATE_DATA_IN_GIT"
   ],

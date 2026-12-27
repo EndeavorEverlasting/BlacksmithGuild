@@ -130,6 +130,7 @@ if ($null -ne $master) {
     $cop = $master.consoleOverlayPolicy
     Assert-True 'master contract consoleOverlayPolicy schema' ([string]$cop.schema -eq 'tbg.console-overlay-policy/v1')
     Assert-True 'master contract RGL internal transport only' ($cop.rglConsoleIsInternalTransportOnly -eq $true -and $cop.rglOverlayNeverUserFacing -eq $true -and $cop.rglOverlayMustCloseAfterEveryCommand -eq $true -and $cop.rglOverlayCloseIncludesErrors -eq $true -and $cop.noKeepOpenOrPinOption -eq $true)
+    Assert-True 'master contract RGL hidden by default and only explicit opt-in shows it' ($cop.rglDefaultVisible -eq $false -and $cop.rglVisibleOnlyByExplicitOptIn -eq $true -and $cop.explicitVisibleOptIn -eq '-ShowConsole' -and [string]$cop.defaultTransport -eq 'HIDDEN_MOD_BACKEND' -and [string]$cop.hiddenBackendCommand -eq 'RunNativeConsoleCommands' -and $cop.hiddenBackendUsesRglToggle -eq $false)
     Assert-True 'master contract RGL starts from TBG console paths' (@($cop.mustStartFrom) -contains 'TBG_CONSOLE' -and @($cop.mustStartFrom) -contains 'TBG_HOME' -and @($cop.mustStartFrom) -contains 'TBG_WRAPPER')
     Assert-True 'master contract RGL user-facing receipts' (@($cop.userFacingReceiptSurfaces) -contains 'TBG_CONSOLE' -and @($cop.userFacingReceiptSurfaces) -contains 'IN_GAME_FEED' -and @($cop.forbiddenReceiptSurfaces) -contains 'RGL_OVERLAY')
     Assert-True 'master contract RGL transport primitive' ([string]$cop.primitive -eq 'RGL_CONSOLE_TRANSPORT')
@@ -224,14 +225,18 @@ $preflightSource = Get-Text 'scripts/process-lifecycle-authority.ps1'
 Require-Match 'preflight fails closed on running game' $preflightSource 'BLOCKED_GAME_RUNNING'
 Assert-True 'preflight never terminates game processes' ($preflightSource -notmatch 'Stop-Process|CloseMainWindow|\.Kill\(')
 $nativeConsoleSource = Get-Text 'scripts/tbg/TbgNativeConsole.cs'
+$nativeBackendSource = Get-Text 'src/BlacksmithGuild/DevTools/NativeConsoleTransportService.cs'
+$nativeTransportHelper = Get-Text 'scripts/tbg/TbgNativeConsoleTransport.ps1'
 $heroPointsSource = Get-Text 'scripts/tbg/Invoke-TbgHeroPoints.ps1'
 $trainerLeversSource = Get-Text 'scripts/tbg/Invoke-TbgTrainer.ps1'
 $tbgHomeHtmlSource = Get-Text 'scripts/tbg/TbgHome.html'
 $tbgHomeServerSource = Get-Text 'scripts/tbg/Start-TbgHome.ps1'
 $tbgHomeStoreSource = Get-Text 'scripts/tbg/TbgHomeStore.ps1'
 Assert-True 'native console helper forbids keep-open receipt mode' ($nativeConsoleSource -notmatch 'keepConsoleOpen' -and $nativeConsoleSource -match 'internal transport only' -and $nativeConsoleSource -match 'finally' -and $nativeConsoleSource -match 'ToggleConsole\(\);') ''
-Assert-True 'hero wrapper closes RGL after transport and has no keep-open path' ($heroPointsSource -notmatch 'keepConsoleOpen' -and $heroPointsSource -match 'RGL console overlay was closed' -and $heroPointsSource -match 'SendCommands\(\[string\[\]\]\$commands\.ToArray\(\), \$restoreFocus') ''
-Assert-True 'trainer wrapper closes RGL after transport and has no keep-open path' ($trainerLeversSource -notmatch 'keepConsoleOpen' -and $trainerLeversSource -match 'RGL console overlay was closed' -and $trainerLeversSource -match 'SendCommands\(\[string\[\]\]\$commands\.ToArray\(\), \$restoreFocus') ''
+Assert-True 'hidden native console backend uses game command dispatcher without RGL' ($nativeBackendSource -match 'CommandLineFunctionality\.CallFunction' -and $nativeBackendSource -match 'RunNativeConsoleCommands' -and $nativeBackendSource -notmatch 'ToggleConsole|SendInput|Process' -and $nativeBackendSource -match 'AllowedCommands') ''
+Assert-True 'default console transport helper never opens or focuses RGL' ($nativeTransportHelper -match 'RunNativeConsoleCommands' -and $nativeTransportHelper -notmatch 'TbgTrainerConsole|ToggleConsole|SendCommands|SendInput|FocusGame') ''
+Assert-True 'hero wrapper defaults to hidden backend and only forces RGL under -ShowConsole' ($heroPointsSource -notmatch 'keepConsoleOpen' -and $heroPointsSource -match 'Send-TbgNativeConsoleBackend' -and $heroPointsSource -match '\[switch\]\$ShowConsole' -and $heroPointsSource -match '(?s)if \(\$ShowConsole\) \{.*?SendCommands\(\[string\[\]\]\$commands\.ToArray\(\), \$restoreFocus' -and $heroPointsSource -match 'RGL console overlay was closed') ''
+Assert-True 'trainer wrapper defaults to hidden backend and only forces RGL under -ShowConsole' ($trainerLeversSource -notmatch 'keepConsoleOpen' -and $trainerLeversSource -match 'Send-TbgNativeConsoleBackend' -and $trainerLeversSource -match '\[switch\]\$ShowConsole' -and $trainerLeversSource -match '(?s)if \(\$ShowConsole\) \{.*?SendCommands\(\[string\[\]\]\$commands\.ToArray\(\), \$restoreFocus' -and $trainerLeversSource -match 'RGL console overlay was closed') ''
 Assert-True 'TBG Home removes pin-open RGL receipt option' ($tbgHomeHtmlSource -notmatch 'pinNativeConsoleReceipt' -and $tbgHomeHtmlSource -notmatch 'Pin the native console open' -and $tbgHomeHtmlSource -match 'internal transport only' -and $tbgHomeHtmlSource -match 'TBG console') ''
 Assert-True 'TBG Home server/store do not pin RGL open' ($tbgHomeServerSource -notmatch 'pinNativeConsoleReceipt' -and $tbgHomeStoreSource -notmatch 'pinNativeConsoleReceipt') ''
 $forgeStopSource = Get-Text 'scripts/forge-stop.ps1'

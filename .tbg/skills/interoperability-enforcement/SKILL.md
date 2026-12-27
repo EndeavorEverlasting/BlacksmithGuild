@@ -12,7 +12,7 @@ description: Enforce the MoonWake-standard interoperability contracts across all
 - You need to know whether a primitive is allowed, held, or yielded for a lifecycle.
 - You are changing computer-use governance, execution entry points, the MoonWake adapters, or the pre-push hook.
 - Bringing TBG behaviour in line with MoonWake interoperability contracts (operator-idle-interop, host-effect-boundary, desktop-window-admission, parent-objective-continuity).
-- Running or changing a live console transport (`RGL_CONSOLE_TRANSPORT`), wrapper receipt path, or TBG Home live action: the RGL Command line console is internal transport only and must close after every command; user-facing receipts stay on the TBG console or in-game feed.
+- Running or changing a live console transport (`RGL_CONSOLE_TRANSPORT`), wrapper receipt path, or TBG Home live action: the RGL Command line console is internal transport only and hidden by default; default native actions use the hidden mod backend (`RunNativeConsoleCommands`), and only explicit `-ShowConsole` forces the visible RGL console, which must close after every command; user-facing receipts stay on the TBG console or in-game feed.
 
 ## Do not use when
 
@@ -51,7 +51,7 @@ description: Enforce the MoonWake-standard interoperability contracts across all
 
 - The gate decision for each lifecycle action is recorded with its state and exit code.
 - `Test-TbgInteropEnforcement.ps1` reports `PASS` and writes `artifacts/latest/interoperability/interoperability-enforcement.result.json`.
-- RGL console transport proof: `RGL_CONSOLE_TRANSPORT` policy checks pass; wrappers/helper contain no `keepConsoleOpen` or pin-open path; RGL closes after every command; receipts route to TBG console or in-game feed; no RGL overlay remains over the game screen.
+- RGL console transport proof: `RGL_CONSOLE_TRANSPORT` policy checks pass; default wrappers use the hidden mod backend and never open RGL; `-ShowConsole` is the only explicit visible opt-in; wrappers/helper contain no `keepConsoleOpen` or pin-open path; RGL closes after every command; receipts route to TBG console or in-game feed; no RGL overlay remains over the game screen.
 - `Test-TbgLiveGameComputerUse.ps1`, `Test-TbgExecutionEntryPoints.ps1`, `Test-TbgMoonWakeContractAdapters.ps1`, `Test-TbgSkillRouting.ps1`, `Test-TbgHarnessDoctrine.ps1`, `Test-TbgHarnessCompleteness.ps1` pass.
 - The report names what remains unproven: live game close/restart behavior, real in-game human-input measurement, provider readback.
 - `TbgSessionGuard.ps1` supplies `Get-TbgOperatorIdleMs`, `Assert-TbgNoRunningGameForAutomation`, `New-TbgAiAuthoredSaveName`, and `Assert-TbgAiAuthoredSaveName`; termination paths and save authors use them.

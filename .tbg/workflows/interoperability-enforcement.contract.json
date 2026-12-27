@@ -15,6 +15,12 @@
     "schema": "tbg.console-overlay-policy/v1",
     "incident": "2026-12-27 agent typed into the raw RGL Command line console over the game screen and left the overlay visible as a receipt.",
     "rglConsoleIsInternalTransportOnly": true,
+    "rglDefaultVisible": false,
+    "defaultTransport": "HIDDEN_MOD_BACKEND",
+    "hiddenBackendCommand": "RunNativeConsoleCommands",
+    "hiddenBackendUsesRglToggle": false,
+    "rglVisibleOnlyByExplicitOptIn": true,
+    "explicitVisibleOptIn": "-ShowConsole",
     "rglOverlayNeverUserFacing": true,
     "rglOverlayMustCloseAfterEveryCommand": true,
     "rglOverlayCloseIncludesErrors": true,
@@ -24,8 +30,8 @@
     "forbiddenReceiptSurfaces": ["RGL_OVERLAY"],
     "primitive": "RGL_CONSOLE_TRANSPORT",
     "holds": ["HOLD_RGL_CONSOLE_NOT_TBG_ROUTED", "HOLD_RGL_OVERLAY_LEFT_OPEN", "HOLD_RGL_OVERLAY_NOT_USER_FACING"],
-    "transportFiles": ["scripts/tbg/TbgNativeConsole.cs", "scripts/tbg/Invoke-TbgHeroPoints.ps1", "scripts/tbg/Invoke-TbgTrainer.ps1", "scripts/tbg/TbgHome.html", "scripts/tbg/Start-TbgHome.ps1", "scripts/tbg/TbgHomeStore.ps1"],
-    "rule": "The RGL Command line console is an internal transport only. A live command starts from a registered TBG console path, opens RGL only for the bounded transport, and closes it completely in the same transaction (including errors). User-facing receipts render on the TBG console or in-game message feed; an RGL overlay must never remain over the game screen."
+    "transportFiles": ["scripts/tbg/TbgNativeConsole.cs", "scripts/tbg/TbgNativeConsoleTransport.ps1", "src/BlacksmithGuild/DevTools/NativeConsoleTransportService.cs", "src/BlacksmithGuild/DevTools/DevCommandFileInbox.cs", "scripts/tbg/Invoke-TbgHeroPoints.ps1", "scripts/tbg/Invoke-TbgTrainer.ps1", "scripts/tbg/TbgHome.html", "scripts/tbg/Start-TbgHome.ps1", "scripts/tbg/TbgHomeStore.ps1"],
+    "rule": "The RGL Command line console is an internal transport only and is hidden by default. Default TBG native commands run through the hidden mod-side backend (RunNativeConsoleCommands), which calls Bannerlord's command dispatcher directly without opening or focusing RGL. Only an explicit -ShowConsole opt-in may force the visible RGL console for one bounded transaction, and it closes completely in the same transaction (including errors). User-facing receipts render on the TBG console or in-game message feed; an RGL overlay must never remain over the game screen."
   },
   "upstreamStandard": {
     "repository": "EndeavorEverlasting/Moonwake",
@@ -107,6 +113,8 @@
     "saveBeforeClose": true,
     "aiAuthoredSavePrefix": "TBG_AI_AUTHORED_",
     "rglConsoleInternalTransportOnly": true,
+    "rglDefaultHiddenBackend": true,
+    "rglVisibleOnlyByExplicitOptIn": true,
     "rglOverlayNeverUserFacing": true,
     "rglConsoleClosedAfterEveryCommand": true
   },
@@ -131,6 +139,9 @@
     "scripts/tbg/Test-TbgInteropEnforcement.ps1",
     ".tbg/skills/interoperability-enforcement/SKILL.md",
     "scripts/tbg/TbgNativeConsole.cs",
+    "scripts/tbg/TbgNativeConsoleTransport.ps1",
+    "src/BlacksmithGuild/DevTools/NativeConsoleTransportService.cs",
+    "src/BlacksmithGuild/DevTools/DevCommandFileInbox.cs",
     "scripts/tbg/Invoke-TbgHeroPoints.ps1",
     "scripts/tbg/Invoke-TbgTrainer.ps1",
     "scripts/tbg/TbgHome.html",

@@ -1,0 +1,339 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using BlacksmithGuild;
+using BlacksmithGuild.DevTools.Reporting;
+using TaleWorlds.Library;
+
+namespace BlacksmithGuild.DevTools
+{
+    /// <summary>
+    /// Hidden backend transport for native developer commands. Executes whitelisted
+    /// Bannerlord CommandLineFunctionality commands inside the mod, without opening
+    /// or focusing the visible RGL Command line console.
+    /// </summary>
+    public static class NativeConsoleTransportService
+    {
+        public const string RunCommand = "RunNativeConsoleCommands";
+        public const string RequestFileName = "BlacksmithGuild_NativeConsole.json";
+        public const string ResultFileName = "BlacksmithGuild_NativeConsoleResult.json";
+
+        private static readonly string RequestPath =
+            Path.Combine(BasePath.Name, RequestFileName);
+
+        private static readonly string ResultPath =
+            Path.Combine(BasePath.Name, ResultFileName);
+
+        private static readonly HashSet<string> AllowedCommands =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "config.cheat_mode",
+                "campaign.add_gold_to_hero",
+                "campaign.add_attribute_points_to_hero",
+                "campaign.add_focus_points_to_hero",
+                "campaign.set_skill_player",
+                "campaign.set_food_of_settlement",
+                "campaign.add_item_to_player_party",
+                "campaign.add_troops",
+                "campaign.add_prisoner",
+                "campaign.heal_player_party",
+                "campaign.add_crafting_materials",
+                "campaign.unlock_all_crafting_pieces",
+                "campaign.add_influence",
+                "campaign.add_renown_to_clan"
+            };
+
+        private const int MaxCommandsPerRequest = 64;
+        private const int MaxCommandLength = 512;
+
+        public static string LastFailReason { get; private set; }
+        public static string LastBlockedReason { get; private set; }
+
+        public static bool CanUseNativeConsoleSurface(out string reason)
+        {
+            reason = null;
+            if (!GameSessionState.IsCampaignLoaded)
+            {
+                reason = "campaign_not_loaded";
+                return false;
+            }
+
+            if (!GameSessionState.IsMainHeroReady)
+            {
+                reason = "main_hero_not_ready";
+                return false;
+            }
+
+            if (GameSessionState.IsMissionActiveForTrace())
+            {
+                reason = "mission_active";
+                return false;
+            }
+
+            var activeState = GameSessionState.GetActiveStateName();
+            var surface = GameSessionState.ReadinessSurface;
+            if (string.Equals(activeState, "MapState", StringComparison.Ordinal)
+                || string.Equals(activeState, "CharacterDeveloperState", StringComparison.Ordinal)
+                || string.Equals(surface, ReadinessSurfaceKinds.MapSurface, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            reason = $"console_surface_blocked:{activeState}";
+            return false;
+        }
+
+        public static DevCommandResult RunNativeConsoleCommands()
+        {
+            LastFailReason = null;
+            LastBlockedReason = null;
+
+            if (!CanUseNativeConsoleSurface(out var blockedReason))
+            {
+                LastBlockedReason = blockedReason;
+                var blockedDetail = $"Hidden console backend blocked: {blockedReason}";
+                WriteResult("Blocked", blockedDetail, null, null, 0, 0);
+                ForgeStatus.SetTest(RunCommand, "BLOCKED", blockedDetail);
+                InGameNotice.Fail(ModDisplay.CompactLine("TBG Console", blockedDetail));
+                DebugLogger.Test($"[TBG NATIVE-CONSOLE] {blockedDetail}", showInGame: false);
+                return DevCommandResult.Blocked;
+            }
+
+            if (!TryReadRequest(out var source, out var commands, out var parseError))
+            {
+                LastFailReason = parseError;
+                WriteResult("Failed", parseError, null, null, 0, commands?.Count ?? 0);
+                ForgeStatus.SetTest(RunCommand, "FAIL", parseError);
+                InGameNotice.Fail(ModDisplay.CompactLine("TBG Console", parseError));
+                DebugLogger.Test($"[TBG NATIVE-CONSOLE] {parseError}", showInGame: false);
+                return DevCommandResult.Failed;
+            }
+
+            var entries = new List<CommandResultEntry>();
+            var executed = 0;
+            string failure = null;
+
+            foreach (var rawCommand in commands)
+            {
+                var command = (rawCommand ?? string.Empty).Trim();
+                var entry = new CommandResultEntry { command = command };
+                entries.Add(entry);
+
+                if (command.Length == 0 || command.Length > MaxCommandLength || command.IndexOf('\n') >= 0 || command.IndexOf('\r') >= 0)
+                {
+                    entry.error = "invalid command text";
+                    failure = $"Invalid command entry at index {entries.Count - 1}";
+                    break;
+                }
+
+                var separator = command.IndexOf(' ');
+                var name = separator < 0 ? command : command.Substring(0, separator);
+                var argumentText = separator < 0 ? string.Empty : command.Substring(separator + 1);
+                entry.name = name;
+                entry.arguments = SplitArguments(argumentText);
+
+                if (!AllowedCommands.Contains(name))
+                {
+                    entry.error = "command not whitelisted for hidden backend";
+                    failure = $"Command '{name}' is not allowed by the hidden console backend.";
+                    break;
+                }
+
+                try
+                {
+                    var found = false;
+                    CommandLineFunctionality.CallFunction(name, entry.arguments, out found);
+                    entry.found = found;
+                    if (!found)
+                    {
+                        entry.error = "command not found in game command registry";
+                        failure = $"Native command '{name}' was not found in the running game.";
+                        break;
+                    }
+
+                    executed++;
+                }
+                catch (Exception ex)
+                {
+                    entry.error = ex.Message;
+                    failure = $"Native command '{command}' failed: {ex.Message}";
+                    break;
+                }
+            }
+
+            var status = failure == null ? "Ok" : "Failed";
+            var detail = failure ?? $"Executed {executed} hidden native console command(s).";
+            WriteResult(status, detail, source, entries, executed, commands.Count);
+
+            if (failure == null)
+            {
+                ForgeStatus.SetTest(RunCommand, "PASS", detail);
+                InGameNotice.Success(
+                    ModDisplay.CompactLine("TBG Console", $"{executed} command(s) applied (hidden backend).")
+                );
+                DebugLogger.Test($"[TBG NATIVE-CONSOLE] {detail}", showInGame: false);
+                return DevCommandResult.Success;
+            }
+
+            LastFailReason = failure;
+            ForgeStatus.SetTest(RunCommand, "FAIL", failure);
+            InGameNotice.Fail(ModDisplay.CompactLine("TBG Console", failure));
+            DebugLogger.Test($"[TBG NATIVE-CONSOLE] {failure}", showInGame: false);
+            return DevCommandResult.Failed;
+        }
+
+        private static List<string> SplitArguments(string argumentText)
+        {
+            var arguments = new List<string>();
+            if (string.IsNullOrWhiteSpace(argumentText))
+            {
+                return arguments;
+            }
+
+            foreach (var part in argumentText.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                arguments.Add(part);
+            }
+
+            return arguments;
+        }
+
+        private static bool TryReadRequest(
+            out string source,
+            out List<string> commands,
+            out string error)
+        {
+            source = null;
+            commands = new List<string>();
+            error = null;
+
+            try
+            {
+                if (!File.Exists(RequestPath))
+                {
+                    error = $"Hidden console request not found: {RequestPath}";
+                    return false;
+                }
+
+                var json = File.ReadAllText(RequestPath);
+                var sourceMatch = Regex.Match(
+                    json,
+                    "\"source\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"",
+                    RegexOptions.IgnoreCase);
+                if (sourceMatch.Success)
+                {
+                    source = Regex.Unescape(sourceMatch.Groups[1].Value);
+                }
+
+                var arrayMatch = Regex.Match(
+                    json,
+                    "\"commands\"\\s*:\\s*\\[(.*?)\\]",
+                    RegexOptions.IgnoreCase | RegexOptions.Singleline);
+                if (!arrayMatch.Success)
+                {
+                    error = "Hidden console request has no commands array.";
+                    return false;
+                }
+
+                foreach (Match match in Regex.Matches(
+                    arrayMatch.Groups[1].Value,
+                    "\"((?:\\\\.|[^\"\\\\])*)\""))
+                {
+                    commands.Add(Regex.Unescape(match.Groups[1].Value));
+                }
+
+                if (commands.Count == 0)
+                {
+                    error = "Hidden console request has zero commands.";
+                    return false;
+                }
+
+                if (commands.Count > MaxCommandsPerRequest)
+                {
+                    error = $"Hidden console request has too many commands ({commands.Count} > {MaxCommandsPerRequest}).";
+                    return false;
+                }
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = $"Could not read hidden console request: {ex.Message}";
+                return false;
+            }
+        }
+
+        private static void WriteResult(
+            string status,
+            string detail,
+            string source,
+            List<CommandResultEntry> entries,
+            int executed,
+            int requested)
+        {
+            try
+            {
+                var builder = new StringBuilder();
+                builder.Append("{");
+                builder.Append($"\"schema\":\"tbg.native-console.result/v1\",");
+                builder.Append($"\"status\":\"{Escape(status)}\",");
+                builder.Append($"\"detail\":\"{Escape(detail ?? string.Empty)}\",");
+                builder.Append($"\"source\":\"{Escape(source ?? string.Empty)}\",");
+                builder.Append($"\"generatedUtc\":\"{DateTime.UtcNow:o}\",");
+                builder.Append($"\"executedCount\":{executed},");
+                builder.Append($"\"requestedCount\":{requested},");
+                builder.Append("\"commands\":[");
+                if (entries != null)
+                {
+                    for (var i = 0; i < entries.Count; i++)
+                    {
+                        if (i > 0) builder.Append(",");
+                        var entry = entries[i];
+                        builder.Append("{");
+                        builder.Append($"\"command\":\"{Escape(entry.command ?? string.Empty)}\",");
+                        builder.Append($"\"name\":\"{Escape(entry.name ?? string.Empty)}\",");
+                        builder.Append("\"arguments\":[");
+                        if (entry.arguments != null)
+                        {
+                            for (var a = 0; a < entry.arguments.Count; a++)
+                            {
+                                if (a > 0) builder.Append(",");
+                                builder.Append($"\"{Escape(entry.arguments[a] ?? string.Empty)}\"");
+                            }
+                        }
+                        builder.Append("],");
+                        builder.Append($"\"found\":{(entry.found ? "true" : "false")},");
+                        builder.Append("\"output\":[],");
+                        builder.Append($"\"error\":\"{Escape(entry.error ?? string.Empty)}\"");
+                        builder.Append("}");
+                    }
+                }
+                builder.Append("]}");
+                File.WriteAllText(ResultPath, builder.ToString(), new UTF8Encoding(false));
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test($"[TBG NATIVE-CONSOLE] Failed to write result: {ex.Message}", showInGame: false);
+            }
+        }
+
+        private static string Escape(string value) =>
+            (value ?? string.Empty)
+                .Replace("\\", "\\\\")
+                .Replace("\"", "\\\"")
+                .Replace("\r", "\\r")
+                .Replace("\n", "\\n")
+                .Replace("\t", "\\t");
+
+        private sealed class CommandResultEntry
+        {
+            public string command;
+            public string name;
+            public List<string> arguments;
+            public bool found;
+            public string error;
+        }
+    }
+}
