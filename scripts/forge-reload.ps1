@@ -47,6 +47,7 @@ Set-Location -LiteralPath $repoRoot
 . (Join-Path $PSScriptRoot 'bannerlord-paths.ps1')
 . (Join-Path $PSScriptRoot 'tbg\TbgSessionGuard.ps1')
 . (Join-Path $PSScriptRoot 'tbg\TbgInterop.ps1')
+. (Join-Path $PSScriptRoot 'tbg\TbgOperatorApprovedClose.ps1')
 . (Join-Path $PSScriptRoot 'tbg\TbgLifecycleProvenance.ps1')
 
 $bannerlordRoot = Get-BannerlordRootFromRepo -RepoRoot $repoRoot
@@ -272,33 +273,12 @@ function Get-LiveActivitySafe {
 }
 
 function Stop-VerifiedGameWindow {
-    $details = @()
-    foreach ($name in @('Bannerlord', 'TaleWorlds.MountAndBlade.Launcher')) {
-        foreach ($proc in @(Get-Process -Name $name -ErrorAction SilentlyContinue)) {
-            try {
-                if ($proc.MainWindowHandle -ne [IntPtr]::Zero) {
-                    $ok = $proc.CloseMainWindow()
-                    $details += ("{0} PID {1} CloseMainWindow={2}" -f $proc.ProcessName, $proc.Id, $ok)
-                }
-            }
-            catch {
-                $details += ("{0} close failed: {1}" -f $name, $_.Exception.Message)
-            }
-        }
-    }
-    return ($details -join '; ')
+    return Close-TbgOperatorApprovedGameWindow
 }
 
 function Wait-GameExit {
     param([int]$TimeoutSec)
-    $deadline = (Get-Date).AddSeconds([Math]::Max(5, $TimeoutSec))
-    while ((Get-Date) -lt $deadline) {
-        $s = Get-GameRunningState
-        if (-not $s.running) { return $true }
-        Start-Sleep -Milliseconds 1000
-    }
-    $s = Get-GameRunningState
-    return (-not $s.running)
+    return Wait-TbgOperatorApprovedGameExit -TimeoutSec $TimeoutSec -IsRunning { (Get-GameRunningState).running }
 }
 
 $state = Get-GameRunningState

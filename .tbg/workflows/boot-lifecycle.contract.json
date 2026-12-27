@@ -38,6 +38,11 @@
     "requestSchema": "tbg.interop-gate.request/v1",
     "gateLibrary": "scripts/tbg/TbgInterop.ps1",
     "desktopClickPrimitive": "CLICK",
+    "observedEvidenceFields": [
+      "observed.gameContext",
+      "observed.ui"
+    ],
+    "observedEvidenceRule": "The planner passes observed.gameContext and observed.ui to the interoperability gate unchanged. It never hardcodes a safe activity, enabled control, or current-screen flag. Missing evidence holds with HOLD_GAME_CONTEXT_REQUIRED or HOLD_UI_AFFORDANCE_REQUIRED.",
     "resumeCandidateMeans": "candidate primitive only; host adapter owns the single bounded click; planner allowed stays false",
     "yieldMeans": "outcome WAIT with yield true; re-observe and re-poll",
     "holdMeans": "outcome HOLD exit 2; do not click",

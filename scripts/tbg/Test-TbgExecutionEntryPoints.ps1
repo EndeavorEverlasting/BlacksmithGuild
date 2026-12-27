@@ -45,6 +45,8 @@ if ($null -ne $contractRaw) {
     catch { Add-Failure "invalid JSON $contractPath" }
 }
 $attachScript = Get-Text 'scripts/run-character-build-attach.ps1'
+$reloadScript = Get-Text 'scripts/forge-reload.ps1'
+$closeLib = Get-Text 'scripts/tbg/TbgOperatorApprovedClose.ps1'
 $attachContractRaw = Get-Text '.tbg/workflows/character-build-attach.contract.json'
 $agents = Get-Text 'AGENTS.md'
 $skill = Get-Text '.tbg/skills/launcher-lifecycle/SKILL.md'
@@ -104,6 +106,19 @@ else { Add-Pass 'AGENTS no longer bans computer use in a live game' }
 if ($null -ne $liveDoc) {
     Require-Match 'live-game computer-use doc covers all life cycles' $liveDoc 'all life cycles'
     Require-Match 'live-game computer-use doc keeps the entry points for launch and stop' $liveDoc 'registered entry point'
+}
+
+if ($reloadScript) {
+    Require-Match 'reload script sources operator-approved close library' $reloadScript 'TbgOperatorApprovedClose\.ps1'
+    Require-Match 'reload script closes with operator-approved close function' $reloadScript 'Close-TbgOperatorApprovedGameWindow'
+    Require-Match 'reload script waits with operator-approved exit helper' $reloadScript 'Wait-TbgOperatorApprovedGameExit'
+}
+if ($closeLib) {
+    Require-Match 'close library defines operator-approved close decision' $closeLib 'function Get-TbgOperatorApprovedCloseDecision'
+    Require-Match 'close library reads restart authorization' $closeLib 'Test-TbgOperatorRestartAuthorization'
+    Require-Match 'close library defines graceful window close' $closeLib 'function Close-TbgOperatorApprovedGameWindow'
+    Require-Match 'close library uses CloseMainWindow' $closeLib 'CloseMainWindow'
+    if ($closeLib -match 'Stop-Process|taskkill') { Add-Failure 'close library contains a force kill' } else { Add-Pass 'close library has no force kill' }
 }
 
 Require-Match 'AGENTS points to execution entry points' $agents 'execution-entry-points\.md'

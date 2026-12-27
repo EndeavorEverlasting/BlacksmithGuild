@@ -68,6 +68,10 @@ A recorded agent/manual action is supplied as `shadowObservedPrimitive` in the s
   "launch": { "targetBound": true, "loadWaitElapsedMs": 7000, "attempts": 0, "maxAttempts": 2 },
   "dialogs": { "crashReporter": false, "safeMode": true, "moduleMismatch": false, "caution": false, "newCampaignDefaultStart": false },
   "game": { "spawned": false, "phase1Ready": false },
+  "observed": {
+    "gameContext": { "activity": "LAUNCHER_DIALOG", "missionActive": false, "battleActive": false, "conversationActive": false, "dialogueActive": false, "tradeActive": false, "craftingActive": false, "inventoryActive": false, "operatorInProgress": false },
+    "ui": { "controlName": "Safe Mode No", "controlState": "ENABLED", "actionKind": "BUTTON", "observedFromCurrentScreen": true }
+  },
   "goalSet": { "authorizesComputerUse": true, "operatorSaved": false, "operatorIdle": false, "restartWithLatestMods": false },
   "target": { "processName": "TaleWorlds.MountAndBlade.Launcher", "foregroundPid": 44112, "intendedPid": 44112, "foregroundHwnd": "0x1A2B", "intendedHwnd": "0x1A2B" },
   "interop": {
@@ -76,6 +80,8 @@ A recorded agent/manual action is supplied as `shadowObservedPrimitive` in the s
   }
 }
 ```
+
+The planner takes `gameContext` and `ui` only from `observed.gameContext` and `observed.ui` in this state. It never fills in a safe activity, `controlState: ENABLED`, or `observedFromCurrentScreen: true` by itself. If the observation is missing, disabled, or reports an in-progress activity, the gate holds or yields and no click is proposed.
 
 ## Deterministic dialog dialogs are wired into the live launcher dispatch
 

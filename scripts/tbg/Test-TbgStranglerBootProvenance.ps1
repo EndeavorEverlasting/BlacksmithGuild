@@ -124,6 +124,12 @@ Add-Check 'frozen nav sources deterministic dialog host' (Test-Contains $frozenN
 Add-Check 'frozen nav defines dialog sweep' (Test-Contains $frozenNavText 'function Invoke-FrozenLauncherDialogSweep')
 Add-Check 'frozen nav logs dialog responses with rule id' (Test-Contains $frozenNavText 'LAUNCH_STATE=dialog_response ruleId={0}')
 Add-Check 'frozen nav enforces 2000 ms dialog SLA' (Test-Contains $frozenNavText '$script:FrozenDialogSlaMs = 2000')
+$plannerText = Read-Text 'scripts/tbg/TbgBootPlanner.ps1'
+Add-Check 'planner reads observed game context from boot state' (Test-Contains $plannerText "Get-TbgBootField `$observed 'gameContext'")
+Add-Check 'planner reads observed UI evidence from boot state' (Test-Contains $plannerText "Get-TbgBootField `$observed 'ui'")
+Add-Check 'planner does not hardcode a safe activity' (-not (Test-Contains $plannerText 'activity           ='))
+Add-Check 'planner does not hardcode an enabled control' (-not (Test-Contains $plannerText "controlState              = 'ENABLED'"))
+Add-Check 'planner does not hardcode observedFromCurrentScreen' (-not (Test-Contains $plannerText 'observedFromCurrentScreen = $true'))
 Add-Check 'dialog host maps all four launcher dialogs to boot rules' ((Test-Contains (Read-Text 'scripts/tbg/TbgLauncherDialogs.ps1') 'TBG-BOOT-04') -and (Test-Contains (Read-Text 'scripts/tbg/TbgLauncherDialogs.ps1') 'TBG-BOOT-07'))
 $contractRules = @(Get-F $bootContract 'rules')
 Add-Check 'boot contract has 16 rules' ($contractRules.Count -eq 16)
@@ -186,9 +192,35 @@ function New-BootState {
         [bool]$Authorizes = $true, [bool]$Saved = $false, [bool]$Idle = $false, [bool]$Restart = $false,
         [long]$Now = 1000, [long]$Sampled = 900, [long]$ObsIdle = 3200, [long]$Epoch = 7, [long]$Prior = 7,
         [string]$TargetProc = 'Bannerlord', [int]$FgPid = 44112, [int]$IntPid = 44112, [string]$FgHwnd = '0x1A2B', [string]$IntHwnd = '0x1A2B',
-        [string]$Shadow = '', [string]$Schema = 'tbg.boot-state/v1'
+        [string]$Shadow = '', [string]$Schema = 'tbg.boot-state/v1',
+        [bool]$NoObserved = $false, [bool]$OmitObservedUi = $false, [string]$ObservedActivity = '', [string]$ObservedControlState = 'ENABLED',
+        [bool]$ObservedFromScreen = $true, [bool]$ObservedDialogue = $false, [bool]$ObservedBattle = $false
     )
-    return [ordered]@{
+    $activity = $ObservedActivity
+    if ([string]::IsNullOrWhiteSpace($activity)) {
+        $activity = if ($Spawned) { 'MAIN_MENU' } elseif ($Crash -or $Safe -or $Mismatch -or $Caution) { 'LAUNCHER_DIALOG' } else { 'LAUNCHER' }
+    }
+    $controlName = if ($Crash) { 'Crash reporter No' } elseif ($Safe) { 'Safe Mode No' } elseif ($Mismatch) { 'Module Mismatch Yes' } elseif ($Caution) { 'CAUTION Confirm' } elseif ($NewCampaign) { 'Default Start' } elseif ($Mode -eq 'continue') { 'CONTINUE' } else { 'PLAY' }
+    $observed = $null
+    if (-not $NoObserved) {
+        $observed = [ordered]@{
+            gameContext = [ordered]@{
+                activity           = $activity
+                missionActive      = $ObservedBattle
+                battleActive       = $ObservedBattle
+                conversationActive = $ObservedDialogue
+                dialogueActive     = $ObservedDialogue
+                tradeActive        = $false
+                craftingActive     = $false
+                inventoryActive    = $false
+                operatorInProgress = $false
+            }
+        }
+        if (-not $OmitObservedUi) {
+            $observed['ui'] = [ordered]@{ controlName = $controlName; controlState = $ObservedControlState; actionKind = 'BUTTON'; observedFromCurrentScreen = $ObservedFromScreen }
+        }
+    }
+    $state = [ordered]@{
         schema      = $Schema
         mode        = $Mode
         parentRef   = 'strangler-boot-selftest'
@@ -207,6 +239,8 @@ function New-BootState {
         }
         shadowObservedPrimitive = $Shadow
     }
+    if ($null -ne $observed) { $state['observed'] = $observed }
+    return $state
 }
 function Convert-StateToObject($State) {
     return ($State | ConvertTo-Json -Depth 10 | ConvertFrom-Json)
@@ -255,6 +289,12 @@ Add-Check 'attach default start beats spawned handoff' ($attachDlg.ruleId -eq 'T
 [void](Test-Plan 'goal set without computer use holds' (New-BootState -Safe $true -Authorizes $false) 'HOLD_GOAL_SET_DOES_NOT_AUTHORIZE_COMPUTER_USE' 'TBG-BOOT-05' 'NONE' 'HOLD_GOAL_SET_DOES_NOT_AUTHORIZE_COMPUTER_USE' 2 -ExpHold $true)
 [void](Test-Plan 'target pid mismatch holds' (New-BootState -Safe $true -FgPid 1 -IntPid 2) 'HOLD_TARGET_MISMATCH' 'TBG-BOOT-05' 'NONE' 'HOLD_TARGET_MISMATCH' 2 -ExpHold $true)
 [void](Test-Plan 'stale observation holds' (New-BootState -Safe $true -Now 100000 -Sampled 900) 'HOLD_STALE_OR_INVALID_PROBE' 'TBG-BOOT-05' 'NONE' 'HOLD_STALE_OR_INVALID_PROBE' 2 -ExpHold $true)
+[void](Test-Plan 'missing observed game context holds' (New-BootState -Safe $true -NoObserved $true) 'HOLD_GAME_CONTEXT_REQUIRED' 'TBG-BOOT-05' 'NONE' 'HOLD_GAME_CONTEXT_REQUIRED' 2 -ExpHold $true)
+[void](Test-Plan 'missing observed UI evidence holds' (New-BootState -Safe $true -OmitObservedUi $true) 'HOLD_UI_AFFORDANCE_REQUIRED' 'TBG-BOOT-05' 'NONE' 'HOLD_UI_AFFORDANCE_REQUIRED' 2 -ExpHold $true)
+[void](Test-Plan 'observed disabled UI holds' (New-BootState -Safe $true -ObservedControlState 'DISABLED') 'HOLD_UI_CONTROL_DISABLED' 'TBG-BOOT-05' 'NONE' 'HOLD_UI_CONTROL_DISABLED' 2 -ExpHold $true)
+[void](Test-Plan 'observed UI not from current screen holds' (New-BootState -Safe $true -ObservedFromScreen $false) 'HOLD_UI_AFFORDANCE_REQUIRED' 'TBG-BOOT-05' 'NONE' 'HOLD_UI_AFFORDANCE_REQUIRED' 2 -ExpHold $true)
+[void](Test-Plan 'observed battle activity yields' (New-BootState -Safe $true -ObservedBattle $true) 'YIELD_OPERATOR_IN_PROGRESS' 'TBG-BOOT-05' 'NONE' 'YIELD_OPERATOR_IN_PROGRESS' 0 -ExpYield $true -ExpCandidate 'CLICK_SAFE_MODE_NO')
+[void](Test-Plan 'observed dialogue activity yields' (New-BootState -Safe $true -ObservedDialogue $true) 'YIELD_OPERATOR_DIALOGUE_ACTIVE' 'TBG-BOOT-05' 'NONE' 'YIELD_OPERATOR_DIALOGUE_ACTIVE' 0 -ExpYield $true -ExpCandidate 'CLICK_SAFE_MODE_NO')
 [void](Test-Plan 'invalid schema holds' (New-BootState -Schema 'tbg.boot-state/v0') 'HOLD_INVALID_STATE' 'TBG-BOOT-00' 'NONE' 'NOT_APPLICABLE' 1 -ExpHold $true)
 $badModeState = Convert-StateToObject (New-BootState)
 $badModeState.mode = 'supervisor'
