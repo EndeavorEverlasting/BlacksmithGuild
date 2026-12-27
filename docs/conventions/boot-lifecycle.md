@@ -77,6 +77,21 @@ A recorded agent/manual action is supplied as `shadowObservedPrimitive` in the s
 }
 ```
 
+## Deterministic dialog dialogs are wired into the live launcher dispatch
+
+Known launcher dialogs are no longer waiting for a human click. `scripts/tbg/TbgLauncherDialogs.ps1` (`Get-TbgLauncherDialogDetection`, `Invoke-TbgLauncherDialogResponse`) detects and clicks the known dialog in the bound launcher process with a **2000 ms** response SLA:
+
+| Dialog | Rule id | Code click |
+|---|---|---|
+| Crash reporter | `TBG-BOOT-04` | `No` |
+| Safe Mode | `TBG-BOOT-05` | `No` |
+| Module Mismatch | `TBG-BOOT-06` | `Yes` |
+| CAUTION | `TBG-BOOT-07` | `Confirm` |
+
+`scripts/launcher-frozen-context-nav.ps1` (used by `Forge.cmd`, `ForgeContinue.cmd`, and `install-mod.ps1 -Launch`) calls `Invoke-FrozenLauncherDialogSweep` before PLAY/CONTINUE, every 250 ms while waiting for spawn, and after spawn while waiting for Phase 1. If a dialog is already on screen before the PLAY click, the dialog is cleared and the launcher waits for spawn instead of clicking PLAY behind the dialog. Every response logs `LAUNCH_STATE=dialog_response ruleId=TBG-BOOT-04..07 dialog=... click=... clicked=... cleared=... elapsedMs=... slaMs=2000`. A known dialog that cannot be cleared is `HOLD_LAUNCHER_DIALOG_UNRESPONDED`; it is not an operator click gate. `scripts/launcher-auto-nav.ps1` keeps its existing scoped UIA handlers (`ClickCrashReporterNo`, `ClickSafeModeNo`, `ClickModuleMismatchYes`, `ClickCautionConfirm`) for the same four dialogs.
+
+Governance: [`strangler-decision-taxonomy.md`](strangler-decision-taxonomy.md) — deterministic -> code, non-deterministic -> decision model, harder -> agent, no human gates.
+
 ## Proof ceiling and remaining gap
 
-The planner is source-level deterministic policy with static tests and CLI fixtures. It is not yet wired into the click dispatch of `launcher-auto-nav.ps1` / `launcher-frozen-context-nav.ps1`, and it has not been run on a live launcher in this sprint. That wiring and the live host certification are the remaining Strangler stages (`SHADOW_PARITY` -> `HOST_CERTIFIED` -> `CUTOVER_APPROVED`).
+The planner is source-level deterministic policy with static tests and CLI fixtures. The UIA dialog host is tested against a synthetic WinForms window (CAUTION, Module Mismatch, Safe Mode cleared in 402-669 ms) and is wired into the live launcher dispatch. The proof ceiling remains live launcher certification: one real `ForgeContinue.cmd` run that records `LAUNCH_STATE=dialog_response`, `dialog_cleared`, `game_spawned`, and `hotkeys_ready` in `BlacksmithGuild_Launch.log`. Until that run, the wiring is `TESTED`, not `HOST_CERTIFIED`.

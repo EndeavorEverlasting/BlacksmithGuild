@@ -26,6 +26,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'bannerlord-paths.ps1')
 . (Join-Path $PSScriptRoot 'test-duration-policy.ps1')
+. (Join-Path $PSScriptRoot 'tbg\TbgLauncherDialogs.ps1')
 if (-not (Get-Command Test-Phase1TbgReady -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'dev-command-names.ps1')
 }
@@ -211,6 +212,26 @@ function Invoke-FrozenSafeModeDecline {
     $shell.SendKeys('%n')
     Start-Sleep -Milliseconds 500
 }
+# Deterministic launcher dialog sweep. Known dialogs (CAUTION, Module Mismatch, Safe Mode,
+# Crash Reporter) are code decisions from TbgBootPlanner rules TBG-BOOT-04..07 and must be
+# cleared within 2000 ms. A known dialog is never a human gate.
+$script:FrozenDialogSlaMs = 2000
+function Invoke-FrozenLauncherDialogSweep {
+    param(
+        [Parameter(Mandatory = $true)][int]$ExpectedPid,
+        [IntPtr]$Hwnd = [IntPtr]::Zero
+    )
+    $result = Invoke-TbgLauncherDialogResponse -TargetPid $ExpectedPid -Hwnd $Hwnd.ToInt64()
+    if ($result.detected) {
+        Write-FrozenLaunchLog ('LAUNCH_STATE=dialog_response ruleId={0} dialog={1} click={2} clicked={3} cleared={4} elapsedMs={5} slaMs={6} method={7} operationMode={8} runtimeProofClaim={9}' -f `
+            $result.ruleId, $result.kind, $result.click, $result.clicked, $result.cleared, $result.elapsedMs, $script:FrozenDialogSlaMs, $result.method, $operationMode, $runtimeProofClaim)
+        if ($result.cleared -and [long]$result.elapsedMs -le $script:FrozenDialogSlaMs) {
+            Write-FrozenLaunchLog ('LAUNCH_STATE=dialog_cleared ruleId={0} dialog={1} elapsedMs={2} operationMode={3} runtimeProofClaim={4}' -f $result.ruleId, $result.kind, $result.elapsedMs, $operationMode, $runtimeProofClaim)
+        }
+    }
+    return $result
+}
+
 function New-FrozenClickDeadline {
     param(
         [Parameter(Mandatory = $true)][datetime]$OverallDeadline,
@@ -318,9 +339,23 @@ function Wait-FrozenGameSpawnOrInvalidation {
     param(
         [Parameter(Mandatory = $true)][IntPtr]$Hwnd,
         [Parameter(Mandatory = $true)][int]$ExpectedPid,
-        [Parameter(Mandatory = $true)][datetime]$Deadline
+        [Parameter(Mandatory = $true)][datetime]$Deadline,
+        [datetime]$OverallDeadline = $Deadline,
+        [int]$BudgetMs = 12000
     )
-    while (-not (Test-TbgTestDurationExpired -Deadline $Deadline)) {
+    $effectiveDeadline = $Deadline
+    while (-not (Test-TbgTestDurationExpired -Deadline $effectiveDeadline)) {
+        # Known launcher dialogs are handled first, every poll (250 ms), well inside the 2000 ms SLA.
+        $dialogSweep = Invoke-FrozenLauncherDialogSweep -ExpectedPid $ExpectedPid -Hwnd $Hwnd
+        if ($dialogSweep.detected -and $dialogSweep.cleared) {
+            # A dialog click continues the launch; extend the spawn verification window from that action.
+            $effectiveDeadline = New-FrozenClickDeadline -OverallDeadline $OverallDeadline -BudgetMs $BudgetMs
+            continue
+        }
+        if ($dialogSweep.detected -and -not $dialogSweep.cleared) {
+            Write-FrozenLaunchLog ('LAUNCH_STATE=hold_launcher_dialog_unresponded ruleId={0} dialog={1} elapsedMs={2} slaMs={3} operationMode={4} runtimeProofClaim={5}' -f $dialogSweep.ruleId, $dialogSweep.kind, $dialogSweep.elapsedMs, $script:FrozenDialogSlaMs, $operationMode, $runtimeProofClaim)
+            return 'dialog_unresponded'
+        }
         if (Test-GameSpawned) { return 'game_spawned' }
         if (-not (Test-FrozenHwndValid -Hwnd $Hwnd -ExpectedPid $ExpectedPid)) { return 'frozen_target_invalidated' }
         Start-Sleep -Milliseconds $PollMs
@@ -329,9 +364,16 @@ function Wait-FrozenGameSpawnOrInvalidation {
 }
 
 function Emit-PostHandoffReadiness {
-    param([Parameter(Mandatory = $true)][datetime]$Deadline)
+    param([Parameter(Mandatory = $true)][datetime]$Deadline, [int]$ExpectedPid = 0)
     $lastProgress = [datetime]::MinValue
     while (-not (Test-TbgTestDurationExpired -Deadline $Deadline)) {
+        if ($ExpectedPid -gt 0) {
+            # Module Mismatch and other known dialogs can appear at or just after spawn.
+            $postDialogSweep = Invoke-FrozenLauncherDialogSweep -ExpectedPid $ExpectedPid -Hwnd ([IntPtr]::Zero)
+            if ($postDialogSweep.detected -and -not $postDialogSweep.cleared) {
+                Write-FrozenLaunchLog ('LAUNCH_STATE=hold_launcher_dialog_unresponded ruleId={0} dialog={1} elapsedMs={2} slaMs={3} operationMode={4} runtimeProofClaim={5}' -f $postDialogSweep.ruleId, $postDialogSweep.kind, $postDialogSweep.elapsedMs, $script:FrozenDialogSlaMs, $operationMode, $runtimeProofClaim)
+            }
+        }
         if (Test-Phase1TbgReady -BannerlordRoot $BannerlordRoot) {
             Write-FrozenLaunchLog ('LAUNCH_STATE=hotkeys_ready classification=hotkeys_ready source=Phase1Log operationMode={0} runtimeProofClaim={1}' -f $operationMode, $runtimeProofClaim)
             Write-Host 'TBG ready: Ctrl+Alt+T cycles engine mode.' -ForegroundColor Cyan
@@ -371,13 +413,34 @@ try {
         if ($LaunchSetup) {
             Write-FrozenLaunchLog 'LAUNCH_STATE=launcher_setup_handoff_observed classification=launcher_setup_handoff_observed runtimeProofClaim=false'
         }
-        $classification = Emit-PostHandoffReadiness -Deadline $overallDeadline
+        $classification = Emit-PostHandoffReadiness -Deadline $overallDeadline -ExpectedPid $targetPid
         if ($classification -eq 'post_handoff_idle_unactionable') { exit 2 }
         exit 0
     }
 
     if (-not (Test-FrozenHwndValid -Hwnd $targetHwnd -ExpectedPid $targetPid)) {
         throw 'frozen launcher context target is invalid before click phase'
+    }
+
+    # If a known launcher dialog is already on screen, PLAY/CONTINUE was already dispatched by an
+    # earlier step. Clear the dialog in code and wait for spawn before clicking PLAY again.
+    $preDialogSweep = Invoke-FrozenLauncherDialogSweep -ExpectedPid $targetPid -Hwnd $targetHwnd
+    if ($preDialogSweep.detected) {
+        if (-not $preDialogSweep.cleared) {
+            throw ('HOLD_LAUNCHER_DIALOG_UNRESPONDED: {0} not cleared within {1} ms' -f $preDialogSweep.kind, $script:FrozenDialogSlaMs)
+        }
+        $preDialogDeadline = New-FrozenClickDeadline -OverallDeadline $overallDeadline -BudgetMs $clickVerifyBudgetMs
+        $preDialogResult = Wait-FrozenGameSpawnOrInvalidation -Hwnd $targetHwnd -ExpectedPid $targetPid -Deadline $preDialogDeadline -OverallDeadline $overallDeadline -BudgetMs $clickVerifyBudgetMs
+        Write-FrozenLaunchLog ('CLICK_VERIFY_RESULT attempt=0 result={0} evidence=pre_existing_dialog_cleared_then_spawn_check operationMode={1} runtimeProofClaim={2}' -f $preDialogResult, $operationMode, $runtimeProofClaim)
+        if ($preDialogResult -eq 'game_spawned') {
+            Write-FrozenLaunchLog ('LAUNCH_STATE=game_spawned classification=game_spawned evidence=pre_existing_dialog_cleared_then_game_spawned operationMode={0} runtimeProofClaim={1}' -f $operationMode, $runtimeProofClaim)
+            if ($LaunchSetup) {
+                Write-FrozenLaunchLog 'LAUNCH_STATE=launcher_setup_handoff_observed classification=launcher_setup_handoff_observed runtimeProofClaim=false'
+            }
+            $classification = Emit-PostHandoffReadiness -Deadline $overallDeadline -ExpectedPid $targetPid
+            if ($classification -eq 'post_handoff_idle_unactionable') { exit 2 }
+            exit 0
+        }
     }
 
     $alreadyRunningProcess = Get-Process -Id $targetPid -ErrorAction SilentlyContinue
@@ -400,8 +463,11 @@ try {
         Invoke-FrozenLauncherClick -Hwnd $targetHwnd -ExpectedPid $targetPid -Intent $LaunchIntent -Attempt $attempt
         $clickDeadline = New-FrozenClickDeadline -OverallDeadline $overallDeadline -BudgetMs $clickVerifyBudgetMs
         Write-FrozenLaunchLog ('CLICK_VERIFY_STARTED attempt={0} budgetMs={1} operationMode={2} runtimeProofClaim={3}' -f ($attempt + 1), $clickVerifyBudgetMs, $operationMode, $runtimeProofClaim)
-        $result = Wait-FrozenGameSpawnOrInvalidation -Hwnd $targetHwnd -ExpectedPid $targetPid -Deadline $clickDeadline
+        $result = Wait-FrozenGameSpawnOrInvalidation -Hwnd $targetHwnd -ExpectedPid $targetPid -Deadline $clickDeadline -OverallDeadline $overallDeadline -BudgetMs $clickVerifyBudgetMs
         Write-FrozenLaunchLog ('CLICK_VERIFY_RESULT attempt={0} result={1} operationMode={2} runtimeProofClaim={3}' -f ($attempt + 1), $result, $operationMode, $runtimeProofClaim)
+        if ($result -eq 'dialog_unresponded') {
+            throw 'HOLD_LAUNCHER_DIALOG_UNRESPONDED: known launcher dialog not cleared within 2000 ms'
+        }
         if ($result -eq 'game_spawned') {
             Write-FrozenLaunchLog ('LAUNCH_STATE={0}_clicked selectedBy=frozen_context attempts={1} operationMode={2} runtimeProofClaim={3}' -f $LaunchIntent, ($attempt + 1), $operationMode, $runtimeProofClaim)
             Write-FrozenLaunchLog ('LAUNCH_STATE=game_spawned classification=game_spawned operationMode={0} runtimeProofClaim={1}' -f $operationMode, $runtimeProofClaim)
@@ -466,7 +532,7 @@ try {
 
             if ($postInvalidationResult -eq 'game_spawned') {
                 Write-FrozenLaunchLog ('LAUNCH_STATE=game_spawned classification=game_spawned evidence=frozen_target_invalidated_then_game_spawned operationMode={0} runtimeProofClaim={1}' -f $operationMode, $runtimeProofClaim)
-                $classification = Emit-PostHandoffReadiness -Deadline $overallDeadline
+                $classification = Emit-PostHandoffReadiness -Deadline $overallDeadline -ExpectedPid $targetPid
                 if ($classification -eq 'post_handoff_idle_unactionable') { exit 2 }
                 exit 0
             }
@@ -475,21 +541,25 @@ try {
                 Write-FrozenLaunchLog ('LAUNCH_STATE=safe_mode_detected classification=safe_mode_modal hwnd={0} pid={1} title="{2}" action=decline_safe_mode_required operationMode={3} runtimeProofClaim={4}' -f `
                     $safeModeHwnd.ToInt64(), $targetPid, $safeModeWindow.title, $operationMode, $runtimeProofClaim)
 
-                Invoke-FrozenSafeModeDecline -Hwnd $safeModeHwnd -ExpectedPid $targetPid
-                Write-FrozenLaunchLog ('CLICK_SAFE_MODE_RESULT attempt={0} result=decline_dispatched method=alt_n hwnd={1} pid={2} operationMode={3} runtimeProofClaim={4}' -f ($attempt + 1), $safeModeHwnd.ToInt64(), $targetPid, $operationMode, $runtimeProofClaim)
+                $safeModeSweep = Invoke-FrozenLauncherDialogSweep -ExpectedPid $targetPid -Hwnd $safeModeHwnd
+                if (-not $safeModeSweep.cleared -and -not $safeModeSweep.detected) {
+                    Invoke-FrozenSafeModeDecline -Hwnd $safeModeHwnd -ExpectedPid $targetPid
+                }
+                Write-FrozenLaunchLog ('CLICK_SAFE_MODE_RESULT attempt={0} result=decline_dispatched method={1} hwnd={2} pid={3} operationMode={4} runtimeProofClaim={5}' -f ($attempt + 1), $(if ($safeModeSweep.method) { $safeModeSweep.method } else { 'alt_n' }), $safeModeHwnd.ToInt64(), $targetPid, $operationMode, $runtimeProofClaim)
 
                 $safeModeDeclineHandoffBudgetMs = 60000
                 Write-FrozenLaunchLog ('LAUNCH_STATE=post_safe_mode_decline_handoff_watch classification=safe_mode_declined waiting_for=game_spawned budgetMs={0} operationMode={1} runtimeProofClaim={2}' -f $safeModeDeclineHandoffBudgetMs, $operationMode, $runtimeProofClaim)
 
                 $safeModeDeclineStop = (Get-Date).AddMilliseconds($safeModeDeclineHandoffBudgetMs)
                 do {
+                    $null = Invoke-FrozenLauncherDialogSweep -ExpectedPid $targetPid -Hwnd ([IntPtr]::Zero)
                     if (Test-GameSpawned) {
                         Write-FrozenLaunchLog ('CLICK_VERIFY_RESULT attempt={0} postSafeModeDeclineResult=game_spawned operationMode={1} runtimeProofClaim={2}' -f ($attempt + 1), $operationMode, $runtimeProofClaim)
                         Write-FrozenLaunchLog ('LAUNCH_STATE=game_spawned classification=game_spawned evidence=safe_mode_declined_then_game_spawned operationMode={0} runtimeProofClaim={1}' -f $operationMode, $runtimeProofClaim)
                         if ($LaunchSetup) {
                             Write-FrozenLaunchLog 'LAUNCH_STATE=launcher_setup_handoff_observed classification=launcher_setup_handoff_observed runtimeProofClaim=false'
                         }
-                        $classification = Emit-PostHandoffReadiness -Deadline $overallDeadline
+                        $classification = Emit-PostHandoffReadiness -Deadline $overallDeadline -ExpectedPid $targetPid
                         if ($classification -eq 'post_handoff_idle_unactionable') { exit 2 }
                         exit 0
                     }
@@ -500,13 +570,13 @@ try {
                 $postDeclineSafeModeWindow = Get-FrozenLauncherProcessWindow -ExpectedPid $targetPid -TitleLike '*Safe Mode*'
                 if ($postDeclineSafeModeWindow) {
                     Write-FrozenLaunchLog ('CLICK_VERIFY_RESULT attempt={0} postSafeModeDeclineResult=safe_mode_still_present operationMode={1} runtimeProofClaim={2}' -f ($attempt + 1), $operationMode, $runtimeProofClaim)
-                    Write-FrozenLaunchLog ('LAUNCH_STATE=operator_action_required classification=operator_action_required reason=safe_mode_still_present_after_alt_n operationMode={0} runtimeProofClaim={1}' -f $operationMode, $runtimeProofClaim)
-                    throw 'operator_action_required: Safe Mode still present after Alt+N decline'
+                    Write-FrozenLaunchLog ('LAUNCH_STATE=hold_safe_mode_unresponded ruleId=TBG-BOOT-05 classification=HOLD_SAFE_MODE_UNRESPONDED reason=safe_mode_still_present_after_code_decline operationMode={0} runtimeProofClaim={1}' -f $operationMode, $runtimeProofClaim)
+                    throw 'HOLD_SAFE_MODE_UNRESPONDED: Safe Mode still present after code decline'
                 }
 
                 Write-FrozenLaunchLog ('CLICK_VERIFY_RESULT attempt={0} postSafeModeDeclineResult=game_not_spawned operationMode={1} runtimeProofClaim={2}' -f ($attempt + 1), $operationMode, $runtimeProofClaim)
-                Write-FrozenLaunchLog ('LAUNCH_STATE=operator_action_required classification=operator_action_required reason=safe_mode_declined_but_game_not_spawned operationMode={0} runtimeProofClaim={1}' -f $operationMode, $runtimeProofClaim)
-                throw 'operator_action_required: Safe Mode declined but game did not spawn'
+                Write-FrozenLaunchLog ('LAUNCH_STATE=hold_safe_mode_unresponded ruleId=TBG-BOOT-05 classification=HOLD_SAFE_MODE_UNRESPONDED reason=safe_mode_declined_but_game_not_spawned operationMode={0} runtimeProofClaim={1}' -f $operationMode, $runtimeProofClaim)
+                throw 'HOLD_SAFE_MODE_UNRESPONDED: Safe Mode declined but game did not spawn'
             }
 
             throw 'frozen launcher target invalidated before game spawned'
@@ -514,8 +584,8 @@ try {
         Write-FrozenLaunchLog ('LAUNCH_STATE=click_unverified_timeout attempt={0} selectionFrozen=true rescoring=disabled operationMode={1} runtimeProofClaim={2}' -f ($attempt + 1), $operationMode, $runtimeProofClaim)
     }
 
-    Write-FrozenLaunchLog ('LAUNCH_STATE=operator_action_required classification=operator_action_required reason=frozen CONTINUE/PLAY click did not spawn game; target was not replaced by heuristic search operationMode={0} runtimeProofClaim={1}' -f $operationMode, $runtimeProofClaim)
-    throw 'operator_action_required: frozen launcher click did not spawn game; no heuristic reselection performed'
+    Write-FrozenLaunchLog ('LAUNCH_STATE=hold_click_unverified classification=HOLD_CLICK_UNVERIFIED reason=frozen CONTINUE/PLAY click did not spawn game; known dialogs were handled in code; target was not replaced by heuristic search operationMode={0} runtimeProofClaim={1}' -f $operationMode, $runtimeProofClaim)
+    throw 'HOLD_CLICK_UNVERIFIED: frozen launcher click did not spawn game; no heuristic reselection performed'
 } finally {
     Write-FrozenLaunchLog ('LAUNCH_STATE=frozen_nav_complete operationMode={0} runtimeProofClaim={1}' -f $operationMode, $runtimeProofClaim)
 }

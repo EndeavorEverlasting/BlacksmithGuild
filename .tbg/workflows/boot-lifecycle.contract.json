@@ -67,9 +67,27 @@
     ],
     "scripts/launcher-frozen-context-nav.ps1": [
       "Invoke-FrozenSafeModeDecline",
-      "Invoke-FrozenLauncherClick"
+      "Invoke-FrozenLauncherClick",
+      "Invoke-FrozenLauncherDialogSweep",
+      "Wait-FrozenGameSpawnOrInvalidation"
+    ],
+    "scripts/tbg/TbgLauncherDialogs.ps1": [
+      "Get-TbgLauncherDialogDetection",
+      "Invoke-TbgLauncherDialogResponse"
     ]
   },
-  "wiredIntoLiveDispatch": false,
-  "proofCeiling": "SOURCE_LEVEL_POLICY_AND_CLI_FIXTURES_NOT_LIVE_LAUNCHER_CERTIFICATION"
+  "wiredIntoLiveDispatch": true,
+  "wiredIntoLiveDispatchBy": [
+    "scripts/launcher-frozen-context-nav.ps1 (Forge.cmd, ForgeContinue.cmd, install-mod.ps1 -Launch)",
+    "scripts/launcher-auto-nav.ps1 (scoped UIA dialog handlers on cert/F7/assist paths)"
+  ],
+  "dialogRules": {
+    "TBG-BOOT-04": "CRASH_REPORTER",
+    "TBG-BOOT-05": "SAFE_MODE",
+    "TBG-BOOT-06": "MODULE_MISMATCH",
+    "TBG-BOOT-07": "CAUTION"
+  },
+  "dialogResponseSlaMs": 2000,
+  "dialogPollMs": 250,
+  "proofCeiling": "SOURCE_CHECKS_PLANNER_CLI_FIXTURES_AND_SYNTHETIC_UIA_DIALOG_FIXTURE_NOT_LIVE_LAUNCHER_CERTIFICATION"
 }

@@ -162,6 +162,38 @@ function Get-TbgBootPlanDecision {
             observation     = if ($null -ne $interop) { Get-TbgBootField $interop 'observation' } else { $null }
             scope           = if ($null -ne $interop -and [string](Get-TbgBootField $interop 'scope')) { [string](Get-TbgBootField $interop 'scope') } else { 'SHARED_SESSION' }
         }
+        # Launcher boot decisions are made against the observed boot state, not a running campaign.
+        # The launcher is the current desktop context; no campaign activity is in progress.
+        $bootGame = Get-TbgBootField $State 'game'
+        $bootSpawned = ($null -ne $bootGame) -and ((Get-TbgBootField $bootGame 'spawned') -eq $true)
+        $request['gameContext'] = [ordered]@{
+            activity           = $(if ($bootSpawned) { 'MAIN_MENU' } else { 'LAUNCHER_DIALOG' })
+            missionActive      = $false
+            battleActive       = $false
+            conversationActive = $false
+            dialogueActive     = $false
+            tradeActive        = $false
+            craftingActive     = $false
+            inventoryActive    = $false
+            operatorInProgress = $false
+        }
+        # The observed boot state selects one visible enabled control; the host adapter still owns the click.
+        $controlName = switch ($primitive) {
+            'CLICK_CRASH_REPORTER_NO' { 'Crash reporter No' }
+            'CLICK_SAFE_MODE_NO' { 'Safe Mode No' }
+            'CLICK_MODULE_MISMATCH_YES' { 'Module Mismatch Yes' }
+            'CLICK_CAUTION_CONFIRM' { 'CAUTION Confirm' }
+            'CLICK_NEW_CAMPAIGN_DEFAULT_START' { 'Default Start' }
+            'CLICK_LAUNCHER_CONTINUE' { 'CONTINUE' }
+            'CLICK_LAUNCHER_PLAY' { 'PLAY' }
+            default { $primitive }
+        }
+        $request['ui'] = [ordered]@{
+            controlName               = $controlName
+            controlState              = 'ENABLED'
+            actionKind                = 'BUTTON'
+            observedFromCurrentScreen = $true
+        }
         $interopGate = Get-TbgInteropGateDecision -Request $request
         $interopState = [string](Get-TbgBootField $interopGate 'state')
         if ($interopState -eq 'RESUME_CANDIDATE') {

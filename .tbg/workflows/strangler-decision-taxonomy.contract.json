@@ -1,0 +1,70 @@
+{
+  "schema": "tbg.strangler-decision-taxonomy/v1",
+  "meaning": "Governance law for all TBG life cycles: deterministic steps become code with no human gate; bounded non-deterministic classification becomes a decision model; only harder work goes to an agent. Known launcher dialogs are deterministic code and must clear within 2000 ms.",
+  "authority": "docs/conventions/strangler-decision-taxonomy.md",
+  "validator": "scripts/tbg/Test-TbgStranglerDecisionTaxonomy.ps1",
+  "related": [
+    "docs/conventions/workflow-strangler.md",
+    "docs/conventions/boot-lifecycle.md",
+    "docs/conventions/execution-entry-points.md",
+    "docs/conventions/live-game-computer-use.md"
+  ],
+  "law": [
+    {
+      "id": "DETERMINISTIC_TO_CODE",
+      "rule": "If the same observed input always maps to the same action, the action is code. No agent judgement. No human gate."
+    },
+    {
+      "id": "NON_DETERMINISTIC_TO_DECISION_MODEL",
+      "rule": "If the action needs bounded classification over fresh evidence, use a decision model with narrow input, fixed output set, and provenance. Do not hand it to an agent or a person."
+    },
+    {
+      "id": "HARDER_TO_AGENT",
+      "rule": "Only work that is neither deterministic nor a bounded decision model goes to an agent. Annotate it with a Strangler OBSERVED event and move the next deterministic piece into code."
+    },
+    {
+      "id": "NO_HUMAN_GATES",
+      "rule": "Never ask the operator to press a button, confirm a dialog, or approve a deterministic step. Known launcher dialogs are never operator_action_required. Operator-owned facts are inputs to code, not clicks automation asks for."
+    }
+  ],
+  "noHumanGates": true,
+  "deterministicResponseSlaMs": 2000,
+  "launcherPollMs": 250,
+  "launcherDialogRules": [
+    { "kind": "CRASH_REPORTER", "ruleId": "TBG-BOOT-04", "primitive": "CLICK_CRASH_REPORTER_NO", "click": "No", "slaMs": 2000 },
+    { "kind": "SAFE_MODE", "ruleId": "TBG-BOOT-05", "primitive": "CLICK_SAFE_MODE_NO", "click": "No", "slaMs": 2000 },
+    { "kind": "MODULE_MISMATCH", "ruleId": "TBG-BOOT-06", "primitive": "CLICK_MODULE_MISMATCH_YES", "click": "Yes", "slaMs": 2000 },
+    { "kind": "CAUTION", "ruleId": "TBG-BOOT-07", "primitive": "CLICK_CAUTION_CONFIRM", "click": "Confirm", "slaMs": 2000 }
+  ],
+  "liveDispatch": {
+    "dialogHost": "scripts/tbg/TbgLauncherDialogs.ps1",
+    "dialogHostFunctions": ["Get-TbgLauncherDialogDetection", "Invoke-TbgLauncherDialogResponse"],
+    "frozenNav": "scripts/launcher-frozen-context-nav.ps1",
+    "frozenNavFunction": "Invoke-FrozenLauncherDialogSweep",
+    "frozenNavLogState": "dialog_response",
+    "autoNav": "scripts/launcher-auto-nav.ps1",
+    "wiredIntoBootContract": ".tbg/workflows/boot-lifecycle.contract.json"
+  },
+  "lifecycleMatrix": [
+    { "id": "launcher-start", "classification": "DETERMINISTIC_CODE", "owner": "launcher-frozen-context-nav.ps1 + TbgBootPlanner.ps1 (TBG-BOOT-00..15)" },
+    { "id": "launcher-dialogs", "classification": "DETERMINISTIC_CODE", "owner": "TbgLauncherDialogs.ps1 + launcher-frozen-context-nav.ps1 + launcher-auto-nav.ps1 (TBG-BOOT-04..07, 2000 ms SLA)" },
+    { "id": "main-menu-new-campaign", "classification": "DETERMINISTIC_CODE", "owner": "mod quickstart MainMenuAutoLauncher + TBG-BOOT-08" },
+    { "id": "character-creation", "classification": "DETERMINISTIC_CODE", "owner": "mod character-build automation + RunCharacterBuildAttach.cmd" },
+    { "id": "campaign-map", "classification": "DETERMINISTIC_CODE", "owner": "mod campaign governors + interop gate" },
+    { "id": "menus-dialogs", "classification": "DETERMINISTIC_CODE", "owner": "TbgInterop scoped current-screen affordance rules" },
+    { "id": "session-stop", "classification": "DETERMINISTIC_CODE", "owner": "ForgeStop.cmd soft stop; force stop human-only emergency authority" },
+    { "id": "restart-reload", "classification": "DETERMINISTIC_CODE", "owner": "ForgeReload.cmd + operator save/restart inputs + code dialog handling" },
+    { "id": "upstream-contract-walk", "classification": "QUALIFIED_DECISION_MODEL", "owner": "Invoke-MoonWakeContract.cmd read-only adapter" },
+    { "id": "git-evidence-commit-push", "classification": "DETERMINISTIC_CODE", "owner": "git hooks + validators" },
+    { "id": "closeout-report", "classification": "QUALIFIED_DECISION_MODEL", "owner": "TbgInterop parent-objective closeout evaluator" }
+  ],
+  "forbidden": [
+    "agent screen judgement for a known launcher dialog",
+    "operator_action_required for a known launcher dialog",
+    "a human confirmation gate for a deterministic launch click",
+    "a known launcher dialog left on screen for more than 2000 ms",
+    "asking the operator to press Confirm, Yes, or No on a known launcher dialog",
+    "handing bounded state classification to an agent prompt"
+  ],
+  "proofCeiling": "Source checks, planner truth table, synthetic UIA dialog fixture, and live launcher certification evidence required for HOST_CERTIFIED"
+}

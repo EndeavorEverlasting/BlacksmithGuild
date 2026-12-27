@@ -16,12 +16,15 @@ Contract: `.tbg/workflows/workflow-strangler.contract.json` (`tbg.workflow-stran
 
 ## Determinism-vs-judgment mechanism classes
 
+The governance law across every life cycle is in [`strangler-decision-taxonomy.md`](strangler-decision-taxonomy.md) (contract `.tbg/workflows/strangler-decision-taxonomy.contract.json`, validator `scripts/tbg/Test-TbgStranglerDecisionTaxonomy.ps1`): **deterministic becomes code; non-deterministic becomes a decision model; anything harder goes to an agent. There are no human gates.** A known launcher dialog must clear in code within 2000 ms and is never `operator_action_required`. Operator-owned facts (saved, idle, Mods checkbox, restart authorization artifact) are inputs to code, not clicks automation asks the operator to perform.
+
 | Class | Meaning | Default direction |
 |---|---|---|
-| `DETERMINISTIC_CODE` | Rule can be computed from observed state (clicks, dialog order, boot table) | Move to code now |
+| `DETERMINISTIC_CODE` | Rule can be computed from observed state (clicks, dialog order, boot table) | Becomes code now, no human gate, <=2000 ms for launch dialogs |
 | `EVIDENCE_ACQUISITION` | Needs fresh observation from host/logs/artifacts | Keep acquisition, remove judgement after it |
-| `QUALIFIED_DECISION_MODEL` | Genuine bounded judgement over evidence | Narrow input, record provenance |
-| `OPERATOR_AUTHORITY` | Belongs to the operator (Mods checkbox, saves, stop) | Never automate; gate and hold |
+| `QUALIFIED_DECISION_MODEL` | Genuine bounded non-deterministic classification over evidence | Narrow input, fixed output set, record provenance |
+| `AGENT` | Harder open-ended work that is neither deterministic nor a bounded decision model | Agent only; annotate `OBSERVED`, then strangler the deterministic parts |
+| `OPERATOR_AUTHORITY` | Operator-owned facts and emergency authority (Mods checkbox, saves, force stop) | Inputs to code or human-only entry points; not a click gate for deterministic automation |
 
 ## Maturity ladder
 

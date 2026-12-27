@@ -30,7 +30,8 @@ description: Codify what to click to boot Bannerlord through Invoke-TbgBootPlan.
 ## Owned scope
 
 - Run `Invoke-TbgBootPlan.cmd` (`scripts/tbg/Invoke-TbgBootPlan.ps1`) with one observed boot state (`tbg.boot-state/v1`) and act only on `state` and `primitive`.
-- Maintain `scripts/tbg/TbgBootPlanner.ps1`, docs, contract, rules `TBG-BOOT-00..15`, and this skill.
+- Maintain `scripts/tbg/TbgBootPlanner.ps1`, `scripts/tbg/TbgLauncherDialogs.ps1`, `scripts/launcher-frozen-context-nav.ps1` dialog wiring, docs, contract, rules `TBG-BOOT-00..15`, and this skill.
+- Known launcher dialogs are deterministic code, not human gates: `TbgLauncherDialogs.ps1` clears the bound dialog in <=2000 ms (`TBG-BOOT-04..07`) and logs `LAUNCH_STATE=dialog_response`.
 - Record boot decisions with `-RecordProvenance`.
 - Validate with `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgStranglerBootProvenance.ps1`.
 
@@ -39,6 +40,7 @@ description: Codify what to click to boot Bannerlord through Invoke-TbgBootPlan.
 - Executing a click when the planner returns `HOLD` or a yield state, or when interop state is not `RESUME_CANDIDATE`.
 - Treating `RESUME_CANDIDATE` or planner output as effect authority: the host adapter owns the single bounded click.
 - Heuristic window re-selection, clicking Play when `compatBlocked`, or clicking the Mods checkbox.
+- Asking the operator to press Confirm/Yes/No on a known launcher dialog, or using `operator_action_required` for one.
 - Raw screenshots or UI text in tracked files or ledgers.
 
 ## Done gate
@@ -46,4 +48,4 @@ description: Codify what to click to boot Bannerlord through Invoke-TbgBootPlan.
 - The boot decision is deterministic: rule id, primitive, interop gate state, exit code recorded.
 - Shadow parity matches the recorded baseline action where a baseline exists.
 - `Invoke-LifecycleProvenance.cmd verify` is valid after recording.
-- `Test-TbgStranglerBootProvenance.ps1` reports `PASS`; report names unproven dimensions (live launcher execution wiring and host certification are not claimed).
+- `Test-TbgStranglerBootProvenance.ps1` and `Test-TbgStranglerDecisionTaxonomy.ps1` report `PASS`; report names unproven dimensions (live launcher host certification is not claimed until the launch log shows `dialog_response` + `dialog_cleared`).
