@@ -18,6 +18,7 @@ if (-not [IO.Path]::IsPathRooted($OutputPath)) {
 }
 . (Join-Path $PSScriptRoot 'TbgInterop.ps1')
 . (Join-Path $PSScriptRoot 'TbgSessionGuard.ps1')
+. (Join-Path $PSScriptRoot 'TbgOperatorApprovedClose.ps1')
 
 $failures = [System.Collections.Generic.List[string]]::new()
 $passes = 0
@@ -597,6 +598,26 @@ try {
     $null = Invoke-TbgConsumeOperatorRestartAuthorization -Path $consumedPath -Id ([string]$fixture.id)
     $a = Test-TbgOperatorRestartAuthorization -Path $consumedPath -RepoRoot $RepoRoot
     Assert-True 'restart authorization: used artifact is single-use and invalid' ($a.valid -eq $false -and $a.consumed -eq $true)
+    $env:TBG_RESTART_AUTHORIZATION_PATH = $consumedPath
+    $d = Get-TbgOperatorApprovedCloseDecision -RepoRoot $RepoRoot -GoalIncludesRestart $true -OperatorSaved $true -OperatorIdle $true -ActivitySafe $true -SaveVerified $true
+    Assert-State 'operator-approved close: consumed authorization holds' $d 'HOLD_RESTART_NOT_AUTHORIZED' 2
+    $env:TBG_RESTART_AUTHORIZATION_PATH = $restartAuthValidPath
+    $env:TBG_RESTART_AUTHORIZATION_PATH = $restartAuthValidPath
+
+    # ---------------- Operator-approved close decision with the temporary authorization ----------------
+    $oc = Get-TbgOperatorApprovedCloseDecision -RepoRoot $RepoRoot -GoalIncludesRestart $true -OperatorSaved $true -OperatorIdle $true -ActivitySafe $true -SaveVerified $true
+    Assert-True 'operator-approved close: temporary authorization with all evidence allowed' ($oc.allowed -eq $true -and [string]$oc.state -eq 'ALLOW_OPERATOR_APPROVED_CLOSE' -and [int]$oc.exitCode -eq 0 -and [string]$oc.authorizationId -eq [string]$fixture.id)
+    $d = Get-TbgOperatorApprovedCloseDecision -RepoRoot $RepoRoot -GoalIncludesRestart $false -OperatorSaved $true -OperatorIdle $true -ActivitySafe $true -SaveVerified $true
+    Assert-State 'operator-approved close: goal without restart holds' $d 'HOLD_RESTART_NOT_AUTHORIZED' 2
+    $d = Get-TbgOperatorApprovedCloseDecision -RepoRoot $RepoRoot -GoalIncludesRestart $true -OperatorSaved $true -OperatorIdle $false -ActivitySafe $true -SaveVerified $true
+    Assert-State 'operator-approved close: active operator holds idle' $d 'HOLD_OPERATOR_NOT_IDLE' 2
+    $d = Get-TbgOperatorApprovedCloseDecision -RepoRoot $RepoRoot -GoalIncludesRestart $true -OperatorSaved $true -OperatorIdle $true -ActivitySafe $true -SaveVerified $false
+    Assert-State 'operator-approved close: unverified save holds' $d 'HOLD_RELOAD_SAVE_REQUIRED' 2
+    $d = Get-TbgOperatorApprovedCloseDecision -RepoRoot $RepoRoot -GoalIncludesRestart $true -OperatorSaved $true -OperatorIdle $true -ActivitySafe $false -SaveVerified $true
+    Assert-State 'operator-approved close: unsafe activity holds' $d 'HOLD_OPERATOR_IN_PROGRESS' 2
+    $env:TBG_RESTART_AUTHORIZATION_PATH = Join-Path $restartAuthDir 'missing.json'
+    $d = Get-TbgOperatorApprovedCloseDecision -RepoRoot $RepoRoot -GoalIncludesRestart $true -OperatorSaved $true -OperatorIdle $true -ActivitySafe $true -SaveVerified $true
+    Assert-State 'operator-approved close: missing authorization holds' $d 'HOLD_RESTART_NOT_AUTHORIZED' 2
     $env:TBG_RESTART_AUTHORIZATION_PATH = $restartAuthValidPath
 
     # ---------------- Host-effect boundary truth table ----------------
@@ -1005,6 +1026,7 @@ Assert-True 'cli: malformed request exits 1 with HOLD_INVALID_REQUEST' ($cli.Exi
     # ---------------- Regression guards: authorization artifacts are human-only ----------------
     $reloadSource = Get-Text 'scripts/forge-reload.ps1'
     Require-Match 'ForgeReload requires operator restart authorization' $reloadSource 'Test-TbgOperatorRestartAuthorization'
+    Require-Match 'ForgeReload uses operator-approved close decision' $reloadSource 'Get-TbgOperatorApprovedCloseDecision'
     Require-Match 'ForgeReload holds when no fresh operator save exists' $reloadSource 'HOLD_RELOAD_SAVE_REQUIRED'
     Require-Match 'ForgeReload rejects AI-authored saves for close' $reloadSource "TBG_AI_AUTHORED_\*"
     Assert-True 'ForgeReload never asks the mod to save for the close' ($reloadSource -notmatch 'PrepareReloadCloseNow')

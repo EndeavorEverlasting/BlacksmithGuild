@@ -110,6 +110,8 @@ if ($null -ne $liveDoc) {
 
 if ($reloadScript) {
     Require-Match 'reload script sources operator-approved close library' $reloadScript 'TbgOperatorApprovedClose\.ps1'
+    Require-Match 'reload script uses operator-approved close decision' $reloadScript 'Get-TbgOperatorApprovedCloseDecision'
+    if ($reloadScript -match 'Get-SaveCloseGateDecision') { Add-Failure 'reload script duplicates close decision outside the close library' } else { Add-Pass 'reload script has no duplicate close decision' }
     Require-Match 'reload script closes with operator-approved close function' $reloadScript 'Close-TbgOperatorApprovedGameWindow'
     Require-Match 'reload script waits with operator-approved exit helper' $reloadScript 'Wait-TbgOperatorApprovedGameExit'
 }

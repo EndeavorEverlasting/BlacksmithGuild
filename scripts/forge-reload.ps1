@@ -194,23 +194,6 @@ function Get-GameRunningState {
     return [pscustomobject]@{ running = $running; launcherPid = $pidValue; detection = $script:reloadDetection }
 }
 
-function Get-SaveCloseGateDecision {
-    param([bool]$OperatorIdle, [bool]$OperatorSavedNow, [string]$EntryPoint = 'ForgeReload.cmd')
-    $req = ([ordered]@{
-        schema      = 'tbg.interop-gate.request/v1'
-        lifecycle   = 'restart-reload'
-        primitive   = 'SAVE_VERIFIED_CLOSE'
-        entryPoint  = $EntryPoint
-        gameRunning = $true
-        goalSet     = [ordered]@{
-            operatorSaved         = $OperatorSavedNow
-            operatorIdle          = $OperatorIdle
-            restartWithLatestMods = [bool]$GoalIncludesRestart
-        }
-    } | ConvertTo-Json -Depth 6 | ConvertFrom-Json)
-    return Get-TbgInteropGateDecision $req
-}
-
 function Get-NextInboxSequence {
     $max = 0
     foreach ($p in @((Join-Path $bannerlordRoot 'BlacksmithGuild_CommandAck.json'), (Join-Path $bannerlordRoot 'BlacksmithGuild_CommandInbox.json'))) {
@@ -375,15 +358,6 @@ if ($gameRunning) {
     $savedVerified = $true
     Add-ReloadStep -Name 'save-verified' -Status 'PASS' -Message ("operator save verified on disk: {0} bytes={1} lastWriteUtc={2}" -f $result.save.saveName, $result.save.saveBytes, $result.save.saveLastWriteUtc)
 
-    $closeGateDecision = Get-SaveCloseGateDecision -OperatorIdle $closeIdleReady -OperatorSavedNow $true
-    $result.closeGate.state = [string](Get-Prop $closeGateDecision 'state')
-    $result.closeGate.allowed = [bool](Get-Prop $closeGateDecision 'allowed')
-    if (-not $result.closeGate.allowed) {
-        Add-ReloadStep -Name 'save-close-gate' -Status 'HOLD' -Message $result.closeGate.state
-        Complete-ForgeReload -Verdict $result.closeGate.state -ExitCode 2 -NextCommand 'Ask the operator to run .\Authorize-TbgRestart.cmd after saving, then run .\ForgeReload.cmd -OperatorSaved -GoalIncludesRestart'
-    }
-    Add-ReloadStep -Name 'save-close-gate' -Status 'PASS' -Message $result.closeGate.state
-
     $reIdleReady = $false
     try {
         $null = Wait-TbgOperatorIdleForGameEffect -MinIdleMs 3000 -TimeoutMs ([Math]::Max(0, $IdleTimeoutSec * 1000)) -Purpose 'forge_reload_verified_close'
@@ -398,6 +372,17 @@ if ($gameRunning) {
         $holdReason = if ($safeBeforeClose.activity.observed -ne $true) { 'HOLD_GAME_CONTEXT_REQUIRED' } else { 'HOLD_OPERATOR_IN_PROGRESS' }
         Complete-ForgeReload -Verdict $holdReason -ExitCode 2 -NextCommand 'Finish the battle, dialogue, trade, or crafting, then run .\ForgeReload.cmd -OperatorSaved -GoalIncludesRestart'
     }
+
+    # Single decision authority for the operator-approved close: fresh single-use operator
+    # authorization, operator save, 3000 ms idle, and safe game activity must all hold.
+    $approvedClose = Get-TbgOperatorApprovedCloseDecision -RepoRoot $repoRoot -GoalIncludesRestart ([bool]$GoalIncludesRestart) -OperatorSaved ([bool]$savedVerified) -OperatorIdle $reIdleReady -ActivitySafe ([bool]$safeBeforeClose.safe) -SaveVerified ([bool]$result.save.verified)
+    $result.closeGate.state = [string]$approvedClose.state
+    $result.closeGate.allowed = [bool]$approvedClose.allowed
+    if (-not $approvedClose.allowed) {
+        Add-ReloadStep -Name 'operator-approved-close' -Status 'HOLD' -Message ("{0}: {1}" -f $approvedClose.state, $approvedClose.reason)
+        Complete-ForgeReload -Verdict ([string]$approvedClose.state) -ExitCode ([int]$approvedClose.exitCode) -NextCommand 'Ask the operator to save in the game and run .\Authorize-TbgRestart.cmd, then run .\ForgeReload.cmd -OperatorSaved -GoalIncludesRestart'
+    }
+    Add-ReloadStep -Name 'operator-approved-close' -Status 'PASS' -Message ("{0}: {1}" -f $approvedClose.state, $approvedClose.reason)
     $closeDetail = Stop-VerifiedGameWindow
     Add-ReloadStep -Name 'save-verified-close-request' -Status 'SENT' -Message $closeDetail
     $exited = Wait-GameExit -TimeoutSec $SaveCloseTimeoutSec
