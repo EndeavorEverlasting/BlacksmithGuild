@@ -9,6 +9,7 @@ using BlacksmithGuild.GuildLoop;
 using BlacksmithGuild.MapTrade;
 using BlacksmithGuild.Market;
 using BlacksmithGuild.TavernHeroes;
+using BlacksmithGuild.Trainer;
 using TaleWorlds.Library;
 
 namespace BlacksmithGuild.DevTools
@@ -30,6 +31,7 @@ namespace BlacksmithGuild.DevTools
             CharacterProgressionTestScenarios.AddSmithingFocusCommand,
             CharacterProgressionTestScenarios.AddEnduranceAttributeCommand,
             CharacterProgressionTestScenarios.GrantProgressionPointsCommand,
+            TrainerModelService.ApplyCommand,
             AutoCharacterBuild.AutoCharacterBuildService.ApplyAutoCharacterBuildCommand,
             SmithingSafeActionService.RunSmithingSafeActionNowCommand,
             BlacksmithAutomationService.RunBlacksmithAutomationNowCommand,

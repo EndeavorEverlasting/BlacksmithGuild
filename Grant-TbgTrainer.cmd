@@ -1,0 +1,34 @@
+@echo off
+setlocal
+cd /d "%~dp0"
+echo.
+echo [TBG] Trainer Levers - caps, skills, food, stats, gold, settlements
+echo Usage examples:
+echo   Grant-TbgTrainer.cmd -AllSkills 250
+echo   Grant-TbgTrainer.cmd -SkillLevels Trade=300,Crafting=300
+echo   Grant-TbgTrainer.cmd -Gold 1000000 -AttributePoints 100 -FocusPoints 100
+echo   Grant-TbgTrainer.cmd -SettlementFood town_A1=5000,town_B1=3000
+echo   Grant-TbgTrainer.cmd -HealParty -CraftingMaterials -UnlockCraftingPieces
+echo   Grant-TbgTrainer.cmd -Influence 1000 -Renown 1000
+echo   Grant-TbgTrainer.cmd -AllSkills 500 -UnlockAllPerks -MaxSkillLevel 500 -ViaInbox
+echo   Grant-TbgTrainer.cmd -FoodConsumptionMultiplier 0 -PartySizeBonus 200 -InventoryCapacityBonus 5000 -ViaInbox
+echo   Grant-TbgTrainer.cmd -Attributes Vigor=20,Endurance=20 -ViaInbox
+echo   Grant-TbgTrainer.cmd -Status
+echo   Grant-TbgTrainer.cmd -DisableTrainer -ViaInbox   (vanilla behavior)
+echo   Add -DryRun to any line to print commands/config without sending.
+echo.
+echo Native console path (default) works on the campaign map now; skills cap at 300 and no reload is needed.
+echo -ViaInbox writes BlacksmithGuild_Trainer.json and sends ApplyTrainerLevers (needs mod reload with the trainer build).
+echo Save impact: changes main hero, party, models, settlements, inventory, or gold. Use a disposable save unless accepted.
+echo Run on the campaign map with town/inventory screens closed. The game stays open.
+echo Set TBG_NO_PAUSE=1 to skip the pause.
+echo.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\tbg\Invoke-TbgTrainer.ps1" %*
+set "TBG_EXIT=%ERRORLEVEL%"
+echo.
+if not "%TBG_EXIT%"=="0" echo [TBG] Trainer helper failed with exit code %TBG_EXIT%.
+if not "%TBG_EXIT%"=="0" goto done
+echo [TBG] Trainer helper finished with exit code 0.
+:done
+if /i not "%TBG_NO_PAUSE%"=="1" pause
+exit /b %TBG_EXIT%

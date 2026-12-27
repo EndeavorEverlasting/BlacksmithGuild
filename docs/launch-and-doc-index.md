@@ -179,6 +179,15 @@ Inspect `BlacksmithGuild_FoodAdvisory.json` for food runway, diversity, forecast
 
 ---
 
+## Trainer levers (caps, skills, food, stats, gold)
+
+- Instant, no reload: `Grant-TbgTrainer.cmd -AllSkills 250`, `-SkillLevels Trade=300,Crafting=300`, `-Gold 1000000`, `-SettlementFood town_A1=5000` (campaign map; native console; game stays open).
+- Mod/inbox path (requires reload with trainer build): `Grant-TbgTrainer.cmd -AllSkills 500 -MaxSkillLevel 500 -UnlockAllPerks -FoodConsumptionMultiplier 0 -PartySizeBonus 200 -InventoryCapacityBonus 5000 -ViaInbox` (writes `BlacksmithGuild_Trainer.json`, sends `ApplyTrainerLevers`).
+- Status / disable: `Grant-TbgTrainer.cmd -Status`, `Grant-TbgTrainer.cmd -DisableTrainer -ViaInbox`.
+- Details, native limits, and existing economy/trade mechanisms: [trainer-levers.md](trainer-levers.md).
+
+---
+
 ## One-line cheat sheet
 
 ```text
@@ -187,6 +196,7 @@ Compat:   ForgeGameUpdate.cmd (metadata-only; required before fresh runtime proo
 Launch:   ForgeContinue.cmd (daily) | Forge.cmd (new) | tools/LaunchControl/Launch-Control.cmd
 Ready:    F7 → campaignReady: true
 Points:   Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100
+Trainer:  Grant-TbgTrainer.cmd -AllSkills 250 | -Gold 1000000 | -ViaInbox (model levers)
 Click:    Run-MarketIntel.cmd | Run-FoodAdvisory.cmd | Run-HorseMarketIntel.cmd | Run-GuildLoopAdvisory.cmd
 Plan:     docs/plans/click-first-command-surface.plan.md
 Evidence: Run-ExportEvidence.cmd → docs/evidence/latest/

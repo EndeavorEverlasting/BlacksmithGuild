@@ -1,0 +1,150 @@
+# TBG Trainer Levers
+
+**Operator-controlled leverage over Bannerlord's native limits, without changing game files.**
+TBG injects at native campaign entry points (console commands, campaign models, `HeroDeveloper`, and `Hero` APIs). When the mod is loaded, the operator chooses the posture: vanilla limits, raised caps, unlimited food, boosted party/inventory, or direct grants. Use a disposable save when testing trainer changes.
+
+---
+
+## What the vanilla game limits (checked in installed assemblies)
+
+| Area | Native limit | TBG leverage |
+|---|---|---|
+| Console skill set | `campaign.set_skill_player` accepts levels `1..300` only | `Grant-TbgTrainer.cmd -AllSkills 250` / `-SkillLevels Trade=300,Crafting=300` now (no reload). For >300 use `-ViaInbox` + `-MaxSkillLevel` (up to 1000) after reload. |
+| Skill XP | `campaign.add_skill_xp_to_hero` refuses named-skill XP once the skill is at `300` | Mod target sets skill directly via `HeroDeveloper.SetInitialSkillLevel`; native `set_skill_player` covers up to 300 immediately. |
+| Skill development model | `DefaultCharacterDevelopmentModel`: `MaxAttribute=10`, `MaxFocusPerSkill=5`, learning ceiling around 330 at max attribute/focus; XP table tops out at 1024 | Custom development model raises `MaxAttribute`, `MaxFocusPerSkill`, `MaxSkillLevel` (learning limit), and `LearningRateMultiplier`. |
+| Perks | Vanilla perks have `RequiredSkillValue` up to 300; console does not auto-select perks | `-UnlockAllPerks -ViaInbox` sets every non-trash perk on the main hero via `HeroDeveloper.AddPerk`. |
+| Food | Settlements have finite food stocks; party consumption is fixed by native model | `campaign.set_food_of_settlement` refills a town/castle now; `FoodConsumptionMultiplier=0` reduces player main/clan party consumption to the game minimum (`-0.01/day`, effectively unlimited food). |
+| Party size / inventory | Native party size and inventory limits depend on skills, perks, troops, mounts, and pack animals | `PartySizeBonus` adds extra main-party member cap; `InventoryCapacityBonus` adds extra main-party carrying capacity. |
+| Gold / stats | Console has per-command caps and no direct attribute assignment | `Gold` grant (capped 100,000,000), `AddAttributePoints`, `AddFocusPoints`, and direct `AttributeTargets` up to `MaxAttribute` (default raised to the highest target). |
+
+No installed game file is edited. Model wrappers live in the loaded BlacksmithGuild mod; console commands are native Bannerlord developer commands.
+
+---
+
+## Instant path: native console (game stays open, no reload)
+
+Run on the **campaign map** with town/inventory screens closed. The helper briefly focuses Bannerlord, pastes commands through the clipboard, closes the console, and restores focus. It refuses when status reports a non-map surface.
+
+```powershell
+# All 18 skills to 250 immediately (native cap is 300)
+.\Grant-TbgTrainer.cmd -AllSkills 250
+
+# Specific skills to 300
+.\Grant-TbgTrainer.cmd -SkillLevels Trade=300,Crafting=300
+
+# Gold and unspent progression pools
+.\Grant-TbgTrainer.cmd -Gold 1000000 -AttributePoints 100 -FocusPoints 100
+
+# Refill food stocks in player towns/castles (settlement StringIds)
+.\Grant-TbgTrainer.cmd -SettlementFood town_A1=5000,town_B1=3000
+
+# Quality-of-life native trainer commands
+.\Grant-TbgTrainer.cmd -HealParty -CraftingMaterials -UnlockCraftingPieces
+
+# Influence and renown
+.\Grant-TbgTrainer.cmd -Influence 1000 -Renown 1000
+
+# Print without sending
+.\Grant-TbgTrainer.cmd -AllSkills 250 -DryRun
+```
+
+Native path command mapping:
+
+- `-Gold` → `campaign.add_gold_to_hero <N>`
+- `-AttributePoints` → `campaign.add_attribute_points_to_hero <N>`
+- `-FocusPoints` → `campaign.add_focus_points_to_hero <N>`
+- `-AllSkills` / `-SkillLevels` → `campaign.set_skill_player <Skill> | <Level>` (levels ≤ 300)
+- `-SettlementFood` → `campaign.set_food_of_settlement <SettlementId> | <Value>`
+- `-HealParty` → `campaign.heal_player_party`
+- `-CraftingMaterials` → `campaign.add_crafting_materials`
+- `-UnlockCraftingPieces` → `campaign.unlock_all_crafting_pieces`
+- `-Influence` → `campaign.add_influence <N>`
+- `-Renown` → `campaign.add_renown_to_clan <N>`
+
+Skill aliases are accepted (`Smithing` maps to `Crafting`, `Two-Handed` to `TwoHanded`, and so on). Settlement names with spaces also work through the console parser, but StringIds are safer for scripts.
+
+---
+
+## Mod path: config + model levers (`-ViaInbox`, reload required)
+
+`-ViaInbox` writes `<Bannerlord install>\BlacksmithGuild_Trainer.json` and sends TBG inbox command `ApplyTrainerLevers`. The trainer model wrappers are installed automatically whenever the config is `enabled: true` while the campaign is loaded.
+
+```powershell
+# Raise learning limit to 500, unlock every perk, and set all skills to 500
+.\Grant-TbgTrainer.cmd -AllSkills 500 -MaxSkillLevel 500 -UnlockAllPerks -ViaInbox
+
+# Faster learning and raised attribute/focus caps
+.\Grant-TbgTrainer.cmd -MaxAttribute 30 -MaxFocusPerSkill 10 -LearningRateMultiplier 5 -ViaInbox
+
+# Direct attribute targets (also raises maxAttribute as needed)
+.\Grant-TbgTrainer.cmd -Attributes Vigor=20,Endurance=20 -ViaInbox
+
+# Unlimited food (game minimum consumption), larger party, and more inventory
+.\Grant-TbgTrainer.cmd -FoodConsumptionMultiplier 0 -PartySizeBonus 200 -InventoryCapacityBonus 5000 -ViaInbox
+
+# Combined grant
+.\Grant-TbgTrainer.cmd -Gold 1000000 -AttributePoints 100 -FocusPoints 100 -SkillLevels Trade=400,Crafting=400 -UnlockAllPerks -MaxSkillLevel 400 -ViaInbox
+
+# Inspect current trainer state (read-only)
+.\Grant-TbgTrainer.cmd -Status
+
+# Disable trainer levers and return wrappers to vanilla behavior
+.\Grant-TbgTrainer.cmd -DisableTrainer -ViaInbox
+
+# Print config without writing or sending
+.\Grant-TbgTrainer.cmd -AllSkills 500 -MaxSkillLevel 500 -ViaInbox -DryRun
+```
+
+Config fields (`BlacksmithGuild_Trainer.json`):
+
+```json
+{
+  "enabled": true,
+  "maxAttribute": 20,
+  "maxFocusPerSkill": 5,
+  "maxSkillLevel": 500,
+  "learningRateMultiplier": 1.0,
+  "foodConsumptionMultiplier": 1.0,
+  "partySizeBonus": 0,
+  "inventoryCapacityBonus": 0,
+  "gold": 0,
+  "addAttributePoints": 0,
+  "addFocusPoints": 0,
+  "unlockAllPerks": false,
+  "attributeTargets": { "Vigor": 20, "Endurance": 20 },
+  "skillTargets": { "Trade": 500, "Crafting": 500 }
+}
+```
+
+Rules:
+
+- `maxSkillLevel`: `1..1000`; when above the vanilla learning ceiling, `CalculateLearningLimit` is extended so XP keeps flowing. Skill targets above the current value also raise it automatically.
+- `learningRateMultiplier`: `0..1000` (1.0 = vanilla; 0 stops XP gain).
+- `foodConsumptionMultiplier`: `0..1000`; applies to the main party and player-clan leader parties; `0` pins daily consumption to the game minimum (`-0.01/day`), not a divide-by-zero.
+- `partySizeBonus` (`0..100000`) and `inventoryCapacityBonus` (`0..10000000`) apply to the main party only.
+- `unlockAllPerks`: sets every non-trash perk on the main hero. Vanilla `AfterLoad` clears perks whose required skill is above the hero's skill, so combine it with skill targets of at least 300 if you want them to persist through save/load.
+- `attributeTargets` / `skillTargets`: direct targets; unknown names fail the command and report in `BlacksmithGuild_Phase1.log` / `BlacksmithGuild_Status.json` under test `ApplyTrainerLevers`.
+- Additive grants (`gold`, `addAttributePoints`, `addFocusPoints`) are reset to 0 unless passed in the current `-ViaInbox` call, so saving model config does not accidentally re-grant gold.
+- `-DisableTrainer -ViaInbox` sets `enabled:false`, clears targets/grants, and trainer wrappers return vanilla behavior on the next tick/command.
+- Model changes require a mod reload with the build that contains `ApplyTrainerLevers`; until then, use the native console path above. Reload only when the operator's restart gate allows it.
+
+---
+
+## Food across provinces and the economy
+
+- **Settlement food (instant):** `Grant-TbgTrainer.cmd -SettlementFood <SettlementId>=<Value>` uses native `campaign.set_food_of_settlement`; run it for each town/castle you want supplied. Vanilla daily consumption still applies, so rerun when stocks drop.
+- **Party food (mod):** `-FoodConsumptionMultiplier 0 -ViaInbox` stops meaningful party food use and combines with `-PartySizeBonus` / `-InventoryCapacityBonus` to carry more food and troops across provinces.
+- **Existing read-only trade and economy machinery (no trainer required):**
+
+| Surface | Command / wrapper | What it gives you |
+|---|---|---|
+| Market intel | `Run-MarketIntel.cmd` / `MarketSnapshotNow` (`Ctrl+Alt+M`) | Nearest towns, spreads, and buy/sell action plan in `BlacksmithGuild_MarketIntel.json` |
+| Food advisory | `Run-FoodAdvisory.cmd` / `AnalyzeFood` | Food runway, diversity, forecast, procurement candidates, and read-only market stock in `BlacksmithGuild_FoodAdvisory.json`; does **not** auto-buy food |
+| Horse/capacity intel | `Run-HorseMarketIntel.cmd` / `AnalyzeHorseMarket` | Pack/war mount buy/hold/sell advice and capacity buffer |
+| Guild/forge loop | `Run-GuildLoopAdvisory.cmd` / `RunGuildLoopNow` (`Ctrl+Alt+G`) | Unified market + forge + crew advisory |
+| Bounded automation | `Run-AutonomousGuildLoop.cmd` / `RunAutonomousGuildLoopNow` | One bounded cycle; save-impacting; disposable save unless accepted |
+| Travel and route safety | `Run-AutoTravelChoices.cmd` / `ShowAutoTravelChoices`; `AnalyzeMapTradeRouteSafety`; `RunAutonomousVisibleTradeRouteNow` | Ranked travel choices, route safety analysis, visible movement automation |
+| Native trade probes | `ProbeVanillaTradeExecutionNow`, `ProbeFoodBuyNow`, `ProbePackAnimalBuyNow` | Guarded probes for vanilla trade actions; use disposable saves |
+| Smithing money path | `RankForgeCandidates` (`Ctrl+Alt+R`), `RunSmithingAdvisoryNow`, `RunSmithingRestPlanNow` | Forge recommendations, crew plan, rest plan; manual craft/sale remains the native path |
+
+Where to trade: press **Ctrl+Alt+M** or run `Run-MarketIntel.cmd`, inspect the action plan in `BlacksmithGuild_MarketIntel.json`, then enter the recommended town and trade manually. If native trading or food buying fails abysmally, the operator can fall back to `Grant-TbgTrainer.cmd -Gold <N>` and `-SettlementFood ...` now, or raise skills/food/party levers through `-ViaInbox`. Trainer grants are intentionally operator-chosen; they do not replace the market/advisory proof paths and are not sprint certification evidence.

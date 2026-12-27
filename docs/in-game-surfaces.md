@@ -130,6 +130,12 @@ Most `[TBG TEST]` detail is **file-only** (`showInGame: false`). Use `Blacksmith
 | `campaign.add_skill_xp_to_hero Crafting 10000` | Sanity-check smithing XP (verify syntax on your game version) |
 | `campaign.add_attribute_points_to_hero <N>` | Add N unspent attribute points to the main hero |
 | `campaign.add_focus_points_to_hero <N>` | Add N unspent focus points to the main hero |
+| `campaign.add_gold_to_hero <N>` | Add gold to the main hero (cap 100,000,000) |
+| `campaign.set_skill_player <Skill> \| <Level>` | Set a main-hero skill level (native console range 1..300) |
+| `campaign.set_food_of_settlement <SettlementId> \| <Value>` | Set food stocks on a town or castle |
+| `campaign.heal_player_party` | Heal the player party outside a map event |
+| `campaign.add_crafting_materials` / `campaign.unlock_all_crafting_pieces` | Add 100 of each crafting material / unlock all crafting pieces |
+| `campaign.add_influence <N>` / `campaign.add_renown_to_clan <N>` | Add clan influence / renown |
 
 ### Choose any number of unspent points
 
@@ -152,6 +158,23 @@ The repository-native path uses TBG dev command `GrantProgressionPoints` (no hot
 ```
 
 `-ViaInbox` writes that file and sends `GrantProgressionPoints` through `forge.ps1`. It requires a campaign map and a reload that includes `GrantProgressionPoints`; the value is capped at 1,000,000 unspent points per pool. The command logs before/after unspent totals in `BlacksmithGuild_Phase1.log` and sets test `GrantProgressionPoints` in `BlacksmithGuild_Status.json`.
+
+**Do not use the console for sprint certification.** Use TBG dev commands + `BlacksmithGuild_Status.json`.
+
+### Trainer levers (caps, skills, food, stats, gold)
+
+Use `Grant-TbgTrainer.cmd` for trainer-style leverage. The native console path works on the campaign map now (no reload):
+
+```powershell
+.\Grant-TbgTrainer.cmd -AllSkills 250
+.\Grant-TbgTrainer.cmd -SkillLevels Trade=300,Crafting=300
+.\Grant-TbgTrainer.cmd -Gold 1000000 -AttributePoints 100 -FocusPoints 100
+.\Grant-TbgTrainer.cmd -SettlementFood town_A1=5000,town_B1=3000
+.\Grant-TbgTrainer.cmd -HealParty -CraftingMaterials -UnlockCraftingPieces
+.\Grant-TbgTrainer.cmd -AllSkills 500 -MaxSkillLevel 500 -UnlockAllPerks -FoodConsumptionMultiplier 0 -PartySizeBonus 200 -InventoryCapacityBonus 5000 -ViaInbox
+```
+
+Native console skill setting accepts only `1..300`; `campaign.add_skill_xp_to_hero` stops at 300; vanilla `DefaultCharacterDevelopmentModel` has `MaxAttribute=10`, `MaxFocusPerSkill=5`, and a learning ceiling near 330. The mod path (`-ViaInbox`) writes `<Bannerlord install>\BlacksmithGuild_Trainer.json` and sends `ApplyTrainerLevers`; it installs custom campaign models for raised attribute/focus/skill caps (up to 1000), learning rate, food consumption (0 = game minimum daily use), main-party size bonus, and inventory capacity bonus, and can set attribute targets, direct skill targets, and unlock all perks. It requires a reload with the trainer build. `-Status` sends read-only `ShowTrainerLevers`; `-DisableTrainer -ViaInbox` disables the wrappers so they return vanilla behavior. Full field reference and existing trade/economy surfaces: [trainer-levers.md](trainer-levers.md).
 
 **Do not use the console for sprint certification.** Use TBG dev commands + `BlacksmithGuild_Status.json`.
 

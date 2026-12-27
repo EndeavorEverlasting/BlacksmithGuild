@@ -8,6 +8,7 @@ using BlacksmithGuild.HorseMarket;
 using BlacksmithGuild.MapTrade;
 using BlacksmithGuild.Market;
 using BlacksmithGuild.TavernHeroes;
+using BlacksmithGuild.Trainer;
 using BlacksmithGuild.Treasury;
 using BlacksmithGuild.DevTools.Assistive;
 using BlacksmithGuild.DevTools.AutoCharacterBuild;
@@ -524,6 +525,7 @@ namespace BlacksmithGuild.DevTools
                 || commandName == CharacterProgressionTestScenarios.AddSmithingFocusCommand
                 || commandName == CharacterProgressionTestScenarios.AddEnduranceAttributeCommand
                 || commandName == CharacterProgressionTestScenarios.GrantProgressionPointsCommand
+                || commandName == TrainerModelService.ApplyCommand
                 || commandName == AutoCharacterBuildService.ApplyAutoCharacterBuildCommand
                 || commandName == DevSaveService.SaveDevStartSaveNowCommand
                 || commandName == SmithingSafeActionService.RunSmithingSafeActionNowCommand
@@ -572,6 +574,10 @@ namespace BlacksmithGuild.DevTools
                     return CharacterProgressionTestScenarios.RunAddEnduranceAttributeOnly();
                 case CharacterProgressionTestScenarios.GrantProgressionPointsCommand:
                     return CharacterProgressionTestScenarios.RunGrantProgressionPoints();
+                case TrainerModelService.ApplyCommand:
+                    return TrainerModelService.ApplyTrainerLevers();
+                case TrainerModelService.ShowCommand:
+                    return TrainerModelService.ShowTrainerLevers();
                 case TreasuryDeltaWatchService.TreasurySnapshotNowCommand:
                     return TreasuryDeltaWatchService.RunSnapshotNow()
                         ? DevCommandResult.Success

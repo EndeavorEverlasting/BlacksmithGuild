@@ -12,6 +12,7 @@ using BlacksmithGuild.HorseMarket;
 using BlacksmithGuild.MapTrade;
 using BlacksmithGuild.Market;
 using BlacksmithGuild.TavernHeroes;
+using BlacksmithGuild.Trainer;
 using BlacksmithGuild.Treasury;
 
 namespace BlacksmithGuild.DevTools
@@ -38,6 +39,8 @@ namespace BlacksmithGuild.DevTools
                 CharacterProgressionTestScenarios.AddSmithingFocusCommand,
                 CharacterProgressionTestScenarios.AddEnduranceAttributeCommand,
                 CharacterProgressionTestScenarios.GrantProgressionPointsCommand,
+                TrainerModelService.ApplyCommand,
+                TrainerModelService.ShowCommand,
                 TreasuryDeltaWatchService.TreasurySnapshotNowCommand,
                 ForgeRecommendationService.RankForgeCandidatesCommand,
                 ForgeRecommendationService.SetForgeCandidateSourceStubCommand,

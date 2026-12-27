@@ -62,6 +62,9 @@ If `-Wait` times out, you are not on the map yet — use **hotkeys** (Ctrl+Alt+M
 | Command list | **F8** (`ListScenarios`) | — (F8 writes surface) | `BlacksmithGuild_CommandSurface.json` | All hotkeys + inbox commands + Stage D exposed |
 | Hero points (instant) | **Alt+`** console on campaign map, or wrapper | `.\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100` | — (check Character screen or console history) | Adds chosen unspent attribute/focus points to main hero now via native console; run on campaign map, no reload needed |
 | Hero points (TBG inbox) | — | `.\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100 -ViaInbox` | `BlacksmithGuild_PointsGrant.json` | Grants chosen unspent attribute/focus points through `GrantProgressionPoints` after mod reload |
+| Trainer levers (instant) | **Alt+`** console on campaign map, or wrapper | `.\Grant-TbgTrainer.cmd -AllSkills 250` / `-Gold 1000000` / `-SettlementFood town_A1=5000` | — (console/status) | Native trainer grants now; skills ≤ 300, food stocks, gold, heal, crafting, influence, renown; no reload |
+| Trainer levers (mod/inbox) | — | `.\Grant-TbgTrainer.cmd -AllSkills 500 -MaxSkillLevel 500 -UnlockAllPerks -FoodConsumptionMultiplier 0 -PartySizeBonus 200 -InventoryCapacityBonus 5000 -ViaInbox` | `BlacksmithGuild_Trainer.json` / `BlacksmithGuild_Status.json` | Custom campaign models: skill/attribute/focus caps, learning rate, food, party/inventory, attribute/skill targets, all perks; requires reload |
+| Trainer status / disable | — | `.\Grant-TbgTrainer.cmd -Status` / `.\Grant-TbgTrainer.cmd -DisableTrainer -ViaInbox` | `BlacksmithGuild_Status.json` | Read trainer state / disable trainer levers (vanilla behavior) |
 | Market intel | **Ctrl+Alt+M** | `.\forge.ps1 -Command MarketSnapshotNow -Wait` | `BlacksmithGuild_MarketIntel.json` | Nearest towns, spreads, buy/sell action plan |
 | Horse market intel | — | `.\forge.ps1 -Command AnalyzeHorseMarket -Wait` | `BlacksmithGuild_HorseMarketIntel.json` | Read-only capacity buffer + pack/war mount buy/hold/sell advice |
 | Horse market replay | — | `.\forge.ps1 -Command ShowHorseMarketIntel -Wait` | Same (cached) | Re-displays last scan on **campaign map** without re-scan |
@@ -83,6 +86,12 @@ If `-Wait` times out, you are not on the map yet — use **hotkeys** (Ctrl+Alt+M
 | Tavern hero intel | — | `.\RunTavernHeroIntelCert.cmd` or `AnalyzeTavernHeroes` | `BlacksmithGuild_TavernHeroIntel.json` | Read-only wanderer scan + doctrine scoring (settlement/tavern) |
 | Tavern hero recruit | — | `.\RunTavernHeroRecruitCert.cmd` (disposable) | `BlacksmithGuild_TavernHeroRecruitment.json` | Tier 2 visible vanilla hire — no direct injection |
 | Export evidence | — | `.\ExportTbgEvidence.cmd` | `docs/evidence/latest/README.md` | Repo-local snapshot for agents |
+
+### Trainer levers and economy fallback
+
+Use `Grant-TbgTrainer.cmd -DryRun` to preview commands/config. Instant path (no reload): `-AllSkills 250`, `-SkillLevels Trade=300,Crafting=300`, `-Gold <N>`, `-AttributePoints <N>`, `-FocusPoints <N>`, `-SettlementFood <SettlementId>=<Value>`, `-HealParty`, `-CraftingMaterials`, `-UnlockCraftingPieces`, `-Influence <N>`, `-Renown <N>`. Mod path (`-ViaInbox`, reload required): `-MaxSkillLevel <N>` (up to 1000), `-LearningRateMultiplier <N>`, `-FoodConsumptionMultiplier 0`, `-PartySizeBonus <N>`, `-InventoryCapacityBonus <N>`, `-MaxAttribute <N>`, `-MaxFocusPerSkill <N>`, `-Attributes Vigor=20,Endurance=20`, `-SkillLevels Trade=500`, `-UnlockAllPerks`.
+
+Where to trade: press **Ctrl+Alt+M** or run `Run-MarketIntel.cmd` (read `BlacksmithGuild_MarketIntel.json`), enter the recommended town, and trade manually. For food, run `Run-FoodAdvisory.cmd` (read-only; does not buy), then refill settlements with `-SettlementFood` or use trainer food levers if native trading fails. Full reference: [trainer-levers.md](trainer-levers.md).
 
 ---
 

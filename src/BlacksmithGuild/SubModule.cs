@@ -5,6 +5,7 @@ using BlacksmithGuild.DevTools.AutoCharacterBuild;
 using BlacksmithGuild.DevTools.QuickStart;
 using BlacksmithGuild.DevTools.Reporting;
 using BlacksmithGuild.MapTrade;
+using BlacksmithGuild.Trainer;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.Core;
 using TaleWorlds.MountAndBlade;
@@ -54,6 +55,10 @@ namespace BlacksmithGuild
             CampaignSetupStateTracker.Poll(dt);
             CampaignMapReadyOrchestrator.OnApplicationTick(dt);
             CharacterCreationAttachService.OnApplicationTick(dt);
+            if (IsCampaignActive())
+            {
+                TrainerModelService.EnsureApplied(forceReload: false);
+            }
 
             if (!DevToolsConfig.DevToolsEnabled)
             {
@@ -143,6 +148,7 @@ namespace BlacksmithGuild
                 {
                     var campaignStarter = (CampaignGameStarter)gameStarterObject;
                     campaignStarter.AddBehavior(new BlacksmithGuildCampaignBehavior());
+                    TrainerModelService.RegisterModels(campaignStarter);
 
                     GuildLog.Display(ForgeLitMessage);
                     ForgeStatus.SetTest("forge_lit", "PASS");

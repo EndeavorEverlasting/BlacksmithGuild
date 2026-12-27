@@ -12,6 +12,8 @@ function Get-DevCommandNames {
         'AddSmithingFocus',
         'AddEnduranceAttribute',
         'GrantProgressionPoints',
+        'ApplyTrainerLevers',
+        'ShowTrainerLevers',
         'TreasurySnapshotNow',
         'RankForgeCandidates',
         'SetForgeCandidateSourceStub',

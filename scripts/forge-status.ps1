@@ -381,6 +381,7 @@ function Get-MutationDevCommands {
         'AddSmithingFocus',
         'AddEnduranceAttribute',
         'GrantProgressionPoints',
+        'ApplyTrainerLevers',
         'ApplyAutoCharacterBuild'
     )
 }

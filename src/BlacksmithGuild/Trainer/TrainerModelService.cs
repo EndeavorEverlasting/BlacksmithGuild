@@ -1,0 +1,380 @@
+using System;
+using System.IO;
+using BlacksmithGuild.DevTools;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Actions;
+using TaleWorlds.CampaignSystem.CharacterDevelopment;
+using TaleWorlds.CampaignSystem.Extensions;
+using TaleWorlds.Core;
+using TaleWorlds.Library;
+
+namespace BlacksmithGuild.Trainer
+{
+    public static class TrainerModelService
+    {
+        public const string ConfigFileName = "BlacksmithGuild_Trainer.json";
+        public const string ApplyCommand = "ApplyTrainerLevers";
+        public const string ShowCommand = "ShowTrainerLevers";
+
+        private static TrainerConfig _config = new TrainerConfig();
+        private static bool _initialized;
+        private static Campaign _campaign;
+        private static bool _modelsRegistered;
+
+        public static string ConfigPath => Path.Combine(BasePath.Name, ConfigFileName);
+        public static bool ModelsInstalled => _modelsRegistered;
+        public static string LastError { get; private set; }
+        public static TrainerConfig Current => _config;
+
+        public static void RegisterModels(CampaignGameStarter campaignStarter)
+        {
+            if (campaignStarter == null)
+            {
+                return;
+            }
+
+            try
+            {
+                campaignStarter.AddModel(new TrainerCharacterDevelopmentModel());
+                campaignStarter.AddModel(new TrainerFoodConsumptionModel());
+                campaignStarter.AddModel(new TrainerPartySizeLimitModel());
+                campaignStarter.AddModel(new TrainerInventoryCapacityModel());
+                _modelsRegistered = true;
+                _initialized = false;
+                DebugLogger.Test("[TBG TRAINER] Registered trainer campaign models.", showInGame: false);
+            }
+            catch (Exception ex)
+            {
+                LastError = ex.Message;
+                DebugLogger.Test($"[TBG TRAINER] model registration failed: {ex.Message}", showInGame: false);
+            }
+        }
+
+        public static void EnsureApplied(bool forceReload)
+        {
+            try
+            {
+                var campaign = Campaign.Current;
+                if (campaign == null)
+                {
+                    return;
+                }
+
+                if (forceReload || !_initialized || !ReferenceEquals(campaign, _campaign))
+                {
+                    _campaign = campaign;
+                    _config = TrainerConfig.Load(ConfigPath);
+                    _initialized = true;
+                    DebugLogger.Test(
+                        $"[TBG TRAINER] config loaded: found={_config.FoundFile}, enabled={_config.Enabled}, " +
+                        $"maxSkill={_config.MaxSkillLevel}, food={_config.FoodConsumptionMultiplier}, partyBonus={_config.PartySizeBonus}.",
+                        showInGame: false);
+                }
+
+                LastError = null;
+            }
+            catch (Exception ex)
+            {
+                LastError = ex.Message;
+                DebugLogger.Test($"[TBG TRAINER] model apply failed: {ex.Message}", showInGame: false);
+            }
+        }
+
+        public static DevCommandResult ApplyTrainerLevers()
+        {
+            DebugLogger.Test($"Command: {ApplyCommand}");
+            EnsureApplied(forceReload: true);
+            if (!File.Exists(ConfigPath))
+            {
+                DebugLogger.Test($"FAIL - trainer config not found: {ConfigPath}");
+                ForgeStatus.SetTest(ApplyCommand, "FAIL", "Trainer config not found");
+                return DevCommandResult.Failed;
+            }
+
+            if (!string.IsNullOrEmpty(_config.LoadError))
+            {
+                DebugLogger.Test($"FAIL - trainer config unreadable: {_config.LoadError}");
+                ForgeStatus.SetTest(ApplyCommand, "FAIL", "Trainer config unreadable");
+                return DevCommandResult.Failed;
+            }
+
+            if (!_config.Enabled)
+            {
+                DebugLogger.Test("Trainer levers disabled; trainer models now return vanilla behavior.");
+                ForgeStatus.SetTest(ApplyCommand, "PASS", "disabled");
+                return DevCommandResult.Success;
+            }
+
+            if (!_modelsRegistered)
+            {
+                DebugLogger.Test("WARN - trainer models were not registered at campaign start; short learning-rate/food/party/inventory model levers will not apply on this campaign.");
+            }
+
+            var hero = Hero.MainHero;
+            if (hero?.HeroDeveloper == null)
+            {
+                DebugLogger.Test("FAIL - HeroDeveloper unavailable.");
+                ForgeStatus.SetTest(ApplyCommand, "FAIL", "HeroDeveloper unavailable");
+                return DevCommandResult.Failed;
+            }
+
+            var failures = 0;
+            ApplyGold(hero, ref failures);
+            ApplyPoints(hero, ref failures);
+            ApplyAttributeTargets(hero, ref failures);
+            ApplySkillTargets(hero, ref failures);
+            ApplyPerks(hero, ref failures);
+
+            if (failures > 0)
+            {
+                DebugLogger.Test($"FAIL - trainer levers applied with {failures} failure(s).");
+                ForgeStatus.SetTest(ApplyCommand, "FAIL", $"{failures} lever(s) failed");
+                return DevCommandResult.Failed;
+            }
+
+            DebugLogger.Test(
+                $"PASS - trainer levers applied: maxAttribute={_config.MaxAttribute}, maxFocus={_config.MaxFocusPerSkill}, " +
+                $"maxSkill={_config.MaxSkillLevel}, learningRate={_config.LearningRateMultiplier}, " +
+                $"foodConsumption={_config.FoodConsumptionMultiplier}, partySizeBonus={_config.PartySizeBonus}, " +
+                $"inventoryBonus={_config.InventoryCapacityBonus}.");
+            ForgeStatus.SetTest(ApplyCommand, "PASS");
+            return DevCommandResult.Success;
+        }
+
+        private static void ApplyGold(Hero hero, ref int failures)
+        {
+            if (_config.Gold <= 0)
+            {
+                return;
+            }
+
+            try
+            {
+                var before = hero.Gold;
+                var delta = Math.Min(_config.Gold, Math.Max(0, 100000000 - before));
+                if (delta > 0)
+                {
+                    GiveGoldAction.ApplyBetweenCharacters(null, hero, delta, disableNotification: true);
+                }
+
+                var after = hero.Gold;
+                DebugLogger.Test($"Trainer gold: before={before}, added={delta}, after={after} (requested={_config.Gold}).");
+                if (delta > 0 && after < before)
+                {
+                    failures++;
+                }
+            }
+            catch (Exception ex)
+            {
+                failures++;
+                DebugLogger.Test($"FAIL - trainer gold grant failed: {ex.Message}");
+            }
+        }
+
+        private static void ApplyPoints(Hero hero, ref int failures)
+        {
+            if (_config.AddAttributePoints > 0)
+            {
+                var before = hero.HeroDeveloper.UnspentAttributePoints;
+                if (HeroProgressionDevTools.AddUnspentAttributePoints(hero, _config.AddAttributePoints))
+                {
+                    DebugLogger.Test($"Trainer attribute points: {before} -> {hero.HeroDeveloper.UnspentAttributePoints} (+{_config.AddAttributePoints}).");
+                }
+                else
+                {
+                    failures++;
+                    DebugLogger.Test("FAIL - trainer attribute point grant failed.");
+                }
+            }
+
+            if (_config.AddFocusPoints > 0)
+            {
+                var before = hero.HeroDeveloper.UnspentFocusPoints;
+                if (HeroProgressionDevTools.AddUnspentFocusPoints(hero, _config.AddFocusPoints))
+                {
+                    DebugLogger.Test($"Trainer focus points: {before} -> {hero.HeroDeveloper.UnspentFocusPoints} (+{_config.AddFocusPoints}).");
+                }
+                else
+                {
+                    failures++;
+                    DebugLogger.Test("FAIL - trainer focus point grant failed.");
+                }
+            }
+        }
+
+        private static void ApplyAttributeTargets(Hero hero, ref int failures)
+        {
+            foreach (var target in _config.AttributeTargets)
+            {
+                var attribute = FindAttribute(target.Key);
+                if (attribute == null)
+                {
+                    failures++;
+                    DebugLogger.Test($"FAIL - unknown attribute target: {target.Key}");
+                    continue;
+                }
+
+                var before = hero.GetAttributeValue(attribute);
+                if (HeroProgressionDevTools.EnsureAttribute(hero, attribute, target.Value))
+                {
+                    DebugLogger.Test($"Trainer attribute {attribute.StringId}: {before} -> {hero.GetAttributeValue(attribute)} (target {target.Value}).");
+                }
+                else
+                {
+                    failures++;
+                    DebugLogger.Test($"FAIL - could not set attribute {attribute.StringId} to {target.Value}.");
+                }
+            }
+        }
+
+        private static void ApplySkillTargets(Hero hero, ref int failures)
+        {
+            foreach (var target in _config.SkillTargets)
+            {
+                var skill = FindSkill(target.Key);
+                if (skill == null)
+                {
+                    failures++;
+                    DebugLogger.Test($"FAIL - unknown skill target: {target.Key}");
+                    continue;
+                }
+
+                try
+                {
+                    var before = hero.GetSkillValue(skill);
+                    var level = Math.Min(1000, Math.Max(1, target.Value));
+                    hero.HeroDeveloper.SetInitialSkillLevel(skill, level);
+                    var after = hero.GetSkillValue(skill);
+                    DebugLogger.Test($"Trainer skill {skill.StringId}: {before} -> {after} (target {level}).");
+                    if (after != level)
+                    {
+                        failures++;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    failures++;
+                    DebugLogger.Test($"FAIL - could not set skill {skill.StringId} to {target.Value}: {ex.Message}");
+                }
+            }
+        }
+
+        private static void ApplyPerks(Hero hero, ref int failures)
+        {
+            if (!_config.UnlockAllPerks)
+            {
+                return;
+            }
+
+            try
+            {
+                var unlocked = 0;
+                foreach (var perk in PerkObject.All)
+                {
+                    if (perk == null || perk.IsTrash || hero.GetPerkValue(perk))
+                    {
+                        continue;
+                    }
+
+                    hero.HeroDeveloper.AddPerk(perk);
+                    unlocked++;
+                }
+
+                DebugLogger.Test($"Trainer perks: set all perks=true, newly unlocked={unlocked}.");
+            }
+            catch (Exception ex)
+            {
+                failures++;
+                DebugLogger.Test($"FAIL - could not unlock all perks: {ex.Message}");
+            }
+        }
+
+        public static DevCommandResult ShowTrainerLevers()
+        {
+            DebugLogger.Test($"Command: {ShowCommand}");
+            EnsureApplied(forceReload: true);
+            if (!_config.FoundFile)
+            {
+                DebugLogger.Test($"Trainer config not found: {ConfigPath}; trainer models return vanilla behavior.");
+            }
+            else
+            {
+                DebugLogger.Test(
+                    $"Trainer config enabled={_config.Enabled}, modelsRegistered={_modelsRegistered}, maxAttribute={_config.MaxAttribute}, " +
+                    $"maxFocusPerSkill={_config.MaxFocusPerSkill}, maxSkillLevel={_config.MaxSkillLevel}, " +
+                    $"learningRateMultiplier={_config.LearningRateMultiplier}, foodConsumptionMultiplier={_config.FoodConsumptionMultiplier}, " +
+                    $"partySizeBonus={_config.PartySizeBonus}, inventoryCapacityBonus={_config.InventoryCapacityBonus}, " +
+                    $"unlockAllPerks={_config.UnlockAllPerks}, gold={_config.Gold}, " +
+                    $"addAttributePoints={_config.AddAttributePoints}, addFocusPoints={_config.AddFocusPoints}, " +
+                    $"skillTargets={_config.SkillTargets.Count}, attributeTargets={_config.AttributeTargets.Count}.");
+            }
+
+            if (!string.IsNullOrEmpty(LastError))
+            {
+                DebugLogger.Test($"Trainer last error: {LastError}");
+            }
+
+            ForgeStatus.SetTest(ShowCommand, "PASS");
+            return DevCommandResult.Success;
+        }
+
+        private static CharacterAttribute FindAttribute(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return null;
+            }
+
+            switch (Normalize(name))
+            {
+                case "vigor":
+                    return DefaultCharacterAttributes.Vigor;
+                case "control":
+                    return DefaultCharacterAttributes.Control;
+                case "endurance":
+                    return DefaultCharacterAttributes.Endurance;
+                case "cunning":
+                    return DefaultCharacterAttributes.Cunning;
+                case "social":
+                    return DefaultCharacterAttributes.Social;
+                case "intelligence":
+                    return DefaultCharacterAttributes.Intelligence;
+                default:
+                    return null;
+            }
+        }
+
+        private static SkillObject FindSkill(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name) || Skills.All == null)
+            {
+                return null;
+            }
+
+            var normalized = Normalize(name);
+            foreach (var skill in Skills.All)
+            {
+                if (skill == null)
+                {
+                    continue;
+                }
+
+                if (string.Equals(skill.StringId, name, StringComparison.OrdinalIgnoreCase)
+                    || Normalize(skill.StringId) == normalized
+                    || Normalize(skill.Name?.ToString()) == normalized)
+                {
+                    return skill;
+                }
+            }
+
+            return null;
+        }
+
+        private static string Normalize(string value)
+        {
+            return string.IsNullOrWhiteSpace(value)
+                ? string.Empty
+                : value.Replace(" ", string.Empty).Replace("_", string.Empty).Replace("-", string.Empty).ToLowerInvariant();
+        }
+    }
+}

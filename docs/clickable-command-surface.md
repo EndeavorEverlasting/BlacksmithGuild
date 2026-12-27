@@ -35,6 +35,7 @@ Before telling a user to run a PowerShell inbox command directly:
 | `Run-MarketIntel.cmd` | `MarketSnapshotNow` | No | `BlacksmithGuild_MarketIntel.json` | Read-only market action plan |
 | `Run-FoodAdvisory.cmd` | `AnalyzeFood` | No | `BlacksmithGuild_FoodAdvisory.json` | Direct read-only Food runway/diversity/candidate advisory |
 | `Grant-TbgHeroPoints.cmd` | native console `campaign.add_attribute_points_to_hero` / `campaign.add_focus_points_to_hero`, or `-ViaInbox` → `GrantProgressionPoints` | Yes — adds unspent attribute/focus points | Character screen / `BlacksmithGuild_PointsGrant.json` | Choose any N unspent attribute/focus points for the main hero |
+| `Grant-TbgTrainer.cmd` | native console grants (`add_gold_to_hero`, `set_skill_player`, `set_food_of_settlement`, etc.), or `-ViaInbox` → `ApplyTrainerLevers` / `ShowTrainerLevers` | Yes — hero, party, models, settlements, inventory, gold | `BlacksmithGuild_Trainer.json` / `BlacksmithGuild_Status.json` | Operator trainer levers: skill caps >300, all perks, attributes, food, party/inventory, gold |
 | `Run-FoodGovernorCheck.cmd` | compatibility alias to `Run-FoodAdvisory.cmd` | No | `BlacksmithGuild_FoodAdvisory.json` | Backward-compatible old Food wrapper name |
 | `Run-HorseMarketIntel.cmd` | `AnalyzeHorseMarket` | No | `BlacksmithGuild_HorseMarketIntel.json` | Read-only pack/horse/capacity intel |
 | `Run-GuildLoopAdvisory.cmd` | `RunGuildLoopNow` | No | `BlacksmithGuild_GuildLoopReport.json` | Advisory market + forge + crew plan |
@@ -101,6 +102,24 @@ Use `Grant-TbgHeroPoints.cmd` to choose any unspent attribute/focus amount:
 ```
 
 The default path sends native Bannerlord console commands `campaign.add_attribute_points_to_hero <N>` and `campaign.add_focus_points_to_hero <N>` from the campaign map; the game stays open and focus returns to your previous window. Close town/inventory screens first; the wrapper refuses when `session.readinessSurface` is not `map_surface`. `-ViaInbox` writes `BlacksmithGuild_PointsGrant.json` and sends TBG command `GrantProgressionPoints` (requires reload). Each pool accepts 1,000,000 per call and can be raised repeatedly. See [in-game-surfaces.md](in-game-surfaces.md#choose-any-number-of-unspent-points).
+
+---
+
+## Trainer levers (caps, skills, food, stats, gold)
+
+Use `Grant-TbgTrainer.cmd` when you want trainer-style leverage over vanilla limits:
+
+```powershell
+.\Grant-TbgTrainer.cmd -AllSkills 250
+.\Grant-TbgTrainer.cmd -SkillLevels Trade=300,Crafting=300
+.\Grant-TbgTrainer.cmd -Gold 1000000 -SettlementFood town_A1=5000
+.\Grant-TbgTrainer.cmd -AllSkills 500 -MaxSkillLevel 500 -UnlockAllPerks -FoodConsumptionMultiplier 0 -PartySizeBonus 200 -InventoryCapacityBonus 5000 -ViaInbox
+.\Grant-TbgTrainer.cmd -Attributes Vigor=20,Endurance=20 -ViaInbox
+.\Grant-TbgTrainer.cmd -Status
+.\Grant-TbgTrainer.cmd -DisableTrainer -ViaInbox
+```
+
+The default path sends native console commands (skills ≤ 300, gold, points, settlement food, heal, crafting materials/pieces, influence, renown) with no reload. `-ViaInbox` writes `BlacksmithGuild_Trainer.json` and sends `ApplyTrainerLevers` (requires a reload with the trainer build) to install model wrappers for `maxSkillLevel` (up to 1000), learning rate, food consumption, party size, inventory capacity, attribute targets, and all-perk unlock. `-Status` sends read-only `ShowTrainerLevers`. See [trainer-levers.md](trainer-levers.md).
 
 ---
 
