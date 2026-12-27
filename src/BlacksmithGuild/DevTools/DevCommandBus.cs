@@ -222,6 +222,7 @@ namespace BlacksmithGuild.DevTools
                 commandName == ForgeRecommendationService.ProbeForgeRecipesCommand ||
                 commandName == SmithingAuditService.ProbeSmithingAuditCommand ||
                 commandName == SmithingAuditService.ProbeSmithingRefineApiCommand ||
+                commandName == CompanionSmithingQueueService.ShowQueueCommand ||
                 commandName == FoodAdvisoryService.AnalyzeFoodCommand ||
                 commandName == MarketIntelligenceService.MarketSnapshotNowCommand ||
                 commandName == HorseMarketRecommendationService.AnalyzeHorseMarketCommand ||
@@ -427,6 +428,12 @@ namespace BlacksmithGuild.DevTools
                 return FoodAdvisoryService.LastFailReason ?? "food advisory failed";
             }
 
+            if (commandName == CompanionSmithingQueueService.SyncQueueCommand ||
+                commandName == CompanionSmithingQueueService.ShowQueueCommand)
+            {
+                return CompanionSmithingQueueService.LastFailReason ?? "companion smithing queue failed";
+            }
+
             if (commandName == TavernHeroRecruitmentService.RecruitTavernHeroVisibleNowCommand)
             {
                 return TavernHeroRecruitmentService.LastFailReason
@@ -530,6 +537,7 @@ namespace BlacksmithGuild.DevTools
                 || commandName == AutoCharacterBuildService.ApplyAutoCharacterBuildCommand
                 || commandName == DevSaveService.SaveDevStartSaveNowCommand
                 || commandName == SmithingSafeActionService.RunSmithingSafeActionNowCommand
+                || commandName == CompanionSmithingQueueService.SyncQueueCommand
                 || commandName == AutoTravelService.AutoTravelToRecommendedCommand
                 || commandName == AutoTravelService.AutoTravelChoice1Command
                 || commandName == AutoTravelService.AutoTravelChoice2Command
@@ -674,6 +682,14 @@ namespace BlacksmithGuild.DevTools
                         : DevCommandResult.Failed;
                 case SmithingAdvisoryService.RunSmithingAdvisoryNowCommand:
                     return SmithingAdvisoryService.RunAdvisoryNow(source: commandName)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Failed;
+                case CompanionSmithingQueueService.SyncQueueCommand:
+                    return CompanionSmithingQueueService.SyncQueueNow(source: commandName)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Failed;
+                case CompanionSmithingQueueService.ShowQueueCommand:
+                    return CompanionSmithingQueueService.ShowQueueNow(source: commandName)
                         ? DevCommandResult.Success
                         : DevCommandResult.Failed;
                 case SmithingSafeActionService.RunSmithingSafeActionNowCommand:

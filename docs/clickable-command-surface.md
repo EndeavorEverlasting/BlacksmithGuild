@@ -46,12 +46,27 @@ Before telling a user to run a PowerShell inbox command directly:
 | `Run-CohesionAnalyze.cmd` | `AnalyzeCohesionOpportunities` | No | `BlacksmithGuild_CohesionOpportunities.json` | Read-only cohesion/safety opportunity scan |
 | `Run-CohesionMove.cmd` | `RunVisibleCohesionMoveNow` | Yes / movement | `BlacksmithGuild_CohesionMove.json` | Visible player-party cohesion move; disposable save unless accepted |
 | `Run-AutoTravelChoices.cmd` | `ShowAutoTravelChoices` | No | Phase1 `[TBG TRAVEL]` lines / status | Read-only ranked travel choices |
+| `SmithingQueue.cmd` | `SyncCompanionSmithingQueue` / `ShowCompanionSmithingQueue` | Yes — initializes missing companion crafting stamina records and may select a valid active smith; no materials, gold or free stamina | `BlacksmithGuild_CompanionSmithingQueue.json` | Companion smithing queue sync/audit + `Health/Stamina` visibility report |
 | `Run-TickCostProfilerSmoke.cmd` | `ShowForgeStatus`, then `ExportTbgEvidence.cmd` | No | `BlacksmithGuild_TickCostProfiler.json` if slow ticks occurred | Confirms command polling and exports profiler/status evidence |
 | `Run-ExportEvidence.cmd` | `ExportTbgEvidence.cmd` | No | `docs/evidence/latest/README.md` | Root alias for evidence export |
 | `ExportTbgEvidence.cmd` | evidence export path | No | `docs/evidence/latest/` | Existing evidence snapshot command |
 | `CollectCertLogs.cmd` | cert/log collection path | No | cert/log bundle | Raw cert and troubleshooting bundle |
 | `CollectDiagnostics.cmd` | diagnostics collection path | No | diagnostics bundle | Crash/log diagnostics |
 | `BackupSaves.cmd` | save backup path | No | backup copy | Save protection before risky runs |
+
+---
+
+## Companion smithing queue
+
+Use `SmithingQueue.cmd` to put every living party companion in the smithy hero queue and inspect their own Blacksmith stamina:
+
+```powershell
+.\SmithingQueue.cmd
+.\SmithingQueue.cmd -Show
+.\SmithingQueue.cmd -DryRun
+```
+
+The Harmony postfix runs automatically when the smithy opens; the wrapper forces a sync/audit and prints the result. See [conventions/companion-smithing-queue.md](conventions/companion-smithing-queue.md). Report: `BlacksmithGuild_CompanionSmithingQueue.json`.
 
 ---
 

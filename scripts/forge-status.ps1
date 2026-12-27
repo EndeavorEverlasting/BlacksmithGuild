@@ -383,6 +383,7 @@ function Get-MutationDevCommands {
         'GrantProgressionPoints',
         'ApplyTrainerLevers',
         'ApplyHeroNaming',
+        'SyncCompanionSmithingQueue',
         'ApplyAutoCharacterBuild'
     )
 }

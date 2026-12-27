@@ -4,6 +4,7 @@ using BlacksmithGuild.DevTools.Automation;
 using BlacksmithGuild.DevTools.AutoCharacterBuild;
 using BlacksmithGuild.DevTools.QuickStart;
 using BlacksmithGuild.DevTools.Reporting;
+using BlacksmithGuild.Forge;
 using BlacksmithGuild.MapTrade;
 using BlacksmithGuild.Trainer;
 using System.Collections.Generic;
@@ -37,6 +38,7 @@ namespace BlacksmithGuild
             HotkeyTraceService.LogVersionAtStartup();
             AutoCharacterCreationPatches.TryApply();
             ModuleMismatchAutoConfirmService.TryApply();
+            CompanionSmithingQueuePatches.TryApply();
             GuildLog.Info("module loaded.", showInGame: false);
         }
 

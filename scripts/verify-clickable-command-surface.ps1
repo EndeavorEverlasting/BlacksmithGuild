@@ -156,4 +156,22 @@ Assert-Contains -Path 'docs/clickable-command-surface.md' -Pattern 'WorkshopEcon
 Assert-Contains -Path 'docs/conventions/workshop-economy.md' -Pattern 'TBG-WORKSHOP-ECONOMY-001'
 Assert-Contains -Path 'scripts/tbg/Invoke-TbgWorkshopEconomy.ps1' -Pattern 'TBG-WORKSHOP-ECONOMY-001'
 
+Assert-Exists -Path 'SmithingQueue.cmd'
+Assert-Contains -Path 'SmithingQueue.cmd' -Pattern '@echo off'
+Assert-Contains -Path 'SmithingQueue.cmd' -Pattern 'Invoke-TbgSmithingQueue.ps1'
+Assert-Contains -Path 'SmithingQueue.cmd' -Pattern 'pause'
+Assert-Contains -Path 'SmithingQueue.cmd' -Pattern 'exit /b %TBG_EXIT%'
+Assert-Contains -Path 'SmithingQueue.cmd' -Pattern 'Save impact:'
+Assert-Contains -Path 'scripts/tbg/Invoke-TbgSmithingQueue.ps1' -Pattern 'SyncCompanionSmithingQueue'
+Assert-Contains -Path 'scripts/tbg/Invoke-TbgSmithingQueue.ps1' -Pattern 'ShowCompanionSmithingQueue'
+Assert-Contains -Path 'scripts/tbg/Invoke-TbgSmithingQueue.ps1' -Pattern 'BlacksmithGuild_CompanionSmithingQueue.json'
+Assert-Contains -Path 'scripts/dev-command-names.ps1' -Pattern "'SyncCompanionSmithingQueue'"
+Assert-Contains -Path 'scripts/dev-command-names.ps1' -Pattern "'ShowCompanionSmithingQueue'"
+Assert-Contains -Path 'src/BlacksmithGuild/Forge/CompanionSmithingQueueService.cs' -Pattern 'SyncCompanionSmithingQueue'
+Assert-Contains -Path 'src/BlacksmithGuild/Forge/CompanionSmithingQueuePatches.cs' -Pattern 'GetAvailableHeroesForCrafting'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/DevCommandRegistry.cs' -Pattern 'CompanionSmithingQueueService.SyncQueueCommand'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/DevCommandRegistry.cs' -Pattern 'CompanionSmithingQueueService.ShowQueueCommand'
+Assert-Contains -Path 'docs/clickable-command-surface.md' -Pattern 'SmithingQueue.cmd'
+Assert-Contains -Path 'docs/conventions/companion-smithing-queue.md' -Pattern 'visibleInSmithy'
+
 Write-Host 'Clickable command surface contract: PASS'

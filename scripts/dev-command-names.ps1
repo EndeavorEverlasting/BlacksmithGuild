@@ -29,6 +29,8 @@ function Get-DevCommandNames {
         'ProbeSmithingAudit',
         'ProbeSmithingRefineApi',
         'RunSmithingAdvisoryNow',
+        'SyncCompanionSmithingQueue',
+        'ShowCompanionSmithingQueue',
         'RunSmithingSafeActionNow',
         'RunSmithingRestPlanNow',
         'RunBlacksmithAutomationNow',

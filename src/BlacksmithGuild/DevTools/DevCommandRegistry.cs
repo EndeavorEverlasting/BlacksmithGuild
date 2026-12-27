@@ -56,6 +56,8 @@ namespace BlacksmithGuild.DevTools
                 SmithingAuditService.ProbeSmithingAuditCommand,
                 SmithingAuditService.ProbeSmithingRefineApiCommand,
                 SmithingAdvisoryService.RunSmithingAdvisoryNowCommand,
+                CompanionSmithingQueueService.SyncQueueCommand,
+                CompanionSmithingQueueService.ShowQueueCommand,
                 SmithingSafeActionService.RunSmithingSafeActionNowCommand,
                 SmithingRestPlanService.RunSmithingRestPlanNowCommand,
                 BlacksmithAutomationService.RunBlacksmithAutomationNowCommand,
