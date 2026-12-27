@@ -42,7 +42,7 @@ namespace BlacksmithGuild.DevTools.Reporting
             $"nearest={nearestTown} ({nearestDistance.ToString("0.0", CultureInfo.InvariantCulture)}u) towns={townsScanned}";
 
         public static string FormatExpandedScanNote() =>
-            "expanded scan (no routes in 30u)";
+            "expanded scan (no routes in nearest 5; using nearest 8 towns)";
 
         public static string FormatNumberedStep(int step, string text) =>
             $"{step}. {text}";

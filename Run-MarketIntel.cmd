@@ -2,14 +2,16 @@
 setlocal
 cd /d "%~dp0"
 echo.
-echo [TBG] Market Intel - read-only advisory
-echo Requires: Bannerlord campaign map ready, mod loaded, command inbox polling.
+echo [TBG] Trade Advice - read-only market scan and where-to-sell plan
+echo Requires: Bannerlord campaign loaded with the mod command inbox polling.
+echo Scans the nearest towns, then prints what to sell from your inventory and what to buy here to sell elsewhere.
 echo Output: BlacksmithGuild_MarketIntel.json
+echo Save impact: none - read-only advice; does not buy, sell, or move your party.
 echo.
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0forge.ps1" -Command MarketSnapshotNow -Wait
+pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\tbg\Invoke-TbgMarketIntel.ps1" -Command MarketSnapshotNow %*
 set "TBG_EXIT=%ERRORLEVEL%"
 echo.
-echo [TBG] Market Intel wrapper finished with exit code %TBG_EXIT%.
+echo [TBG] Trade Advice wrapper finished with exit code %TBG_EXIT%.
 echo.
-pause
+if /i not "%TBG_NO_PAUSE%"=="1" pause
 exit /b %TBG_EXIT%

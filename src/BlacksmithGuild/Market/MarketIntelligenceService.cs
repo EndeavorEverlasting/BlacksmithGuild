@@ -20,11 +20,9 @@ namespace BlacksmithGuild.Market
         public const string MarketSnapshotNowCommand = "MarketSnapshotNow";
 
         private const int MaxNearbyTowns = 5;
-        private const float MaxMapDistance = 30f;
         private const int ExpandedMaxNearbyTowns = 8;
-        private const float ExpandedMaxMapDistance = 60f;
         private const int MaxSpreadRows = 15;
-        private const int MaxInventoryRows = 10;
+        private const int MaxInventoryRows = 20;
         private const int MaxTownGoodsRows = 12;
         private const int MaxRouteRows = 5;
         private const int MaxActionPlanSteps = 4;
@@ -174,24 +172,23 @@ namespace BlacksmithGuild.Market
 
         private static MarketIntelReport BuildReport(string source)
         {
-            var report = BuildReportWithScan(source, MaxNearbyTowns, MaxMapDistance, expandedScanUsed: false);
+            var report = BuildReportWithScan(source, MaxNearbyTowns, expandedScanUsed: false);
             if (report.RouteRows.Count > 0)
             {
                 return report;
             }
 
-            return BuildReportWithScan(source, ExpandedMaxNearbyTowns, ExpandedMaxMapDistance, expandedScanUsed: true);
+            return BuildReportWithScan(source, ExpandedMaxNearbyTowns, expandedScanUsed: true);
         }
 
         private static MarketIntelReport BuildReportWithScan(
             string source,
             int maxTowns,
-            float maxDistance,
             bool expandedScanUsed)
         {
             var party = MobileParty.MainParty;
             var partyPosition = party.GetPosition2D;
-            var nearbyTowns = ResolveNearbyTowns(partyPosition, maxTowns, maxDistance);
+            var nearbyTowns = ResolveNearbyTowns(partyPosition, maxTowns);
             if (nearbyTowns.Count == 0)
             {
                 throw new InvalidOperationException("no towns found");
@@ -205,13 +202,14 @@ namespace BlacksmithGuild.Market
             var candidateItems = CollectCandidateItems(nearbyTowns, party.ItemRoster);
             var priceMatrix = BuildPriceMatrix(nearbyTowns, candidateItems, party);
             var inventoryRows = BuildInventoryRows(party.ItemRoster, priceMatrix);
+            var inventoryTownTotals = BuildInventoryTownTotals(party.ItemRoster, priceMatrix, nearbyTowns, townDistances);
             var spreadRows = BuildSpreadRows(priceMatrix);
             var townSnapshots = BuildTownSnapshots(nearbyTowns, priceMatrix);
 
             var nearest = nearbyTowns[0];
             var nearestName = nearest.Name?.ToString() ?? nearest.StringId;
             var routeRows = BuildNearestTownRoutes(priceMatrix, nearestName, townDistances);
-            var actionPlan = BuildActionPlan(nearestName, routeRows, inventoryRows);
+            var actionPlan = BuildActionPlan(nearestName, routeRows, inventoryRows, inventoryTownTotals);
 
             return new MarketIntelReport
             {
@@ -223,15 +221,19 @@ namespace BlacksmithGuild.Market
                 ExpandedScanUsed = expandedScanUsed,
                 Towns = townSnapshots,
                 InventoryRows = inventoryRows,
+                InventoryTownTotals = inventoryTownTotals,
                 SpreadRows = spreadRows,
                 RouteRows = routeRows,
                 ActionPlan = actionPlan
             };
         }
 
-        private static List<Settlement> ResolveNearbyTowns(Vec2 partyPosition, int maxTowns, float maxDistance)
+        private static List<Settlement> ResolveNearbyTowns(Vec2 partyPosition, int maxTowns)
         {
-            var towns = Town.AllTowns
+            // Always compare the nearest towns, even when the nearest one is isolated.
+            // A distance cutoff can leave only one town in the scan, which makes every
+            // buy/sell comparison impossible and produces an empty action plan.
+            return Town.AllTowns
                 .Select(t => t.Settlement)
                 .Where(s => s != null && s.IsTown)
                 .Select(s => new
@@ -240,20 +242,9 @@ namespace BlacksmithGuild.Market
                     Distance = s.GetPosition2D.Distance(partyPosition)
                 })
                 .OrderBy(x => x.Distance)
-                .ToList();
-
-            var withinRange = towns
-                .Where(x => x.Distance <= maxDistance)
                 .Take(maxTowns)
                 .Select(x => x.Settlement)
                 .ToList();
-
-            if (withinRange.Count > 0)
-            {
-                return withinRange;
-            }
-
-            return towns.Take(maxTowns).Select(x => x.Settlement).ToList();
         }
 
         private static HashSet<ItemObject> CollectCandidateItems(
@@ -455,6 +446,77 @@ namespace BlacksmithGuild.Market
                 .ToList();
         }
 
+        private static List<InventoryTownTotalRow> BuildInventoryTownTotals(
+            ItemRoster partyRoster,
+            Dictionary<string, ItemPriceMatrix> matrix,
+            IReadOnlyList<Settlement> towns,
+            Dictionary<string, float> townDistances)
+        {
+            var rows = new List<InventoryTownTotalRow>();
+            if (partyRoster == null)
+            {
+                return rows;
+            }
+
+            var held = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < partyRoster.Count; i++)
+            {
+                var element = partyRoster.GetElementCopyAtIndex(i);
+                var item = element.EquipmentElement.Item;
+                if (item == null || !IsTradeGood(item) || element.Amount <= 0)
+                {
+                    continue;
+                }
+
+                var itemId = item.StringId ?? item.Name?.ToString();
+                if (string.IsNullOrEmpty(itemId))
+                {
+                    continue;
+                }
+
+                held.TryGetValue(itemId, out var current);
+                held[itemId] = current + element.Amount;
+            }
+
+            if (held.Count == 0)
+            {
+                return rows;
+            }
+
+            foreach (var settlement in towns)
+            {
+                var townName = settlement.Name?.ToString() ?? settlement.StringId;
+                var total = 0;
+                var kinds = 0;
+                foreach (var pair in held)
+                {
+                    if (!matrix.TryGetValue(pair.Key, out var priceRow)
+                        || !priceRow.ByTown.TryGetValue(townName, out var entry)
+                        || entry.SellPrice <= 0)
+                    {
+                        continue;
+                    }
+
+                    total += pair.Value * entry.SellPrice;
+                    kinds++;
+                }
+
+                townDistances.TryGetValue(townName, out var distance);
+                rows.Add(new InventoryTownTotalRow
+                {
+                    TownName = townName,
+                    Distance = distance,
+                    TotalSellValue = total,
+                    ItemKinds = kinds
+                });
+            }
+
+            return rows
+                .OrderByDescending(r => r.TotalSellValue)
+                .ThenBy(r => r.Distance)
+                .ToList();
+        }
+
         private static List<TradeSpreadRow> BuildSpreadRows(Dictionary<string, ItemPriceMatrix> matrix)
         {
             var rows = new List<TradeSpreadRow>();
@@ -585,7 +647,8 @@ namespace BlacksmithGuild.Market
         private static List<ActionPlanStep> BuildActionPlan(
             string nearestTownName,
             List<TradeRouteRow> routeRows,
-            List<InventorySellRow> inventoryRows)
+            List<InventorySellRow> inventoryRows,
+            List<InventoryTownTotalRow> inventoryTownTotals)
         {
             var steps = new List<ActionPlanStep>();
             var stepNum = 1;
@@ -605,6 +668,22 @@ namespace BlacksmithGuild.Market
                     Step = stepNum++,
                     Text =
                         $"Ride to {topRoute.SellTown} ({topRoute.SellDistance:0.0}u): sell @ {topRoute.SellPrice} (+{topRoute.Spread})"
+                });
+            }
+
+            var topSellAll = inventoryTownTotals
+                ?.Where(r => r.TotalSellValue > 0)
+                .OrderByDescending(r => r.TotalSellValue)
+                .ThenBy(r => r.Distance)
+                .FirstOrDefault();
+
+            if (topSellAll != null && stepNum <= MaxActionPlanSteps)
+            {
+                steps.Add(new ActionPlanStep
+                {
+                    Step = stepNum++,
+                    Text =
+                        $"Sell all carried trade goods at {topSellAll.TownName} ({topSellAll.Distance:0.0}u): ~{topSellAll.TotalSellValue} denars ({topSellAll.ItemKinds} kinds)"
                 });
             }
 
@@ -628,7 +707,7 @@ namespace BlacksmithGuild.Market
                 steps.Add(new ActionPlanStep
                 {
                     Step = 1,
-                    Text = $"No profitable routes from {nearestTownName} in scan range — ride toward another town and press Ctrl+Alt+M again."
+                    Text = $"No profitable route or carried trade goods found around {nearestTownName}. Move toward another town and press Ctrl+Alt+M again."
                 });
             }
 
@@ -729,7 +808,7 @@ namespace BlacksmithGuild.Market
             report.Line("townsScanned", _cachedReport.TownsScanned.ToString());
             if (_cachedReport.ExpandedScanUsed)
             {
-                report.Line("scan", "expanded (no routes in 30u)");
+                report.Line("scan", "expanded (no routes in nearest 5; using nearest 8 towns)");
             }
 
             if (_cachedReport.ActionPlan.Count > 0)
@@ -770,6 +849,17 @@ namespace BlacksmithGuild.Market
             {
                 report.Section("Sell From Inventory");
                 report.Line("rows", "none (no trade goods in party inventory)");
+            }
+
+            if (_cachedReport.InventoryTownTotals.Count > 0)
+            {
+                report.Section("Sell All Carried Goods By Town");
+                foreach (var row in _cachedReport.InventoryTownTotals.Take(5))
+                {
+                    report.Line(
+                        row.TownName,
+                        $"total={row.TotalSellValue} denars kinds={row.ItemKinds} distance={row.Distance:0.0}u");
+                }
             }
 
             if (_cachedReport.SpreadRows.Count > 0)
@@ -910,6 +1000,9 @@ namespace BlacksmithGuild.Market
             builder.AppendLine("  \"inventoryRows\": [");
             AppendInventoryRows(builder, report.InventoryRows);
             builder.AppendLine("  ],");
+            builder.AppendLine("  \"inventoryTownTotals\": [");
+            AppendInventoryTownTotals(builder, report.InventoryTownTotals);
+            builder.AppendLine("  ],");
             builder.AppendLine("  \"spreadRows\": [");
             AppendSpreadRows(builder, report.SpreadRows);
             builder.AppendLine("  ]");
@@ -993,6 +1086,21 @@ namespace BlacksmithGuild.Market
                 builder.AppendLine($"      \"bestSellPrice\": {row.BestSellPrice},");
                 builder.AppendLine($"      \"worstSellPrice\": {row.WorstSellPrice},");
                 builder.AppendLine($"      \"spreadVsWorst\": {row.SpreadVsWorst}");
+                builder.Append(i < rows.Count - 1 ? "    }," : "    }");
+                builder.AppendLine();
+            }
+        }
+
+        private static void AppendInventoryTownTotals(StringBuilder builder, List<InventoryTownTotalRow> rows)
+        {
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                builder.AppendLine("    {");
+                builder.AppendLine($"      \"townName\": \"{Escape(row.TownName)}\",");
+                builder.AppendLine($"      \"distance\": {row.Distance:0.##},");
+                builder.AppendLine($"      \"totalSellValue\": {row.TotalSellValue},");
+                builder.AppendLine($"      \"itemKinds\": {row.ItemKinds}");
                 builder.Append(i < rows.Count - 1 ? "    }," : "    }");
                 builder.AppendLine();
             }

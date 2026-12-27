@@ -32,6 +32,14 @@ namespace BlacksmithGuild.Market
         public int SpreadVsWorst { get; set; }
     }
 
+    public sealed class InventoryTownTotalRow
+    {
+        public string TownName { get; set; }
+        public float Distance { get; set; }
+        public int TotalSellValue { get; set; }
+        public int ItemKinds { get; set; }
+    }
+
     public sealed class TradeSpreadRow
     {
         public string ItemId { get; set; }
@@ -82,6 +90,7 @@ namespace BlacksmithGuild.Market
         public bool ExpandedScanUsed { get; set; }
         public List<MarketTownSnapshot> Towns { get; set; } = new List<MarketTownSnapshot>();
         public List<InventorySellRow> InventoryRows { get; set; } = new List<InventorySellRow>();
+        public List<InventoryTownTotalRow> InventoryTownTotals { get; set; } = new List<InventoryTownTotalRow>();
         public List<TradeSpreadRow> SpreadRows { get; set; } = new List<TradeSpreadRow>();
         public List<TradeRouteRow> RouteRows { get; set; } = new List<TradeRouteRow>();
         public List<ActionPlanStep> ActionPlan { get; set; } = new List<ActionPlanStep>();

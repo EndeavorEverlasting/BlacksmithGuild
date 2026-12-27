@@ -53,6 +53,13 @@ foreach ($wrapper in $wrappers | Where-Object { $_ -ne 'Run-FoodGovernorCheck.cm
 }
 
 Assert-Contains -Path 'Run-MarketIntel.cmd' -Pattern 'MarketSnapshotNow'
+Assert-Contains -Path 'Run-MarketIntel.cmd' -Pattern 'Invoke-TbgMarketIntel.ps1'
+Assert-Contains -Path 'Run-MarketIntel.cmd' -Pattern 'Save impact: none'
+Assert-Contains -Path 'scripts/tbg/Invoke-TbgMarketIntel.ps1' -Pattern 'WHERE TO SELL WHAT YOU CARRY'
+Assert-Contains -Path 'scripts/tbg/Invoke-TbgMarketIntel.ps1' -Pattern 'inventoryTownTotals'
+Assert-Contains -Path 'src/BlacksmithGuild/Market/MarketIntelligenceService.cs' -Pattern 'inventoryTownTotals'
+Assert-Contains -Path 'src/BlacksmithGuild/Market/MarketIntelligenceService.cs' -Pattern 'Always compare the nearest towns'
+Assert-Contains -Path 'docs/clickable-command-surface.md' -Pattern 'WHERE TO SELL WHAT YOU CARRY'
 Assert-Contains -Path 'ForgeGameUpdate.cmd' -Pattern 'Invoke-TbgGameCompatibility.ps1'
 Assert-Contains -Path 'ForgeGameUpdate.cmd' -Pattern 'metadata-only'
 Assert-Contains -Path 'ForgeGameUpdate.cmd' -Pattern 'game-compatibility.result.json'

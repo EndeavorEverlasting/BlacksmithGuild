@@ -33,7 +33,7 @@ Before telling a user to run a PowerShell inbox command directly:
 | `ForgeContinue.cmd` | launch Continue path | Loads game | `BlacksmithGuild_Launch.log`, status JSON | Daily dev/play launch path |
 | `Forge.cmd` | launch New/Play path | Creates/loads test path | launch + character/build JSON | Fresh bootstrap / visible character creation |
 | `ForgeStop.cmd` | stop game process | Unsaved progress risk | process state | Emergency/cleanup stop |
-| `Run-MarketIntel.cmd` | `MarketSnapshotNow` | No | `BlacksmithGuild_MarketIntel.json` | Read-only market action plan |
+| `Run-MarketIntel.cmd` | `MarketSnapshotNow` via `scripts/tbg/Invoke-TbgMarketIntel.ps1` | No | `BlacksmithGuild_MarketIntel.json` | Read-only trade advice: where to sell carried goods, what to buy here, and where to ride next |
 | `Run-FoodAdvisory.cmd` | `AnalyzeFood` | No | `BlacksmithGuild_FoodAdvisory.json` | Direct read-only Food runway/diversity/candidate advisory |
 | `Grant-TbgHeroPoints.cmd` | TBG console transport `campaign.add_attribute_points_to_hero` / `campaign.add_focus_points_to_hero` / `campaign.set_skill_player`, or `-ViaInbox` → `GrantProgressionPoints` | Yes — adds unspent attribute/focus points and sets skill levels | TBG console receipt log / Character screen / `BlacksmithGuild_PointsGrant.json` | Choose any N unspent attribute/focus points and/or direct skill levels for the main hero; RGL overlay closes after send |
 | `Grant-TbgTrainer.cmd` | TBG console transport grants (`add_gold_to_hero`, `set_skill_player`, `set_food_of_settlement`, etc.), or `-ViaInbox` → `ApplyTrainerLevers` / `ShowTrainerLevers` | Yes — hero, party, models, settlements, inventory, gold | TBG console receipt log / `BlacksmithGuild_Trainer.json` / `BlacksmithGuild_Status.json` | Operator trainer levers: skill caps >300, all perks, attributes, food, party/inventory, gold; RGL overlay closes after send |
@@ -54,6 +54,18 @@ Before telling a user to run a PowerShell inbox command directly:
 | `CollectCertLogs.cmd` | cert/log collection path | No | cert/log bundle | Raw cert and troubleshooting bundle |
 | `CollectDiagnostics.cmd` | diagnostics collection path | No | diagnostics bundle | Crash/log diagnostics |
 | `BackupSaves.cmd` | save backup path | No | backup copy | Save protection before risky runs |
+
+---
+
+## Where to trade (market intel)
+
+Use `Run-MarketIntel.cmd` or press **Ctrl+Alt+M** on the campaign map. The scan compares the nearest 5 towns (nearest 8 if no route is found), lists the best town to sell all carried trade goods, and shows what to buy at the nearest town to sell elsewhere:
+
+```powershell
+.\Run-MarketIntel.cmd
+```
+
+Read the printed plan: `DO THIS NEXT`, `WHERE TO SELL WHAT YOU CARRY`, `WHERE TO BUY AT <town> AND SELL NEXT`, and `OTHER CROSS-TOWN SPREADS`. The JSON report is `BlacksmithGuild_MarketIntel.json`; `inventoryTownTotals` ranks towns by total sale value for your current inventory. This is read-only advice; it never buys, sells, or moves your party.
 
 ---
 
