@@ -47,6 +47,7 @@ Before telling a user to run a PowerShell inbox command directly:
 | `Run-CohesionMove.cmd` | `RunVisibleCohesionMoveNow` | Yes / movement | `BlacksmithGuild_CohesionMove.json` | Visible player-party cohesion move; disposable save unless accepted |
 | `Run-AutoTravelChoices.cmd` | `ShowAutoTravelChoices` | No | Phase1 `[TBG TRAVEL]` lines / status | Read-only ranked travel choices |
 | `SmithingQueue.cmd` | `SyncCompanionSmithingQueue` / `ShowCompanionSmithingQueue` | Yes — initializes missing companion crafting stamina records and may select a valid active smith; no materials, gold or free stamina | `BlacksmithGuild_CompanionSmithingQueue.json` | Companion smithing queue sync/audit + `Health/Stamina` visibility report |
+| `Level-TbgTroop.cmd` | `LevelTroopNow` / `ShowTroopLevelingCandidates` | Yes — promotes selected party troops, grants targeted stack XP, or optionally charges gold | `BlacksmithGuild_TroopLeveling.json`, `BlacksmithGuild_TroopLevelingResult.json`, `BlacksmithGuild_PartyTroopLevels.json` | Choose any party troop stack and level it up on demand without battle RNG |
 | `Run-TickCostProfilerSmoke.cmd` | `ShowForgeStatus`, then `ExportTbgEvidence.cmd` | No | `BlacksmithGuild_TickCostProfiler.json` if slow ticks occurred | Confirms command polling and exports profiler/status evidence |
 | `Run-ExportEvidence.cmd` | `ExportTbgEvidence.cmd` | No | `docs/evidence/latest/README.md` | Root alias for evidence export |
 | `ExportTbgEvidence.cmd` | evidence export path | No | `docs/evidence/latest/` | Existing evidence snapshot command |
@@ -67,6 +68,22 @@ Use `SmithingQueue.cmd` to put every living party companion in the smithy hero q
 ```
 
 The Harmony postfix runs automatically when the smithy opens; the wrapper forces a sync/audit and prints the result. See [conventions/companion-smithing-queue.md](conventions/companion-smithing-queue.md). Report: `BlacksmithGuild_CompanionSmithingQueue.json`.
+
+---
+
+## Troop leveling
+
+Use `Level-TbgTroop.cmd` to choose a party troop stack and level it up without waiting for battle performance:
+
+```powershell
+.\Level-TbgTroop.cmd -List
+.\Level-TbgTroop.cmd -Troop "Imperial Recruit"
+.\Level-TbgTroop.cmd -Troop "Imperial Recruit" -Count 5 -Target "Imperial Infantryman"
+.\Level-TbgTroop.cmd -Troop "Imperial Recruit" -Mode GrantXp -Xp 500
+.\Level-TbgTroop.cmd -Troop "Imperial Recruit" -Count 1 -DryRun
+```
+
+See [conventions/troop-leveling.md](conventions/troop-leveling.md). Save impact: changes party roster composition, may add troop XP, and may deduct gold with `-ChargeGold`.
 
 ---
 

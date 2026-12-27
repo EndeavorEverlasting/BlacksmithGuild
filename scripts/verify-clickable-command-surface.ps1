@@ -174,4 +174,22 @@ Assert-Contains -Path 'src/BlacksmithGuild/DevTools/DevCommandRegistry.cs' -Patt
 Assert-Contains -Path 'docs/clickable-command-surface.md' -Pattern 'SmithingQueue.cmd'
 Assert-Contains -Path 'docs/conventions/companion-smithing-queue.md' -Pattern 'visibleInSmithy'
 
+Assert-Exists -Path 'Level-TbgTroop.cmd'
+Assert-Contains -Path 'Level-TbgTroop.cmd' -Pattern '@echo off'
+Assert-Contains -Path 'Level-TbgTroop.cmd' -Pattern 'Invoke-TbgLevelTroop.ps1'
+Assert-Contains -Path 'Level-TbgTroop.cmd' -Pattern 'pause'
+Assert-Contains -Path 'Level-TbgTroop.cmd' -Pattern 'exit /b %TBG_EXIT%'
+Assert-Contains -Path 'Level-TbgTroop.cmd' -Pattern 'Save impact:'
+Assert-Contains -Path 'scripts/tbg/Invoke-TbgLevelTroop.ps1' -Pattern 'LevelTroopNow'
+Assert-Contains -Path 'scripts/tbg/Invoke-TbgLevelTroop.ps1' -Pattern 'ShowTroopLevelingCandidates'
+Assert-Contains -Path 'scripts/tbg/Invoke-TbgLevelTroop.ps1' -Pattern 'BlacksmithGuild_TroopLeveling.json'
+Assert-Contains -Path 'scripts/dev-command-names.ps1' -Pattern "'LevelTroopNow'"
+Assert-Contains -Path 'scripts/dev-command-names.ps1' -Pattern "'ShowTroopLevelingCandidates'"
+Assert-Contains -Path 'src/BlacksmithGuild/Trainer/TroopLevelingService.cs' -Pattern 'LevelTroopNow'
+Assert-Contains -Path 'src/BlacksmithGuild/Trainer/TroopLevelingService.cs' -Pattern 'UpgradeTroop'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/DevCommandRegistry.cs' -Pattern 'TroopLevelingService.LevelTroopNowCommand'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/DevCommandRegistry.cs' -Pattern 'TroopLevelingService.ShowCandidatesCommand'
+Assert-Contains -Path 'docs/clickable-command-surface.md' -Pattern 'Level-TbgTroop.cmd'
+Assert-Contains -Path 'docs/conventions/troop-leveling.md' -Pattern 'TBG-TROOP-LEVEL-001'
+
 Write-Host 'Clickable command surface contract: PASS'

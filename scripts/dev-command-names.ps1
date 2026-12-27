@@ -14,6 +14,8 @@ function Get-DevCommandNames {
         'GrantProgressionPoints',
         'ApplyTrainerLevers',
         'ShowTrainerLevers',
+        'LevelTroopNow',
+        'ShowTroopLevelingCandidates',
         'ApplyHeroNaming',
         'ShowHeroNaming',
         'TreasurySnapshotNow',

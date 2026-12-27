@@ -224,6 +224,7 @@ namespace BlacksmithGuild.DevTools
                 commandName == SmithingAuditService.ProbeSmithingRefineApiCommand ||
                 commandName == CompanionSmithingQueueService.ShowQueueCommand ||
                 commandName == FoodAdvisoryService.AnalyzeFoodCommand ||
+                commandName == TroopLevelingService.ShowCandidatesCommand ||
                 commandName == MarketIntelligenceService.MarketSnapshotNowCommand ||
                 commandName == HorseMarketRecommendationService.AnalyzeHorseMarketCommand ||
                 commandName == HorseMarketRecommendationService.ShowHorseMarketIntelCommand ||
@@ -428,6 +429,12 @@ namespace BlacksmithGuild.DevTools
                 return FoodAdvisoryService.LastFailReason ?? "food advisory failed";
             }
 
+            if (commandName == TroopLevelingService.LevelTroopNowCommand ||
+                commandName == TroopLevelingService.ShowCandidatesCommand)
+            {
+                return TroopLevelingService.LastFailReason ?? "troop leveling failed";
+            }
+
             if (commandName == CompanionSmithingQueueService.SyncQueueCommand ||
                 commandName == CompanionSmithingQueueService.ShowQueueCommand)
             {
@@ -533,6 +540,7 @@ namespace BlacksmithGuild.DevTools
                 || commandName == CharacterProgressionTestScenarios.AddEnduranceAttributeCommand
                 || commandName == CharacterProgressionTestScenarios.GrantProgressionPointsCommand
                 || commandName == TrainerModelService.ApplyCommand
+                || commandName == TroopLevelingService.LevelTroopNowCommand
                 || commandName == HeroNamingService.ApplyCommand
                 || commandName == AutoCharacterBuildService.ApplyAutoCharacterBuildCommand
                 || commandName == DevSaveService.SaveDevStartSaveNowCommand
@@ -587,6 +595,10 @@ namespace BlacksmithGuild.DevTools
                     return TrainerModelService.ApplyTrainerLevers();
                 case TrainerModelService.ShowCommand:
                     return TrainerModelService.ShowTrainerLevers();
+                case TroopLevelingService.LevelTroopNowCommand:
+                    return TroopLevelingService.LevelTroopNow();
+                case TroopLevelingService.ShowCandidatesCommand:
+                    return TroopLevelingService.ShowTroopLevelingCandidates();
                 case HeroNamingService.ApplyCommand:
                     return HeroNamingService.ApplyHeroNaming();
                 case HeroNamingService.ShowCommand:
