@@ -152,12 +152,16 @@ By default it sends `config.cheat_mode 1`, `campaign.add_attribute_points_to_her
 The repository-native path uses TBG dev command `GrantProgressionPoints` (no hotkey; inbox only) with `<Bannerlord install>\BlacksmithGuild_PointsGrant.json`:
 
 ```json
-{ "addAttributePoints": 100, "addFocusPoints": 100, "skillTargets": { "Steward": 25, "Trade": 300 } }
+{ "addAttributePoints": 100, "addFocusPoints": 100, "skillTargets": { "Steward": 25, "Trade": 300 }, "includeCompanions": false }
 ```
+
+Add `-IncludeCompanions` (inbox only) to also give the same unspent attribute/focus points and skill levels to every companion hero (living, non-prisoner party or clan heroes). The native console path only changes the main hero, so `-IncludeCompanions` requires `-ViaInbox`.
 
 ```powershell
 .\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100 -SkillLevels Steward=25,Trade=300 -ViaInbox
 ```
+
+**In-game hotkey:** put `BlacksmithGuild_PointsGrant.json` in the Bannerlord folder, load the campaign map, and press **Ctrl+Alt+P**. The game runs `GrantProgressionPoints` itself with no external command. Use `"includeCompanions": true` to include every companion. To change the grant, edit the JSON file and press **Ctrl+Alt+P** again.
 
 `-ViaInbox` writes that file and sends `GrantProgressionPoints` through `forge.ps1`. It requires a campaign map and a reload that includes `GrantProgressionPoints`; unspent pools cap at 1,000,000 per call and skill levels accept `1..1000`. The command resolves skills through the game's live `Skills.All` list, sets each level directly, applies the selected archetype's preferred perks, and fails closed on an unknown skill or invalid level. It logs before/after totals and skill levels in `BlacksmithGuild_Phase1.log` and sets test `GrantProgressionPoints` in `BlacksmithGuild_Status.json`.
 
@@ -200,6 +204,7 @@ Achievements are disabled with unofficial modules. Console commands can corrupt 
 | **Ctrl+Alt+C** | `AddSmithingFocus` |
 | **Ctrl+Alt+L/D/F** | Legacy list / day / fast-forward |
 | **Ctrl+Alt+B** | `AbortAutonomousGuildLoopNow` — stop all movement automation |
+| **Alt+LeftClick** / **Ctrl+LeftClick** | Teleport the main party to the town, castle, or village under the cursor (plain campaign map only) |
 
 ### File inbox (alt-tab OK)
 

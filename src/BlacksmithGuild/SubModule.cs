@@ -159,6 +159,10 @@ namespace BlacksmithGuild
             {
                 RuntimeTrace.Run("SubModule", "NextOperation", DevCommandFileInbox.Poll);
             }
+            else if (GameSessionState.IsCampaignLoaded)
+            {
+                RuntimeTrace.Run("SubModule", "NextOperation", DevCommandFileInbox.PollDeferredTeleport);
+            }
         }
 
         private static bool IsCampaignActive()

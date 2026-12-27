@@ -1,7 +1,9 @@
+using System;
 using BlacksmithGuild.Forge;
 using BlacksmithGuild.GuildLoop;
 using BlacksmithGuild.Market;
 using BlacksmithGuild.DevTools.Reporting;
+using BlacksmithGuild.Trainer;
 using TaleWorlds.InputSystem;
 
 namespace BlacksmithGuild.DevTools
@@ -30,6 +32,9 @@ namespace BlacksmithGuild.DevTools
         private static bool _legacyGWasDown;
         private static bool _legacyBWasDown;
         private static bool _legacyTWasDown;
+        private static bool _legacyPWasDown;
+        private static bool _legacyHWasDown;
+        private static bool _leftMouseWasDown;
 
         public static void Poll()
         {
@@ -67,6 +72,14 @@ namespace BlacksmithGuild.DevTools
 
         private static void PollHotkeys()
         {
+            bool leftMouseDown = Input.IsKeyDown(InputKey.LeftMouseButton);
+            bool leftClickFired = leftMouseDown && !_leftMouseWasDown;
+            _leftMouseWasDown = leftMouseDown;
+            if (leftClickFired && TryTeleportClickHotkey())
+            {
+                return;
+            }
+
             if (TryHelpHotkey(InputKey.F7, "F7", DevCommandRegistry.ShowForgeStatusCommand, ref _f7WasDown))
             {
                 return;
@@ -127,6 +140,24 @@ namespace BlacksmithGuild.DevTools
                 }
 
                 if (TryEngineToggleHotkey(InputKey.T, "Ctrl+Alt+T", ref _legacyTWasDown))
+                {
+                    return;
+                }
+
+                if (TryRiskyHotkey(
+                        InputKey.P,
+                        "Ctrl+Alt+P",
+                        CharacterProgressionTestScenarios.GrantProgressionPointsCommand,
+                        ref _legacyPWasDown))
+                {
+                    return;
+                }
+
+                if (TryRiskyHotkey(
+                        InputKey.H,
+                        "Ctrl+Alt+H",
+                        TrainerModelService.ApplyCommand,
+                        ref _legacyHWasDown))
                 {
                     return;
                 }
@@ -224,6 +255,29 @@ namespace BlacksmithGuild.DevTools
             _legacyGWasDown = Input.IsKeyDown(InputKey.G);
             _legacyBWasDown = Input.IsKeyDown(InputKey.B);
             _legacyTWasDown = Input.IsKeyDown(InputKey.T);
+            _legacyPWasDown = Input.IsKeyDown(InputKey.P);
+            _legacyHWasDown = Input.IsKeyDown(InputKey.H);
+        }
+
+        private static bool TryTeleportClickHotkey()
+        {
+            bool alt = Input.IsKeyDown(InputKey.LeftAlt) || Input.IsKeyDown(InputKey.RightAlt);
+            bool ctrl =
+                Input.IsKeyDown(InputKey.LeftControl) || Input.IsKeyDown(InputKey.RightControl);
+            if (!alt && !ctrl)
+            {
+                return false;
+            }
+
+            if (!string.Equals(GameSessionState.GetActiveStateName(), "MapState", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            string label = alt ? "Alt+LeftClick" : "Ctrl+LeftClick";
+            HotkeyTraceService.OnKeyDetected(label);
+            TeleportService.TryTeleportToCursor(out _);
+            return true;
         }
 
         private static bool TryHelpHotkey(InputKey key, string label, string commandName, ref bool wasDown)

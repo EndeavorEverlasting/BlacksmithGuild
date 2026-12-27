@@ -50,6 +50,9 @@ namespace BlacksmithGuild.DevTools
         public const string SetClanRenownCommand = "tbg.set_clan_renown";
         public const string SetClanTierCommand = "tbg.set_clan_tier";
         public const string TrainTroopsCommand = "tbg.train_troops";
+        public const string TeleportToCommand = "tbg.teleport_to";
+        public const string TeleportListCommand = "tbg.teleport_list";
+        public const string TeleportBackCommand = "tbg.teleport_back";
 
         private const int MaxCommandsPerRequest = 64;
         private const int MaxCommandLength = 512;
@@ -91,6 +94,12 @@ namespace BlacksmithGuild.DevTools
             return false;
         }
 
+        public static bool HasPendingTeleportOnlyRequest()
+        {
+            return TryReadRequest(out _, out var commands, out _)
+                && IsTeleportOnlyRequest(commands);
+        }
+
         public static DevCommandResult RunNativeConsoleCommands()
         {
             LastFailReason = null;
@@ -98,13 +107,29 @@ namespace BlacksmithGuild.DevTools
 
             if (!CanUseNativeConsoleSurface(out var blockedReason))
             {
-                LastBlockedReason = blockedReason;
-                var blockedDetail = $"Hidden console backend blocked: {blockedReason}";
-                WriteResult("Blocked", blockedDetail, null, null, 0, 0);
-                ForgeStatus.SetTest(RunCommand, "BLOCKED", blockedDetail);
-                InGameNotice.Fail(ModDisplay.CompactLine("TBG Console", blockedDetail));
-                DebugLogger.Test($"[TBG NATIVE-CONSOLE] {blockedDetail}", showInGame: false);
-                return DevCommandResult.Blocked;
+                string teleportBlockReason = null;
+                var teleportAllowed = false;
+                if (TryReadRequest(out _, out var probeCommands, out _)
+                    && IsTeleportOnlyRequest(probeCommands))
+                {
+                    teleportAllowed = TeleportService.CanUseTeleportSurface(out teleportBlockReason);
+                }
+
+                if (!teleportAllowed)
+                {
+                    if (!string.IsNullOrWhiteSpace(teleportBlockReason))
+                    {
+                        blockedReason = teleportBlockReason;
+                    }
+
+                    LastBlockedReason = blockedReason;
+                    var blockedDetail = $"Hidden console backend blocked: {blockedReason}";
+                    WriteResult("Blocked", blockedDetail, null, null, 0, 0);
+                    ForgeStatus.SetTest(RunCommand, "BLOCKED", blockedDetail);
+                    InGameNotice.Fail(ModDisplay.CompactLine("TBG Console", blockedDetail));
+                    DebugLogger.Test($"[TBG NATIVE-CONSOLE] {blockedDetail}", showInGame: false);
+                    return DevCommandResult.Blocked;
+                }
             }
 
             if (!TryReadRequest(out var source, out var commands, out var parseError))
@@ -217,6 +242,42 @@ namespace BlacksmithGuild.DevTools
                 return TroopLevelingService.TryTrainTroops(out detail);
             }
 
+            if (string.Equals(name, TeleportToCommand, StringComparison.OrdinalIgnoreCase))
+            {
+                var target = arguments == null
+                    ? string.Empty
+                    : string.Join(" ", arguments.FindAll(a => !string.IsNullOrWhiteSpace(a)).ConvertAll(a => a.Trim()));
+                if (string.IsNullOrWhiteSpace(target))
+                {
+                    detail = $"Command '{name}' needs a settlement or hero name or id argument.";
+                    return false;
+                }
+
+                return TeleportService.TryTeleportTo(target, out detail);
+            }
+
+            if (string.Equals(name, TeleportListCommand, StringComparison.OrdinalIgnoreCase))
+            {
+                if (arguments != null && arguments.Exists(a => !string.IsNullOrWhiteSpace(a)))
+                {
+                    detail = $"Command '{name}' takes no arguments.";
+                    return false;
+                }
+
+                return TeleportService.TryListSettlements(out detail);
+            }
+
+            if (string.Equals(name, TeleportBackCommand, StringComparison.OrdinalIgnoreCase))
+            {
+                if (arguments != null && arguments.Exists(a => !string.IsNullOrWhiteSpace(a)))
+                {
+                    detail = $"Command '{name}' takes no arguments.";
+                    return false;
+                }
+
+                return TeleportService.TryTeleportBack(out detail);
+            }
+
             if (!string.Equals(name, SetClanRenownCommand, StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(name, SetClanTierCommand, StringComparison.OrdinalIgnoreCase))
             {
@@ -253,6 +314,34 @@ namespace BlacksmithGuild.DevTools
             }
 
             return ClanTierTrainerService.TrySetPlayerClanTier(tier, out detail);
+        }
+
+        private static bool IsTeleportOnlyRequest(List<string> commands)
+        {
+            if (commands == null || commands.Count == 0)
+            {
+                return false;
+            }
+
+            foreach (var raw in commands)
+            {
+                var command = (raw ?? string.Empty).Trim();
+                if (command.Length == 0)
+                {
+                    return false;
+                }
+
+                var separator = command.IndexOf(' ');
+                var name = separator < 0 ? command : command.Substring(0, separator);
+                if (!string.Equals(name, TeleportToCommand, StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(name, TeleportListCommand, StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(name, TeleportBackCommand, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private static List<string> SplitArguments(string argumentText)

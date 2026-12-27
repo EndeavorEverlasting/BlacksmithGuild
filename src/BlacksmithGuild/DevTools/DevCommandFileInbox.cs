@@ -30,6 +30,11 @@ namespace BlacksmithGuild.DevTools
 
             if (MapTransitionGuard.ShouldDeferHeavyCampaignTouch())
             {
+                if (TryPollDeferredTeleportRequest())
+                {
+                    return;
+                }
+
                 RuntimeTrace.LogDeferOnce(
                     "inbox_sync_forge",
                     "DevCommandFileInbox",
@@ -44,7 +49,10 @@ namespace BlacksmithGuild.DevTools
             var allowNativeConsoleOnly = false;
             if (!GameSessionState.CanPollFileInbox)
             {
-                if (!NativeConsoleTransportService.CanUseNativeConsoleSurface(out _))
+                var nativeConsoleSurfaceAllowed = NativeConsoleTransportService.CanUseNativeConsoleSurface(out _);
+                var teleportMenuSurfaceAllowed = TeleportService.CanUseTeleportSurface(out _)
+                    && NativeConsoleTransportService.HasPendingTeleportOnlyRequest();
+                if (!nativeConsoleSurfaceAllowed && !teleportMenuSurfaceAllowed)
                 {
                     if (GameSessionState.IsCampaignLoaded && !GameSessionState.IsMainHeroReady && !_loggedWaitingForHero)
                     {
@@ -110,6 +118,71 @@ namespace BlacksmithGuild.DevTools
             catch (Exception ex)
             {
                 GuildLog.Info($"[TBG INBOX] Failed to read command inbox: {ex.Message}", showInGame: false);
+            }
+        }
+
+        public static bool PollDeferredTeleport()
+        {
+            return TryPollDeferredTeleportRequest();
+        }
+
+        private static bool TryPollDeferredTeleportRequest()
+        {
+            try
+            {
+                if (!TeleportService.CanUseTeleportSurface(out _))
+                {
+                    return false;
+                }
+
+                if (!NativeConsoleTransportService.HasPendingTeleportOnlyRequest())
+                {
+                    return false;
+                }
+
+                if (!File.Exists(InboxPath))
+                {
+                    return false;
+                }
+
+                var writeTicks = File.GetLastWriteTimeUtc(InboxPath).Ticks;
+                if (writeTicks == _lastSeenWriteTicks)
+                {
+                    return false;
+                }
+
+                var json = File.ReadAllText(InboxPath);
+                if (!TryParseInbox(json, out var sequence, out var command, out var source)
+                    || !string.Equals(command, NativeConsoleTransportService.RunCommand, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                if (sequence <= _lastSeenSequence && _lastSeenSequence >= 0)
+                {
+                    _lastSeenWriteTicks = writeTicks;
+                    return true;
+                }
+
+                if (CampaignSetupStateTracker.IsMapLoadTransitionWindow)
+                {
+                    return false;
+                }
+
+                _lastSeenWriteTicks = writeTicks;
+                _lastSeenSequence = sequence;
+                AssistiveCommandInboxPayload.TryParseFromJson(json, out var payload);
+                var commandSource = string.IsNullOrWhiteSpace(source) ? "file-inbox" : source;
+                var result = DevCommandBus.TryRun(command, commandSource, sequence: sequence, payload: payload);
+                WriteAck(sequence, command, result.ToString(), commandSource, payload);
+                EmitCommandCheckpoint(sequence, command, result.ToString(), payload);
+                TryClearInboxAfterConsume(sequence, command, result);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                GuildLog.Info($"[TBG INBOX] Failed to read teleport inbox request: {ex.Message}", showInGame: false);
+                return false;
             }
         }
 

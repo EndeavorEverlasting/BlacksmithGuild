@@ -31,14 +31,16 @@ Before telling a user to run a PowerShell inbox command directly:
 | `TbgHome.cmd` | local app + `Invoke-TbgHeroPoints.ps1` / `Invoke-TbgTrainer.ps1` hidden backend or inbox receipts | Yes when live actions are sent | `%LOCALAPPDATA%\TheBlacksmithGuild\Home\profile.json`, `settings.json`, `receipts.jsonl`; TBG console / in-game receipt | External TBG console start surface for local profile/settings; hidden backend by default with no RGL popup; explicit `-ShowConsole` forces RGL and it closes after every command |
 | `ForgeGameUpdate.cmd` | metadata-only compatibility updater | No | `artifacts/latest/game-compatibility/game-compatibility.result.json` | Compare upstream, installed, supported, source, built-DLL, and installed-DLL identities before launch proof |
 | `ForgeContinue.cmd` | launch Continue path | Loads game | `BlacksmithGuild_Launch.log`, status JSON | Daily dev/play launch path |
+| `ForgeReload.cmd` | `scripts/forge-reload.ps1` -> `ForgeContinue.cmd` | Loads game (save-verified close + reload latest build; also used by autonomous play) | `artifacts/latest/forge-reload/forge-reload.result.json`, `BlacksmithGuild_ReloadSave.json`, launch/status JSON | Deterministic save-verified close + reload lifecycle, no flags needed: waits for 3000 ms operator idle, checks `SAVE_VERIFIED_CLOSE` gate (all lifecycles), yields in battle/dialogue/trade/crafting, verifies a fresh operator save or runs mod `PrepareReloadCloseNow` to save `TBG_AI_AUTHORED_Reload_*` and verify it before clean quit (older build: graceful window close after the newest verified save), builds Release + installs, launches Continue through `ForgeContinue.cmd`, verifies installed-vs-built DLL hash and fresh campaign-ready status |
 | `Forge.cmd` | launch New/Play path | Creates/loads test path | launch + character/build JSON | Fresh bootstrap / visible character creation |
 | `ForgeStop.cmd` | stop game process | Unsaved progress risk | process state | Emergency/cleanup stop |
 | `Run-MarketIntel.cmd` | `MarketSnapshotNow` via `scripts/tbg/Invoke-TbgMarketIntel.ps1` | No | `BlacksmithGuild_MarketIntel.json` | Read-only trade advice: where to sell carried goods, what to buy here, and where to ride next |
+| `Run-Suitors.cmd` | `AnalyzeMarriageCandidates` via `scripts/tbg/Invoke-TbgSuitors.ps1` (`forge.ps1 -Command suitors` also maps to it) | No | `BlacksmithGuild_MarriageCandidates.json` plus a printed top list (where each suitor is, trait levels, skills, clan risk, score) | Read-only suitor shortlist for courtship planning: shows the settlement or traveling party, trait levels, top skills and clan risk for the best matches |
 | `Run-FoodAdvisory.cmd` | `AnalyzeFood` | No | `BlacksmithGuild_FoodAdvisory.json` | Direct read-only Food runway/diversity/candidate advisory |
-| `Grant-TbgHeroPoints.cmd` | hidden backend `campaign.add_attribute_points_to_hero` / `campaign.add_focus_points_to_hero` / `campaign.set_skill_player`, or `-ViaInbox` → `GrantProgressionPoints` | Yes — adds unspent attribute/focus points and sets skill levels | TBG console receipt log / Character screen / `BlacksmithGuild_PointsGrant.json` | Choose any N unspent attribute/focus points and/or direct skill levels for the main hero; no RGL popup by default, explicit `-ShowConsole` forces it and closes after send |
+| `Grant-TbgHeroPoints.cmd` | hidden backend `campaign.add_attribute_points_to_hero` / `campaign.add_focus_points_to_hero` / `campaign.set_skill_player`, or `-ViaInbox` → `GrantProgressionPoints` | Yes — adds unspent attribute/focus points and sets skill levels | TBG console receipt log / Character screen / `BlacksmithGuild_PointsGrant.json` | Choose any N unspent attribute/focus points and/or direct skill levels for the main hero; add `-IncludeCompanions -ViaInbox` to apply the same points and skill levels to every companion too; no RGL popup by default, explicit `-ShowConsole` forces it and closes after send |
 | `Grant-TbgTrainer.cmd` | hidden backend grants (`add_gold_to_hero`, `set_skill_player`, `set_food_of_settlement`, etc.), or `-ViaInbox` → `ApplyTrainerLevers` / `ShowTrainerLevers` | Yes — hero, party, models, settlements, inventory, gold | TBG console receipt log / `BlacksmithGuild_Trainer.json` / `BlacksmithGuild_Status.json` | Operator trainer levers: skill caps >300, all perks, attributes, food, party/inventory, gold; no RGL popup by default, explicit `-ShowConsole` forces it and closes after send |
 | `Spawn-TbgTroops.cmd` | `scripts/tbg/Invoke-TbgSpawnTroops.ps1` → `Invoke-TbgTrainer.ps1 -AddTroops` (`campaign.add_troops`) | Yes — adds troops to the player party | Resolved plan / TBG console receipt / party screen | Spawn any installed troop by friendly name, alias, or exact id (`looters`, `britannian archers`, `khuzait best troops`, `-List`); `-DryRun` never sends |
-| `WorkshopEconomy.cmd` | `scripts/tbg/Invoke-TbgWorkshopEconomy.ps1` (`atlas`/`record`/`report`) | No — reads installed XML and local ledger/report only | `docs/evidence/economy/workshop-economy-atlas.json`, `workshop-economy-atlas.md`, `workshop-profit-ledger.jsonl`, `workshop-profitability-report.md` | Static town/business/proximity atlas plus append-only observed workshop profitability, sales, and warfare ledger; ranks only after 3 distinct output iterations |
+| `WorkshopEconomy.cmd` | `scripts/tbg/Invoke-TbgWorkshopEconomy.ps1` (`atlas`/`record`/`report`/`ingest`) | No — reads installed XML, the mod workshop watch log/JSON, and local ledger/report only | `docs/evidence/economy/workshop-economy-atlas.json`, `workshop-economy-atlas.md`, `workshop-profit-ledger.jsonl`, `workshop-profitability-report.md`; game root `BlacksmithGuild_WorkshopProfitLog.jsonl`, `BlacksmithGuild_WorkshopProfitWatch.json` | Static town/business/proximity atlas plus append-only observed workshop profitability, sales, and warfare ledger; `ingest` imports automatic mod-observed workshop profit deltas (all-town snapshots, daily ticks, town entries) with owner, owner relation, income fields, and town prosperity, and ranks only after 3 distinct output iterations |
 | `Run-FoodGovernorCheck.cmd` | compatibility alias to `Run-FoodAdvisory.cmd` | No | `BlacksmithGuild_FoodAdvisory.json` | Backward-compatible old Food wrapper name |
 | `Run-HorseMarketIntel.cmd` | `AnalyzeHorseMarket` | No | `BlacksmithGuild_HorseMarketIntel.json` | Read-only pack/horse/capacity intel |
 | `Run-GuildLoopAdvisory.cmd` | `RunGuildLoopNow` | No | `BlacksmithGuild_GuildLoopReport.json` | Advisory market + forge + crew plan |
@@ -48,6 +50,7 @@ Before telling a user to run a PowerShell inbox command directly:
 | `Run-AutoTravelChoices.cmd` | `ShowAutoTravelChoices` | No | Phase1 `[TBG TRAVEL]` lines / status | Read-only ranked travel choices |
 | `SmithingQueue.cmd` | `SyncCompanionSmithingQueue` / `ShowCompanionSmithingQueue` | Yes — initializes missing companion crafting stamina records and may select a valid active smith; no materials, gold or free stamina | `BlacksmithGuild_CompanionSmithingQueue.json` | Companion smithing queue sync/audit + `Health/Stamina` visibility report |
 | `Level-TbgTroop.cmd` | `LevelTroopNow` / `ShowTroopLevelingCandidates` | Yes — promotes selected party troops, grants targeted stack XP, or optionally charges gold | `BlacksmithGuild_TroopLeveling.json`, `BlacksmithGuild_TroopLevelingResult.json`, `BlacksmithGuild_PartyTroopLevels.json` | Choose any party troop stack and level it up on demand without battle RNG |
+| `Teleport-Tbg.cmd` | hidden backend `tbg.teleport_to <name-or-id>` / `tbg.teleport_list` / `tbg.teleport_back` (native console also supports all three) | Yes — moves the player party instantly to a settlement; backs up changed saves first | `BlacksmithGuild_TeleportResult.json`, `BlacksmithGuild_Settlements.json`, `BlacksmithGuild_TeleportReturn.json`, save backup root | Teleport the main party to any town, castle, or village without riding across the map; `-Back` undoes the last teleport |
 | `Run-TickCostProfilerSmoke.cmd` | `ShowForgeStatus`, then `ExportTbgEvidence.cmd` | No | `BlacksmithGuild_TickCostProfiler.json` if slow ticks occurred | Confirms command polling and exports profiler/status evidence |
 | `Run-ExportEvidence.cmd` | `ExportTbgEvidence.cmd` | No | `docs/evidence/latest/README.md` | Root alias for evidence export |
 | `ExportTbgEvidence.cmd` | evidence export path | No | `docs/evidence/latest/` | Existing evidence snapshot command |
@@ -96,6 +99,25 @@ Use `Level-TbgTroop.cmd` to choose a party troop stack and level it up without w
 ```
 
 See [conventions/troop-leveling.md](conventions/troop-leveling.md). Save impact: changes party roster composition, may add troop XP, and may deduct gold with `-ChargeGold`.
+
+---
+
+## Teleport
+
+Use `Teleport-Tbg.cmd` to move your party straight to a town, castle, or village when a quest sends you across the map:
+
+```powershell
+.\Teleport-Tbg.cmd -List
+.\Teleport-Tbg.cmd -To "Sargot"
+.\Teleport-Tbg.cmd -To "Varagos Castle"
+.\Teleport-Tbg.cmd -To town_A1
+.\Teleport-Tbg.cmd -Back
+.\Teleport-Tbg.cmd -To "Sargot" -DryRun
+```
+
+It also works from town/encounter menus and the Character, Inventory, Party, Quests, Clan, and Kingdom menus. Missions, conversations, battles, trade, and crafting screens stay blocked. Teleport is blocked while a save is in progress and records an undo snapshot for `-Back`. The wrapper backs up changed saves before moving and fails closed if the backup or its hash check fails, unless `-SkipSaveBackup` is explicit. Quick-save and autosave after teleport store the new position.
+
+In the Bannerlord console you can also type `tbg.teleport_list`, `tbg.teleport_to <name-or-id>`, and `tbg.teleport_back`. Matching ignores case, spaces, and hyphens, and accepts the display name or string id. Ambiguous names fail and list candidates. See [conventions/teleport.md](conventions/teleport.md). Save impact: moves the player party on the campaign map.
 
 ---
 
@@ -150,6 +172,8 @@ Use `Grant-TbgHeroPoints.cmd` to choose unspent attribute/focus amounts and/or d
 .\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100 -DryRun
 ```
 
+**In-game hotkeys:** **Ctrl+Alt+P** runs `GrantProgressionPoints` (reads `BlacksmithGuild_PointsGrant.json`, including companions when `"includeCompanions": true`). **Ctrl+Alt+H** runs `ApplyTrainerLevers` (reads `BlacksmithGuild_Trainer.json`, including companions when `"includeCompanions": true`). No external command is needed; the receipt appears in the in-game feed.
+
 The default path sends Bannerlord console commands `campaign.add_attribute_points_to_hero <N>`, `campaign.add_focus_points_to_hero <N>`, and `campaign.set_skill_player <Skill> | <Level>` through the TBG console transport from a console-safe campaign screen (campaign map, settlement menu, or Character screen); the RGL console is internal transport only and closes after every command, the game stays open on its normal screen, and receipts stay on the TBG console / in-game feed. Native console skill levels accept `1..300`. Before input, the wrapper waits for 3 seconds of operator input idle and yields without sending if you are active. `-ViaInbox` writes `BlacksmithGuild_PointsGrant.json` and sends TBG command `GrantProgressionPoints` (requires reload); it sets skill levels `1..1000` directly and selects preferred perks. Each point pool accepts 1,000,000 per call. See [in-game-surfaces.md](in-game-surfaces.md#choose-progression-points-and-skill-levels).
 
 ---
@@ -168,7 +192,7 @@ Use `Grant-TbgTrainer.cmd` when you want trainer-style leverage over vanilla lim
 .\Grant-TbgTrainer.cmd -DisableTrainer -ViaInbox
 ```
 
-The default path sends native console commands (skills ≤ 300, gold, points, settlement food, heal, crafting materials/pieces, influence, renown) with no reload. `-ViaInbox` writes `BlacksmithGuild_Trainer.json` and sends `ApplyTrainerLevers` (requires a reload with the trainer build) to install model wrappers for `maxSkillLevel` (up to 1000), learning rate, food consumption, party size, inventory capacity, attribute targets, and all-perk unlock. `-Status` sends read-only `ShowTrainerLevers`. See [trainer-levers.md](trainer-levers.md).
+The default path sends native console commands (skills ≤ 300, gold, points, settlement food, heal, crafting materials/pieces, influence, renown, and the hidden-backend `tbg.set_clan_renown` / `tbg.set_clan_tier` lever for exact renown or instant clan tier) with no reload. `-ViaInbox` writes `BlacksmithGuild_Trainer.json` and sends `ApplyTrainerLevers` (requires a reload with the trainer build) to install model wrappers for `maxSkillLevel` (up to 1000), learning rate, food consumption, party size, inventory capacity, attribute targets, clan renown/tier targets, and all-perk unlock. `-Status` sends read-only `ShowTrainerLevers`. See [trainer-levers.md](trainer-levers.md).
 
 ---
 
