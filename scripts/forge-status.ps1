@@ -375,6 +375,7 @@ function Scan-InGameStatus {
 function Get-MutationDevCommands {
     return @(
         'RunSmithingSafeActionNow',
+        'RunBlacksmithingNow',
         'RichPlayerEconomyTest',
         'RichSmithingProgressionTest',
         'AddSmithingXp',

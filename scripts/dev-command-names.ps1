@@ -39,6 +39,8 @@ function Get-DevCommandNames {
         'RunSmithingSafeActionNow',
         'RunSmithingRestPlanNow',
         'RunBlacksmithAutomationNow',
+        'PlanBlacksmithingNow',
+        'RunBlacksmithingNow',
         'RunGuildLoopNow',
         'ShowCharacterDoctrine',
         'MarketSnapshotNow',

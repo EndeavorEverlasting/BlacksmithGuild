@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using BlacksmithGuild.Smithing;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.CampaignBehaviors;
 using TaleWorlds.Core;
@@ -113,6 +114,98 @@ namespace BlacksmithGuild.Forge
                 return false;
             }
 
+            return TryInvokeRefineFormula(hero, formula, count, out detail);
+        }
+
+        /// <summary>Enumerates every refining formula available to the hero (all Refine tab recipes).</summary>
+        public static List<SmithingRefineFormulaInfo> EnumerateFormulas(Hero hero, out string detail)
+        {
+            var results = new List<SmithingRefineFormulaInfo>();
+            detail = null;
+
+            if (hero == null)
+            {
+                detail = "hero unavailable";
+                return results;
+            }
+
+            if (!EnsureMethodsResolved())
+            {
+                detail = "GetRefiningFormulas unavailable";
+                return results;
+            }
+
+            try
+            {
+                var smithingModel = ResolveSmithingModel();
+                if (smithingModel == null)
+                {
+                    detail = "Smithing model unavailable";
+                    return results;
+                }
+
+                var formulasObj = _getRefiningFormulasMethod.Invoke(smithingModel, new object[] { hero });
+                if (!(formulasObj is System.Collections.IEnumerable formulas))
+                {
+                    detail = "GetRefiningFormulas returned no enumerable";
+                    return results;
+                }
+
+                foreach (var candidate in formulas)
+                {
+                    if (candidate == null)
+                    {
+                        continue;
+                    }
+
+                    var info = ReadFormula(candidate);
+                    if (info != null)
+                    {
+                        results.Add(info);
+                    }
+                }
+
+                detail = $"formulas={results.Count}";
+                return results;
+            }
+            catch (Exception ex)
+            {
+                detail = ex.InnerException?.Message ?? ex.Message;
+                return results;
+            }
+        }
+
+        /// <summary>Runs one refining formula object returned by EnumerateFormulas.</summary>
+        public static bool TryInvokeRefineFormula(Hero hero, object formula, int count, out string detail)
+        {
+            detail = null;
+
+            if (hero == null)
+            {
+                detail = "hero unavailable";
+                return false;
+            }
+
+            if (formula == null)
+            {
+                detail = "refine formula unavailable";
+                return false;
+            }
+
+            if (count <= 0)
+            {
+                detail = "refine count must be positive";
+                return false;
+            }
+
+            if (!EnsureMethodsResolved())
+            {
+                detail = _doRefinementMethod == null
+                    ? "DoRefinement not exposed"
+                    : "GetRefiningFormulas not exposed";
+                return false;
+            }
+
             var behavior = Campaign.Current?.GetCampaignBehavior<CraftingCampaignBehavior>();
             if (behavior == null)
             {
@@ -135,6 +228,65 @@ namespace BlacksmithGuild.Forge
                 detail = ex.InnerException?.Message ?? ex.Message;
                 return false;
             }
+        }
+
+        private static SmithingRefineFormulaInfo ReadFormula(object formula)
+        {
+            var type = formula.GetType();
+            var input1 = MaterialName(type.GetProperty("Input1")?.GetValue(formula));
+            var input2 = MaterialName(type.GetProperty("Input2")?.GetValue(formula));
+            var output = MaterialName(type.GetProperty("Output")?.GetValue(formula));
+            var input1Count = Math.Max(1, ReadInt(type.GetProperty("Input1Count")?.GetValue(formula)));
+            var input2Count = ReadInt(type.GetProperty("Input2Count")?.GetValue(formula));
+            var outputCount = Math.Max(1, ReadInt(type.GetProperty("OutputCount")?.GetValue(formula)));
+
+            if (string.IsNullOrEmpty(input2) || input2Count <= 0)
+            {
+                input2 = null;
+                input2Count = 0;
+            }
+
+            if (string.IsNullOrEmpty(input1) || string.IsNullOrEmpty(output))
+            {
+                return null;
+            }
+
+            return new SmithingRefineFormulaInfo
+            {
+                Input1 = input1,
+                Input1Count = input1Count,
+                Input2 = input2,
+                Input2Count = input2Count,
+                Output = output,
+                OutputCount = outputCount,
+                DisplayName = $"{input1}->{output}",
+                FormulaHandle = formula
+            };
+        }
+
+        private static string MaterialName(object value)
+        {
+            if (value == null)
+            {
+                return null;
+            }
+
+            string name;
+            try
+            {
+                name = Enum.GetName(value.GetType(), value) ?? value.ToString();
+            }
+            catch
+            {
+                name = value.ToString();
+            }
+
+            if (string.Equals(name, "Wood", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Hardwood";
+            }
+
+            return name;
         }
 
         private static bool TryFindHardwoodToCharcoalFormula(Hero hero, out object formula, out string detail)

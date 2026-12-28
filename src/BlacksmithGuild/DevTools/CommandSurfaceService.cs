@@ -8,6 +8,7 @@ using BlacksmithGuild.Forge;
 using BlacksmithGuild.GuildLoop;
 using BlacksmithGuild.MapTrade;
 using BlacksmithGuild.Market;
+using BlacksmithGuild.Smithing;
 using BlacksmithGuild.TavernHeroes;
 using BlacksmithGuild.Trainer;
 using TaleWorlds.Library;
@@ -35,6 +36,7 @@ namespace BlacksmithGuild.DevTools
             AutoCharacterBuild.AutoCharacterBuildService.ApplyAutoCharacterBuildCommand,
             SmithingSafeActionService.RunSmithingSafeActionNowCommand,
             BlacksmithAutomationService.RunBlacksmithAutomationNowCommand,
+            BlacksmithingService.RunCommand,
             TavernHeroRecruitmentService.RecruitTavernHeroVisibleNowCommand,
             CohesionExecutionDriver.RunVisibleCohesionMoveNowCommand,
             MapTradeAutonomousService.RunAutonomousVisibleTradeRouteNowCommand,

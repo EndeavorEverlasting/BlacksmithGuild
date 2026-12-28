@@ -11,6 +11,7 @@ using BlacksmithGuild.GuildLoop;
 using BlacksmithGuild.HorseMarket;
 using BlacksmithGuild.MapTrade;
 using BlacksmithGuild.Market;
+using BlacksmithGuild.Smithing;
 using BlacksmithGuild.TavernHeroes;
 using BlacksmithGuild.Trainer;
 using BlacksmithGuild.Treasury;
@@ -67,6 +68,8 @@ namespace BlacksmithGuild.DevTools
                 SmithingSafeActionService.RunSmithingSafeActionNowCommand,
                 SmithingRestPlanService.RunSmithingRestPlanNowCommand,
                 BlacksmithAutomationService.RunBlacksmithAutomationNowCommand,
+                BlacksmithingService.PlanCommand,
+                BlacksmithingService.RunCommand,
                 GuildLoopService.RunGuildLoopNowCommand,
                 CharacterDoctrineService.ShowCharacterDoctrineCommand,
                 AutoCharacterBuildService.ApplyAutoCharacterBuildCommand,

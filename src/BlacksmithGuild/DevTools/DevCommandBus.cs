@@ -7,6 +7,7 @@ using BlacksmithGuild.GuildLoop;
 using BlacksmithGuild.HorseMarket;
 using BlacksmithGuild.MapTrade;
 using BlacksmithGuild.Market;
+using BlacksmithGuild.Smithing;
 using BlacksmithGuild.TavernHeroes;
 using BlacksmithGuild.Trainer;
 using BlacksmithGuild.Treasury;
@@ -573,6 +574,7 @@ namespace BlacksmithGuild.DevTools
                 || commandName == MapTradeVanillaTradeDriver.ProbePackAnimalBuyNowCommand
                 || commandName == MapTradeVanillaTradeDriver.ProbeFoodBuyNowCommand
                 || commandName == SmithingSmeltService.RunWeaponSmeltNowCommand
+                || commandName == BlacksmithingService.RunCommand
                 || commandName == AutonomousGuildLoopService.RunAutonomousGuildLoopNowCommand;
         }
 
@@ -606,6 +608,7 @@ namespace BlacksmithGuild.DevTools
                 || commandName == MapTradeVanillaTradeDriver.ProbePackAnimalBuyNowCommand
                 || commandName == MapTradeVanillaTradeDriver.ProbeFoodBuyNowCommand
                 || commandName == SmithingSmeltService.RunWeaponSmeltNowCommand
+                || commandName == BlacksmithingService.RunCommand
                 || commandName == AutonomousGuildLoopService.RunAutonomousGuildLoopNowCommand;
         }
 
@@ -786,6 +789,14 @@ namespace BlacksmithGuild.DevTools
                     return BlacksmithAutomationService.LastWasGuardrailBlock
                         ? DevCommandResult.Blocked
                         : DevCommandResult.Failed;
+                case BlacksmithingService.PlanCommand:
+                    return BlacksmithingService.PlanNow(source: commandName)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Blocked;
+                case BlacksmithingService.RunCommand:
+                    return BlacksmithingService.RunNow(source: commandName)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Blocked;
                 case CharacterDoctrineService.ShowCharacterDoctrineCommand:
                     return CharacterDoctrineService.ShowDoctrineNow(source: commandName)
                         ? DevCommandResult.Success

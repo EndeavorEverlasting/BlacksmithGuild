@@ -105,6 +105,13 @@ Load only the smallest surface required by the active `.tbg` skill and workflow 
 - `docs/handoff/version-upgrade-sprint-emission.md` — dependency-aware handoff from findings to owner-lane sprints.
 - `artifacts/latest/version-upgrade-impact/` — generated result, report, source inventory, sprint packet, and issue draft.
 
+## Blacksmithing algorithm (Smelt, Forge, Refine)
+
+- `docs/conventions/blacksmithing-algorithm.md` — three-tab planner, stamina lock rule, target config and command boundary.
+- `src/BlacksmithGuild/Smithing/` — game-free planner (`BlacksmithingAlgorithm.cs`), policy/model (`BlacksmithingModels.cs`), targets config reader (`BlacksmithingConfig.cs`), campaign snapshot (`BlacksmithingStateBuilder.cs`), commands/runner/report (`BlacksmithingService.cs`).
+- `src/BlacksmithGuild/Forge/SmithingForgeApi.cs` — Forge-tab read-only reflection for quest orders, templates, smelt yields and stamina perks.
+- `PlanBlacksmithingNow` / `RunBlacksmithingNow` — read-only plan and bounded runner; report `BlacksmithGuild_BlacksmithingPlan.json`.
+
 ## Existing harness and state systems
 
 - `.tbg/harness/artifact-engines.registry.json` and `.tbg/workflows/local-artifact-engine.contract.json` — deterministic artifact parsing/routing.

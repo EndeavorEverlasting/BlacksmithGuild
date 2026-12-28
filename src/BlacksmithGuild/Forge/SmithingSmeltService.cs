@@ -5,6 +5,7 @@ using System.Text;
 using BlacksmithGuild.DevTools;
 using BlacksmithGuild.DevTools.Reporting;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.Core;
 using TaleWorlds.Library;
 
@@ -90,81 +91,7 @@ namespace BlacksmithGuild.Forge
                 }
 
                 var candidate = SmithingLootWeaponScanner.SelectBestCandidate();
-                if (candidate == null)
-                {
-                    LastBlockedReason = "no smeltable loot weapons in party";
-                    WriteExecutionJson(source, BuildBlockedResult(LastBlockedReason));
-                    return false;
-                }
-
-                var item = ResolveItem(candidate);
-                if (item == null)
-                {
-                    LastBlockedReason = "selected weapon item unavailable";
-                    WriteExecutionJson(source, BuildBlockedResult(LastBlockedReason));
-                    return false;
-                }
-
-                if (!SmithingStaminaReader.TrySetActiveCraftingHero(hero, out var setHeroDetail))
-                {
-                    LastBlockedReason = setHeroDetail ?? "SetActiveCraftingHero failed";
-                    WriteExecutionJson(source, BuildBlockedResult(LastBlockedReason));
-                    return false;
-                }
-
-                var weaponsBefore = SmithingLootWeaponScanner.CountSmeltableWeapons();
-                var ironBefore = SmithingPartyInventory.CountSmeltOutputs();
-                var charcoalBefore = SmithingPartyInventory.CountCharcoal();
-
-                if (!SmithingSmeltApi.TryInvokeSmeltWeapon(hero, item, out var invokeDetail))
-                {
-                    LastBlockedReason = invokeDetail ?? "smelt invocation failed";
-                    WriteExecutionJson(source, BuildBlockedResult(LastBlockedReason));
-                    return false;
-                }
-
-                var weaponsAfter = SmithingLootWeaponScanner.CountSmeltableWeapons();
-                var ironAfter = SmithingPartyInventory.CountSmeltOutputs();
-                var charcoalAfter = SmithingPartyInventory.CountCharcoal();
-                var success = weaponsAfter < weaponsBefore
-                    && (ironAfter > ironBefore || charcoalAfter > charcoalBefore);
-
-                var result = new SmithingSmeltExecutionResult
-                {
-                    WeaponItemId = candidate.ItemId,
-                    WeaponName = candidate.ItemName,
-                    WeaponsBefore = weaponsBefore,
-                    WeaponsAfter = weaponsAfter,
-                    IronBefore = ironBefore,
-                    IronAfter = ironAfter,
-                    CharcoalBefore = charcoalBefore,
-                    CharcoalAfter = charcoalAfter,
-                    ExecutionMethod = SmithingSmeltApi.LastMappedSignature ?? "DoSmelting",
-                    ActorName = ResolveActorLabel(grunt, hero),
-                    AttemptSuccess = success,
-                    Detail = invokeDetail
-                };
-
-                LastExecutionResult = result;
-                WriteExecutionJson(source, result);
-
-                DebugLogger.Test(
-                    $"[TBG FORGE] action=SmeltWeapon actor={result.ActorName} weapon={result.WeaponName} weaponsBefore={weaponsBefore} weaponsAfter={weaponsAfter} ironBefore={ironBefore} ironAfter={ironAfter}",
-                    showInGame: false);
-
-                if (success)
-                {
-                    InGameNotice.Success(
-                        ModDisplay.CompactLine("Weapon Smelt", $"{candidate.ItemName} smelted by {result.ActorName}."));
-                }
-                else
-                {
-                    LastBlockedReason = "smelt invoked but inventory delta not proven";
-                    InGameNotice.Warn(
-                        ModDisplay.CompactLine("Weapon Smelt", LastBlockedReason));
-                }
-
-                return success;
+                return TrySmeltCandidateNow(source, hero, candidate);
             }
             catch (Exception ex)
             {
@@ -173,6 +100,127 @@ namespace BlacksmithGuild.Forge
                 DebugLogger.Test($"[TBG SMITHING] RunWeaponSmeltNow failed: {ex.Message}", showInGame: false);
                 return false;
             }
+        }
+
+        /// <summary>Smelts one specific loot weapon with a specific hero (used by the multi-tab planner).</summary>
+        public static bool TrySmeltSpecificWeaponNow(Hero hero, string itemId, string source)
+        {
+            LastBlockedReason = null;
+            LastExecutionResult = null;
+
+            try
+            {
+                if (!GameSessionState.IsCampaignMapReady)
+                {
+                    LastBlockedReason = GameSessionState.GetCampaignMapBlockDetail();
+                    WriteExecutionJson(source, BuildBlockedResult(LastBlockedReason));
+                    return false;
+                }
+
+                if (hero == null)
+                {
+                    LastBlockedReason = "no smith worker available";
+                    WriteExecutionJson(source, BuildBlockedResult(LastBlockedReason));
+                    return false;
+                }
+
+                var candidate = SmithingLootWeaponScanner.EnumerateCandidates()
+                    .FirstOrDefault(entry => string.Equals(entry.ItemId, itemId, StringComparison.Ordinal));
+                if (candidate == null)
+                {
+                    LastBlockedReason = $"weapon {itemId} not found in smeltable loot";
+                    WriteExecutionJson(source, BuildBlockedResult(LastBlockedReason));
+                    return false;
+                }
+
+                return TrySmeltCandidateNow(source, hero, candidate);
+            }
+            catch (Exception ex)
+            {
+                LastBlockedReason = ex.Message;
+                WriteExecutionJson(source, BuildBlockedResult(LastBlockedReason));
+                DebugLogger.Test($"[TBG SMITHING] TrySmeltSpecificWeaponNow failed: {ex.Message}", showInGame: false);
+                return false;
+            }
+        }
+
+        private static bool TrySmeltCandidateNow(string source, Hero hero, SmithingLootWeaponCandidate candidate)
+        {
+            if (candidate == null)
+            {
+                LastBlockedReason = "no smeltable loot weapons in party";
+                WriteExecutionJson(source, BuildBlockedResult(LastBlockedReason));
+                return false;
+            }
+
+            var item = ResolveItem(candidate);
+            if (item == null)
+            {
+                LastBlockedReason = "selected weapon item unavailable";
+                WriteExecutionJson(source, BuildBlockedResult(LastBlockedReason));
+                return false;
+            }
+
+            if (!SmithingStaminaReader.TrySetActiveCraftingHero(hero, out var setHeroDetail))
+            {
+                LastBlockedReason = setHeroDetail ?? "SetActiveCraftingHero failed";
+                WriteExecutionJson(source, BuildBlockedResult(LastBlockedReason));
+                return false;
+            }
+
+            var weaponsBefore = SmithingLootWeaponScanner.CountSmeltableWeapons();
+            var ironBefore = SmithingPartyInventory.CountSmeltOutputs();
+            var charcoalBefore = SmithingPartyInventory.CountCharcoal();
+
+            if (!SmithingSmeltApi.TryInvokeSmeltWeapon(hero, item, out var invokeDetail))
+            {
+                LastBlockedReason = invokeDetail ?? "smelt invocation failed";
+                WriteExecutionJson(source, BuildBlockedResult(LastBlockedReason));
+                return false;
+            }
+
+            var weaponsAfter = SmithingLootWeaponScanner.CountSmeltableWeapons();
+            var ironAfter = SmithingPartyInventory.CountSmeltOutputs();
+            var charcoalAfter = SmithingPartyInventory.CountCharcoal();
+            var success = weaponsAfter < weaponsBefore
+                && (ironAfter > ironBefore || charcoalAfter > charcoalBefore);
+
+            var result = new SmithingSmeltExecutionResult
+            {
+                WeaponItemId = candidate.ItemId,
+                WeaponName = candidate.ItemName,
+                WeaponsBefore = weaponsBefore,
+                WeaponsAfter = weaponsAfter,
+                IronBefore = ironBefore,
+                IronAfter = ironAfter,
+                CharcoalBefore = charcoalBefore,
+                CharcoalAfter = charcoalAfter,
+                ExecutionMethod = SmithingSmeltApi.LastMappedSignature ?? "DoSmelting",
+                ActorName = hero.Name?.ToString() ?? "MainHero",
+                AttemptSuccess = success,
+                Detail = invokeDetail
+            };
+
+            LastExecutionResult = result;
+            WriteExecutionJson(source, result);
+
+            DebugLogger.Test(
+                $"[TBG FORGE] action=SmeltWeapon actor={result.ActorName} weapon={result.WeaponName} weaponsBefore={weaponsBefore} weaponsAfter={weaponsAfter} ironBefore={ironBefore} ironAfter={ironAfter}",
+                showInGame: false);
+
+            if (success)
+            {
+                InGameNotice.Success(
+                    ModDisplay.CompactLine("Weapon Smelt", $"{candidate.ItemName} smelted by {result.ActorName}."));
+            }
+            else
+            {
+                LastBlockedReason = "smelt invoked but inventory delta not proven";
+                InGameNotice.Warn(
+                    ModDisplay.CompactLine("Weapon Smelt", LastBlockedReason));
+            }
+
+            return success;
         }
 
         private static SmithingSmeltExecutionResult BuildBlockedResult(string reason)
@@ -202,12 +250,37 @@ namespace BlacksmithGuild.Forge
 
         private static Hero ResolveHero(SmithingWorkerProfile worker)
         {
-            if (worker?.IsMainHero == true)
+            if (worker == null)
+            {
+                return null;
+            }
+
+            if (worker.IsMainHero)
             {
                 return Hero.MainHero;
             }
 
-            return Hero.MainHero;
+            var party = MobileParty.MainParty;
+            if (party?.MemberRoster == null)
+            {
+                return null;
+            }
+
+            foreach (var element in party.MemberRoster.GetTroopRoster())
+            {
+                var hero = element.Character?.HeroObject;
+                if (hero == null)
+                {
+                    continue;
+                }
+
+                if (string.Equals(hero.Name?.ToString(), worker.Name, StringComparison.Ordinal))
+                {
+                    return hero;
+                }
+            }
+
+            return null;
         }
 
         private static string ResolveActorLabel(SmithingWorkerProfile worker, Hero hero)
