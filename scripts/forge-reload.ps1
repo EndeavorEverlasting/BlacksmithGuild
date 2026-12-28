@@ -509,7 +509,7 @@ $gateRequest = ([ordered]@{
             operatorIdle  = [bool]$idleReady
         }
     } | ConvertTo-Json -Depth 6 | ConvertFrom-Json)
-$gateDecision = Get-TbgInteropGateDecision $gateRequest
+$gateDecision = Get-TbgInteropGateDecision $gateRequest -LiveProbe
 $result.gate.state = [string](Get-Prop $gateDecision 'state')
 $result.gate.allowed = [bool](Get-Prop $gateDecision 'allowed')
 

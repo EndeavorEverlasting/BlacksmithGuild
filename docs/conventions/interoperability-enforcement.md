@@ -159,6 +159,10 @@ Request: `{"schema":"tbg.interop-gate.request/v1","lifecycle":"character-creatio
 
 Exit codes: `0` no hold (allowed decision or yield checkpoint; check `allowed`, `yield`, `state`); `1` invalid request; `2` `HOLD_*` or `HOLD_RECONCILE_UNKNOWN_EFFECT`; `3` `REJECTED_PREMATURE_TERMINATION`.
 
+### 7.1 Single enforcement point: live idle probe
+
+`Invoke-InteropGate.cmd` is the single enforcement point for every agent and lifecycle. By default the gate runs `Get-TbgLiveInteropProbe` (`scripts/tbg/TbgInterop.ps1`): it reads the real Windows operator input idle time through `Get-TbgOperatorIdleMs` and the live game activity from `BlacksmithGuild_Status.json` through `Get-TbgLiveGameActivityFromStatus`. For every game-session primitive (`CLICK`/`KEY`/other desktop input, `RGL_CONSOLE_TRANSPORT`, `SAVE_VERIFIED_CLOSE`, `RELOAD_MODS`, `RESTART_GAME`, `FORGE_STOP_FORCE`), the gate replaces caller-supplied `goalSet.operatorIdle`, desktop `observation.idle_ms`, and `gameContext` with these live values before it decides. An agent cannot pass `operatorIdle: true` or an old `idle_ms` to bypass the 3000 ms idle rule. Every decision carries a `liveProbe` block (`enforced`, `idleMs`, `operatorIdle`, `activity`, `checkedUtc`) as evidence. `-UseSuppliedObservation` is reserved for synthetic tests. Agents run the gate and obey its decision; they do not add separate idle checks or restate these rules.
+
 ## 8. Hook-up points and proof boundary
 
 The gate is referenced by `AGENTS.md`, the live-game computer-use contract, the execution-entry-points contract, the MoonWake adapter contract, `.githooks/pre-push`, and the `interoperability-enforcement` CI workflow. Validation covers static contracts, a policy truth table (including battle/dialogue/trade/crafting/inventory yields and disabled/grayed/dialogue-option holds), status-to-activity mapping from synthetic `BlacksmithGuild_Status.json` fixtures, synthetic host callbacks, and gate CLI fixtures for every lifecycle.

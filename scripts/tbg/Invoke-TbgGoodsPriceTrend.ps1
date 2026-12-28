@@ -1,4 +1,4 @@
-# TBG goods price trend tracker (rule TBG-GOODS-PRICE-TREND-001).
+﻿# TBG goods price trend tracker (rule TBG-GOODS-PRICE-TREND-001).
 # Ingests the mod goods price watch log into an append-only price ledger and builds a
 # deterministic goods price trend state (per-item time series, price/stock change, scarcity,
 # and campaign-wide phase) plus a Markdown report.

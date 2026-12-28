@@ -117,6 +117,7 @@ if ($null -ne $master) {
     Assert-True 'master contract operator entry' ([string]$master.operatorEntry -eq 'Invoke-InteropGate.cmd')
     Assert-True 'master contract policy library' ([string]$master.policyLibrary -eq 'scripts/tbg/TbgInterop.ps1')
     Assert-True 'master contract gate script' ([string]$master.gateScript -eq 'scripts/tbg/Invoke-TbgInteropGate.ps1')
+    Assert-True 'master contract single point of enforcement is live probe' ($master.singlePointOfEnforcement.liveProbe -eq $true -and [string]$master.singlePointOfEnforcement.syntheticOptOut -eq '-UseSuppliedObservation' -and $master.singlePointOfEnforcement.overridesCallerIdleClaims -eq $true)
     Assert-True 'master contract session guard' ([string]$master.sessionGuard.path -eq 'scripts/tbg/TbgSessionGuard.ps1')
     Assert-True 'master contract forbids automated game termination' ($master.sessionGuard.automatedGameTerminationAllowed -eq $false -and $master.sessionGuard.saveVerifiedCloseAllowed -eq $true)
     Assert-True 'master contract allows only save-verified close' ($master.globalInvariants.automationNeverClosesRunningGame -eq $false -and $master.globalInvariants.automatedCloseRequiresVerifiedSave -eq $true -and [string]$master.globalInvariants.saveVerifiedClosePrimitive -eq 'SAVE_VERIFIED_CLOSE' -and [string]$master.globalInvariants.saveVerifiedCloseEntry -eq 'ForgeReload.cmd')
@@ -949,10 +950,11 @@ $gateScript = Join-Path $RepoRoot 'scripts/tbg/Invoke-TbgInteropGate.ps1'
 $pwshPath = (Get-Process -Id $PID).Path
 if ([string]::IsNullOrWhiteSpace($pwshPath)) { $pwshPath = 'pwsh' }
 function Invoke-GateCli {
-    param([string]$Json)
+    param([string]$Json, [string[]]$ExtraArgs = @())
     $psi = [System.Diagnostics.ProcessStartInfo]::new()
     $psi.FileName = $pwshPath
     foreach ($a in @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $gateScript)) { $psi.ArgumentList.Add($a) }
+    foreach ($a in $ExtraArgs) { $psi.ArgumentList.Add($a) }
     $psi.WorkingDirectory = $RepoRoot
     $psi.UseShellExecute = $false
     $psi.RedirectStandardInput = $true
@@ -972,7 +974,7 @@ function Invoke-GateCli {
     try { $parsed = $out | ConvertFrom-Json -ErrorAction Stop } catch { }
     return [pscustomobject]@{ ExitCode = $proc.ExitCode; Out = $out; Err = $err; Json = $parsed }
 }
-$cli = Invoke-GateCli ((New-DesktopRequest) | ConvertTo-Json -Depth 6)
+$cli = Invoke-GateCli ((New-DesktopRequest) | ConvertTo-Json -Depth 6) -ExtraArgs @('-UseSuppliedObservation')
 Assert-True 'cli: desktop RESUME_CANDIDATE exits 0 with JSON state' ($cli.ExitCode -eq 0 -and $null -ne $cli.Json -and [string]$cli.Json.state -eq 'RESUME_CANDIDATE')
 $cli = Invoke-GateCli (([pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'campaign-map'; primitive = 'CLOSE_WINDOW' }) | ConvertTo-Json -Depth 4)
 Assert-True 'cli: hard-denied close exits 2 with HOLD_DESTRUCTIVE_PRIMITIVE_DENIED' ($cli.ExitCode -eq 2 -and $null -ne $cli.Json -and [string]$cli.Json.state -eq 'HOLD_DESTRUCTIVE_PRIMITIVE_DENIED')
@@ -980,6 +982,35 @@ $cli = Invoke-GateCli (([pscustomobject]@{ schema = 'tbg.interop-gate.request/v1
 Assert-True 'cli: premature closeout exits 3 with REJECTED_PREMATURE_TERMINATION' ($cli.ExitCode -eq 3 -and $null -ne $cli.Json -and [string]$cli.Json.state -eq 'REJECTED_PREMATURE_TERMINATION')
 $cli = Invoke-GateCli '{not json'
 Assert-True 'cli: malformed request exits 1 with HOLD_INVALID_REQUEST' ($cli.ExitCode -eq 1 -and $null -ne $cli.Json -and [string]$cli.Json.state -eq 'HOLD_INVALID_REQUEST')
+
+    # ---------------- Single enforcement point: live idle probe overrides caller claims ----------------
+    $liveIdleProbe = [pscustomobject]@{
+        schema = 'tbg.live-interop-probe/v1'; observed = $true; idleObserved = $true; idleMs = 5000; idleThresholdMs = 3000
+        operatorIdle = $true; activity = 'CAMPAIGN_MAP'; gameObserved = $true; gameContext = (New-GameContext -Activity 'CAMPAIGN_MAP'); checkedUtc = '2026-12-28T00:00:00Z'
+    }
+    $liveActiveProbe = [pscustomobject]@{
+        schema = 'tbg.live-interop-probe/v1'; observed = $true; idleObserved = $true; idleMs = 100; idleThresholdMs = 3000
+        operatorIdle = $false; activity = 'CAMPAIGN_MAP'; gameObserved = $true; gameContext = (New-GameContext -Activity 'CAMPAIGN_MAP'); checkedUtc = '2026-12-28T00:00:00Z'
+    }
+    $liveMissionProbe = [pscustomobject]@{
+        schema = 'tbg.live-interop-probe/v1'; observed = $true; idleObserved = $true; idleMs = 5000; idleThresholdMs = 3000
+        operatorIdle = $true; activity = 'MISSION'; gameObserved = $true; gameContext = (New-GameContext -Activity 'MISSION' -Mission $true); checkedUtc = '2026-12-28T00:00:00Z'
+    }
+    $claimedCloseReq = [pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'restart-reload'; primitive = 'SAVE_VERIFIED_CLOSE'; entryPoint = 'ForgeReload.cmd'; gameRunning = $false; goalSet = [pscustomobject]@{ operatorSaved = $true; operatorIdle = $true } }
+    $d = Get-TbgInteropGateDecision $claimedCloseReq -LiveProbe -LiveProbeResult $liveActiveProbe
+    Assert-State 'gate live probe: active operator overrides claimed idle and holds close' $d 'HOLD_OPERATOR_NOT_IDLE' 2
+    Assert-True 'gate live probe: decision records enforced live probe' ($null -ne $d.liveProbe -and $d.liveProbe.enforced -eq $true -and [long]$d.liveProbe.idleMs -eq 100)
+    $d = Get-TbgInteropGateDecision $claimedCloseReq -LiveProbe -LiveProbeResult $liveIdleProbe
+    Assert-State 'gate live probe: safe idle 5000 ms allows save-verified close' $d 'ALLOW_SAVE_VERIFIED_CLOSE' 0
+    $d = Get-TbgInteropGateDecision (New-DesktopRequest) -LiveProbe -LiveProbeResult $liveMissionProbe
+    Assert-State 'gate live probe: live battle activity overrides claimed safe context' $d 'YIELD_OPERATOR_IN_PROGRESS' 0
+    $d = Get-TbgInteropGateDecision (New-DesktopRequest -Lifecycle 'campaign-map' -Idle 5000) -LiveProbe -LiveProbeResult $liveActiveProbe
+    Assert-State 'gate live probe: active operator overrides claimed observation idle' $d 'WAIT_FOR_3000MS_IDLE' 0
+    Require-Match 'gate CLI defaults to live probe' (Get-Text 'scripts/tbg/Invoke-TbgInteropGate.ps1') 'LiveProbe:\(-not \$UseSuppliedObservation\)'
+    Require-Match 'gate CLI keeps synthetic opt-out' (Get-Text 'scripts/tbg/Invoke-TbgInteropGate.ps1') 'UseSuppliedObservation'
+    Require-Match 'ForgeReload gate uses live probe' (Get-Text 'scripts/forge-reload.ps1') 'Get-TbgInteropGateDecision \$gateRequest -LiveProbe'
+    Require-Match 'AGENTS names the single enforcement point' (Get-Text 'AGENTS.md') 'Single enforcement point'
+    Require-Match 'doc describes the live idle probe' (Get-Text 'docs/conventions/interoperability-enforcement.md') 'Get-TbgLiveInteropProbe'
 
     # ---------------- Regression guards: no human authorization file, save-verified close only ----------------
     $reloadSource = Get-Text 'scripts/forge-reload.ps1'

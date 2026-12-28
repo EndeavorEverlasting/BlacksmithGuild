@@ -68,6 +68,13 @@ $script:TbgInteropLifecycleTable = [ordered]@{
     'closeout-report' = @{ kind = 'closeout'; ownerDoc = 'docs/conventions/interoperability-enforcement.md'; interop = @('parent-objective-continuity') }
 }
 
+# Primitives that affect the shared live game session and therefore require the live
+# operator-idle probe at the single enforcement point (Invoke-InteropGate.cmd).
+$script:TbgInteropGameSessionPrimitives = @(
+    'CLICK', 'DOUBLE_CLICK', 'RIGHT_CLICK', 'KEY', 'HOTKEY', 'TYPE', 'PASTE', 'MOVE', 'SCROLL', 'DRAG', 'SEND_KEYS',
+    'RGL_CONSOLE_TRANSPORT', 'SAVE_VERIFIED_CLOSE', 'RELOAD_MODS', 'RESTART_GAME', 'FORGE_STOP_FORCE'
+)
+
 function Test-TbgInteropInt {
     param($Value)
     if ($null -eq $Value -or $Value -is [bool]) { return $false }
@@ -670,8 +677,65 @@ function New-TbgInteropGateDecision {
     return $decision
 }
 
+function Set-TbgInteropField {
+    param($Object, [string]$Name, $Value)
+    if ($null -eq $Object) { return }
+    if ($Object -is [System.Collections.IDictionary]) { $Object[$Name] = $Value; return }
+    $Object | Add-Member -NotePropertyName $Name -NotePropertyValue $Value -Force
+}
+
+function Get-TbgLiveInteropProbe {
+    # Single live enforcement probe: reads the real Windows operator idle time and the
+    # current game activity from BlacksmithGuild_Status.json. Read-only; no side effects.
+    if (-not (Get-Command Get-TbgOperatorIdleMs -ErrorAction SilentlyContinue)) {
+        $guardPath = Join-Path $PSScriptRoot 'TbgSessionGuard.ps1'
+        if (Test-Path -LiteralPath $guardPath) { . $guardPath }
+    }
+    $statusPath = $null
+    try {
+        $pathsScript = Join-Path $script:TbgInteropRepoRoot 'scripts/bannerlord-paths.ps1'
+        if (Test-Path -LiteralPath $pathsScript) {
+            . $pathsScript
+            $root = Get-BannerlordRootFromRepo -RepoRoot $script:TbgInteropRepoRoot
+            if ($root) {
+                $statusPath = Get-StatusJsonPath -BannerlordRoot $root
+                if ($statusPath -and -not (Test-Path -LiteralPath $statusPath -PathType Leaf)) {
+                    $fallback = Join-Path $root 'BlacksmithGuild_Status.json'
+                    if (Test-Path -LiteralPath $fallback -PathType Leaf) { $statusPath = $fallback }
+                }
+            }
+        }
+    }
+    catch { $statusPath = $null }
+    $idleMs = $null
+    try { if (Get-Command Get-TbgOperatorIdleMs -ErrorAction SilentlyContinue) { $idleMs = Get-TbgOperatorIdleMs } } catch { $idleMs = $null }
+    $activity = $null
+    try {
+        if (Get-Command Get-TbgLiveGameActivityFromStatus -ErrorAction SilentlyContinue) {
+            $activity = Get-TbgLiveGameActivityFromStatus -StatusPath $statusPath
+        }
+    }
+    catch { $activity = $null }
+    $idleObserved = ($null -ne $idleMs)
+    $idleReady = ($idleObserved -and [long]$idleMs -ge $script:TbgInteropIdleMs)
+    $gameObserved = ($null -ne $activity -and $activity.observed -eq $true)
+    return [pscustomobject]@{
+        schema          = 'tbg.live-interop-probe/v1'
+        observed        = ($idleObserved -and $gameObserved)
+        idleObserved    = $idleObserved
+        idleMs          = if ($idleObserved) { [long]$idleMs } else { $null }
+        idleThresholdMs = $script:TbgInteropIdleMs
+        operatorIdle    = $idleReady
+        activity        = if ($null -ne $activity) { [string]$activity.activity } else { 'UNKNOWN' }
+        gameObserved    = $gameObserved
+        gameContext     = $activity
+        statusPath      = $statusPath
+        checkedUtc      = [DateTime]::UtcNow.ToString('o')
+    }
+}
+
 function Get-TbgInteropGateDecision {
-    param($Request)
+    param($Request, [switch]$LiveProbe, $LiveProbeResult = $null)
     if ($null -eq $Request) { return (New-TbgInteropGateDecision '' '' 'HOLD_INVALID_REQUEST' 1 '' @('request is missing')) }
     $schema = [string](Get-TbgInteropField $Request 'schema')
     $lifecycle = ([string](Get-TbgInteropField $Request 'lifecycle')).Trim().ToLowerInvariant()
@@ -692,6 +756,70 @@ function Get-TbgInteropGateDecision {
     $operatorConfirmed = ((Get-TbgInteropField $Request 'operatorConfirmed') -eq $true)
     $gameRunning = ((Get-TbgInteropField $Request 'gameRunning') -eq $true)
     $extra = @{ lifecycleKind = [string]$config.kind; interopContracts = @($config.interop) }
+    $liveProbeContext = $null
+
+    # Single enforcement point: when -LiveProbe is set (the Invoke-InteropGate.cmd default),
+    # the gate ignores caller-supplied idle and game-screen claims for game-session primitives
+    # and probes the real operator input idle and the live game status itself.
+    if ($LiveProbe) {
+        $probe = if ($null -ne $LiveProbeResult) { $LiveProbeResult } else { Get-TbgLiveInteropProbe }
+        $probeIdleMs = $null
+        $probeIdleObserved = $false
+        $probeGameObserved = $false
+        $probeActivity = 'UNKNOWN'
+        $probeGameContext = $null
+        if ($null -ne $probe) {
+            $idleValue = Get-TbgInteropField $probe 'idleMs'
+            $probeIdleObserved = ((Get-TbgInteropField $probe 'idleObserved') -eq $true) -and ($null -ne $idleValue)
+            if ($probeIdleObserved) { $probeIdleMs = [long]$idleValue }
+            $probeGameObserved = ((Get-TbgInteropField $probe 'gameObserved') -eq $true)
+            $probeActivity = [string](Get-TbgInteropField $probe 'activity')
+            $probeGameContext = Get-TbgInteropField $probe 'gameContext'
+        }
+        $probeOperatorIdle = ($probeIdleObserved -and $probeIdleMs -ge $script:TbgInteropIdleMs)
+        $extra['liveProbe'] = [ordered]@{
+            enforced        = $true
+            observed        = (($null -ne $probe) -and ((Get-TbgInteropField $probe 'observed') -eq $true))
+            idleObserved    = $probeIdleObserved
+            idleMs          = $probeIdleMs
+            idleThresholdMs = $script:TbgInteropIdleMs
+            operatorIdle    = $probeOperatorIdle
+            activity        = $probeActivity
+            gameObserved    = $probeGameObserved
+            checkedUtc      = if ($null -ne $probe) { [string](Get-TbgInteropField $probe 'checkedUtc') } else { '' }
+        }
+        if ($script:TbgInteropGameSessionPrimitives -contains $primitive) {
+            $idle = [bool]$probeOperatorIdle
+            $liveProbeContext = $probeGameContext
+            if ($script:TbgInteropDesktopEffectPrimitives -contains $primitive) {
+                Set-TbgInteropField $Request 'gameContext' $probeGameContext
+                $reqNowMs = Get-TbgInteropField $Request 'nowMs'
+                if (-not (Test-TbgInteropInt $reqNowMs)) { $reqNowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+                $sessionRef = [string](Get-TbgInteropField $Request 'sessionRef')
+                $existingObs = Get-TbgInteropField $Request 'observation'
+                $epoch = 1
+                if ($null -ne $existingObs) {
+                    $existingEpoch = Get-TbgInteropField $existingObs 'input_epoch'
+                    if (Test-TbgInteropInt $existingEpoch) { $epoch = [long]$existingEpoch }
+                }
+                if ([string]::IsNullOrWhiteSpace($sessionRef) -and $null -ne $existingObs) {
+                    $sessionRef = [string](Get-TbgInteropField $existingObs 'session_ref')
+                }
+                if ([string]::IsNullOrWhiteSpace($sessionRef)) { $sessionRef = 'live-session' }
+                Set-TbgInteropField $Request 'sessionRef' $sessionRef
+                Set-TbgInteropField $Request 'nowMs' ([long]$reqNowMs)
+                $liveObservation = [pscustomobject]@{
+                    session_ref   = $sessionRef
+                    sampled_ms    = [long]$reqNowMs
+                    input_epoch   = $epoch
+                    idle_ms       = if ($null -ne $probeIdleMs) { [long]$probeIdleMs } else { 0 }
+                    session_state = 'ACTIVE'
+                    operator_hold = $false
+                }
+                Set-TbgInteropField $Request 'observation' $liveObservation
+            }
+        }
+    }
 
     if ($primitive -eq 'RGL_CONSOLE_TRANSPORT') {
         $routeDecision = Get-TbgRglConsoleTransportDecision -ConsoleRoute (Get-TbgInteropField $Request 'consoleRoute')
@@ -703,6 +831,14 @@ function Get-TbgInteropGateDecision {
 
     # Restart and save-verified close are gated by save verification, 3000 ms operator idle,
     # and safe game activity only. There is no human authorization file and no goal-set gate.
+    if ($LiveProbe -and $gameRunning -and ($primitive -in @('SAVE_VERIFIED_CLOSE', 'RELOAD_MODS', 'RESTART_GAME', 'FORGE_STOP_FORCE'))) {
+        $liveContextDecision = Get-TbgLiveGameContextDecision -GameContext $liveProbeContext -Lifecycle $lifecycle
+        if ($liveContextDecision.state -ne 'GAME_CONTEXT_SAFE') {
+            $contextYield = $script:TbgInteropYieldDispositions -contains $liveContextDecision.state
+            $contextExit = if ($contextYield) { 0 } else { [int]$liveContextDecision.exitCode }
+            return (New-TbgInteropGateDecision $lifecycle $primitive $liveContextDecision.state $contextExit $false @("live game activity: $($liveContextDecision.state)") $extra)
+        }
+    }
     $hostDecision = Get-TbgHostEffectDecision -Lifecycle $lifecycle -Primitive $primitive -OperatorSaved $saved -OperatorIdle $idle -EntryPoint $entryPoint -EmergencyAuthority $emergency -OperatorConfirmed $operatorConfirmed -GameRunning $gameRunning
     if ($hostDecision.classified) {
         $reasons = @()

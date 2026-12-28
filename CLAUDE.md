@@ -60,6 +60,8 @@ Do not paste large stale handoffs into the prompt when the skill and workflow co
 
 ## Runtime boundary
 
+Before any game-session effect (reload/close, launch, desktop input, console transport), run `Invoke-InteropGate.cmd` and obey its decision. It is the single enforcement point: it checks the operator's live idle time and the current game screen itself. Do not add separate idle checks.
+
 Do not launch Bannerlord, run `ForgeReboot.cmd`, click the launcher, write command inbox files, mutate saves, or modify gameplay behavior unless the active workflow contract explicitly allows it.
 
 If any command assumes Bannerlord should not be running, run the repo's ForgeStop step first.

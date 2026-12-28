@@ -1,10 +1,14 @@
 ﻿#!/usr/bin/env pwsh
 # TBG interoperability gate CLI. Pure decision: never clicks, closes, launches, or mutates anything.
+# Single enforcement point: by default the gate probes the real operator idle time and the
+# live game activity itself and ignores caller-supplied idle/game-screen claims for game-session
+# primitives. -UseSuppliedObservation is only for synthetic tests.
 [CmdletBinding()]
 param(
     [string]$RequestJson = '',
     [string]$RequestFile = '',
-    [string]$OutputPath = ''
+    [string]$OutputPath = '',
+    [switch]$UseSuppliedObservation
 )
 
 Set-StrictMode -Version Latest
@@ -48,4 +52,4 @@ try {
 catch {
     Write-GateDecision (New-TbgInteropGateDecision '' '' 'HOLD_INVALID_REQUEST' 1 '' @("request JSON could not be parsed: $($_.Exception.Message)"))
 }
-Write-GateDecision (Get-TbgInteropGateDecision -Request $request)
+Write-GateDecision (Get-TbgInteropGateDecision -Request $request -LiveProbe:(-not $UseSuppliedObservation))

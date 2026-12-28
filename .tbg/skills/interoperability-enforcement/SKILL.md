@@ -5,6 +5,8 @@ description: Enforce the MoonWake-standard interoperability contracts across all
 
 # Skill: interoperability-enforcement
 
+**Single enforcement point:** `Invoke-InteropGate.cmd` (`scripts/tbg/Invoke-TbgInteropGate.ps1`) is the one gate every agent runs before a game-session effect. By default it probes the real operator input idle time (3000 ms threshold) and the live game status itself, and it ignores caller-supplied idle or game-screen claims for game-session primitives. `-UseSuppliedObservation` exists only for synthetic tests. Run the gate and obey its decision: `allowed=false` / `yield=true` means wait and rerun; `HOLD_*` (exit 2) means do not act and do not sidestep. Do not add a separate idle check.
+
 ## Use when
 
 - Any TBG lifecycle acts on the shared desktop, the game or launcher window, or the game session (launcher start, launcher dialogs, New Campaign, character creation, campaign map, menus, stop, restart).

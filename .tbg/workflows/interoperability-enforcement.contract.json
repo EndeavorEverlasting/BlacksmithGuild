@@ -10,6 +10,16 @@
   "operatorEntry": "Invoke-InteropGate.cmd",
   "gateScript": "scripts/tbg/Invoke-TbgInteropGate.ps1",
   "policyLibrary": "scripts/tbg/TbgInterop.ps1",
+  "singlePointOfEnforcement": {
+    "entry": "Invoke-InteropGate.cmd",
+    "script": "scripts/tbg/Invoke-TbgInteropGate.ps1",
+    "function": "Get-TbgInteropGateDecision -LiveProbe",
+    "liveProbe": true,
+    "idleThresholdMs": 3000,
+    "overridesCallerIdleClaims": true,
+    "syntheticOptOut": "-UseSuppliedObservation",
+    "rule": "Invoke-InteropGate.cmd is the single enforcement point for every agent and lifecycle. Unless a synthetic test passes -UseSuppliedObservation, the gate probes the real Windows operator idle time and the live BlacksmithGuild_Status.json activity itself and replaces caller-supplied idle and game-screen claims for game-session primitives before deciding."
+  },
   "purpose": "Enforce the MoonWake interoperability standard across every TBG lifecycle: operator-first cooperative idle arbitration, host-effect boundary, per-primitive window admission, hard-denied close/destructive primitives, parent-objective continuity, closeout refusal, the RGL console overlay ban (internal transport only, started from the TBG console, closed after every command), and gameplay-state/UI-affordance admission (yield for battles, dialogue, trade, crafting, inventory; activate only a visible enabled control from the current screen; never click a disabled/grayed item; never select an NPC dialogue option). One deterministic gate decides; no lifecycle invents its own rule.",
   "consoleOverlayPolicy": {
     "schema": "tbg.console-overlay-policy/v1",
