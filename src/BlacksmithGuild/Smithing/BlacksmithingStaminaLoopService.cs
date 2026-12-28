@@ -1,0 +1,1676 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using BlacksmithGuild.DevTools;
+using BlacksmithGuild.DevTools.Assistive;
+using BlacksmithGuild.DevTools.Reporting;
+using BlacksmithGuild.Forge;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.CampaignBehaviors;
+using TaleWorlds.CampaignSystem.CharacterDevelopment;
+using TaleWorlds.CampaignSystem.GameMenus;
+using TaleWorlds.CampaignSystem.GameState;
+using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Settlements;
+using TaleWorlds.Core;
+using TaleWorlds.Library;
+
+namespace BlacksmithGuild.Smithing
+{
+    /// <summary>
+    /// Measures real blacksmithing-stamina recovery while the party waits in a town, and runs a
+    /// continuous smithing loop that rests in the town wait menu (fast-forward, hourly recovery)
+    /// until the earliest smith can act, then executes executable blacksmithing steps through
+    /// <see cref="BlacksmithingService"/>. All waits go through the vanilla town wait menu
+    /// (GameMenu.SwitchToMenu("town_wait_menus")) and return to the town menu when done.
+    /// </summary>
+    public static class BlacksmithingStaminaLoopService
+    {
+        public const string LoopCommand = "RunBlacksmithingLoopNow";
+        public const string AbortLoopCommand = "AbortBlacksmithingLoopNow";
+        public const string MeasureCommand = "MeasureStaminaRegenNow";
+        public const string LoopReportFileName = "BlacksmithGuild_BlacksmithingLoop.json";
+        public const string ProbeReportFileName = "BlacksmithGuild_StaminaRegenProbe.json";
+
+        private const string TownMenuId = "town";
+        private const string TownWaitMenuId = "town_wait_menus";
+        private const float ProbeMaxCampaignHours = 96f;
+        private const float ProbeMaxRealSeconds = 420f;
+        private const float LoopWaitMaxRealSeconds = 180f;
+        private const float LoopWaitMaxCampaignHours = 48f;
+        private const float LoopTravelMaxRealSeconds = 300f;
+        private const double HeroReadThrottleMs = 50;
+        private const int LoopMaxConsecutiveRunFailures = 3;
+
+        private enum RunMode
+        {
+            None,
+            Probe,
+            Loop
+        }
+
+        private enum LoopPhase
+        {
+            Idle,
+            Resolve,
+            Travel,
+            Decide,
+            Run,
+            Wait,
+            Done
+        }
+
+        private static RunMode _mode = RunMode.None;
+        private static LoopPhase _phase = LoopPhase.Idle;
+        private static string _source;
+        private static string _status = "Idle";
+        private static string _detail;
+        private static DateTime _startedUtc;
+        private static DateTime _completedUtc;
+
+        private static List<HeroSample> _heroCache = new List<HeroSample>();
+        private static DateTime _heroCacheUtc = DateTime.MinValue;
+
+        // Probe state.
+        private static DateTime _probeWaitStartUtc;
+        private static float _probeStartCampaignHours;
+        private static int _lastProbeHourIndex = int.MinValue;
+        private static readonly List<HeroRunInfo> _probeHeroes = new List<HeroRunInfo>();
+        private static readonly List<ProbeSample> _probeSamples = new List<ProbeSample>();
+        private static readonly Dictionary<string, int> _lastSampleStamina = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        // Loop state.
+        private static int _cycles;
+        private static int _totalActions;
+        private static int _runFailures;
+        private static int _waitCount;
+        private static string _lastRunDetail;
+        private static readonly List<WaitRecord> _waits = new List<WaitRecord>();
+        private static readonly List<RunRecord> _runs = new List<RunRecord>();
+        private static bool _waitActive;
+        private static DateTime _waitStartedUtc;
+        private static float _waitStartCampaignHours;
+        private static int _waitTargetHours;
+        private static int _waitLockThreshold = 10;
+        private static readonly Dictionary<string, int> _waitStartStamina = new Dictionary<string, int>(StringComparer.Ordinal);
+        private static Settlement _travelTarget;
+        private static string _targetSettlementName;
+        private static DateTime _travelStartedUtc;
+        private static DateTime _lastTravelAttemptUtc = DateTime.MinValue;
+        private static int _travelAttempts;
+
+        public static string LastFailReason { get; private set; }
+
+        public static bool IsRunning => _mode != RunMode.None;
+
+        public static bool IsWaiting => _waitActive;
+
+        public static string LoopReportPath => Path.Combine(BasePath.Name, LoopReportFileName);
+
+        public static string ProbeReportPath => Path.Combine(BasePath.Name, ProbeReportFileName);
+
+        // ------------------------------------------------------------------
+        // Command entry points
+        // ------------------------------------------------------------------
+
+        public static bool StartLoopNow(string source = LoopCommand)
+        {
+            LastFailReason = null;
+            GameSessionState.Refresh();
+
+            if (_mode != RunMode.None)
+            {
+                LastFailReason = "a stamina loop or measurement is already running";
+                InGameNotice.Blocked(ModDisplay.CompactLine("Blacksmith Loop", LastFailReason));
+                ForgeStatus.SetTest(LoopCommand, "BLOCKED", LastFailReason);
+                return false;
+            }
+
+            if (Campaign.Current == null || Hero.MainHero == null || MobileParty.MainParty == null)
+            {
+                LastFailReason = "campaign is not ready; load a save first";
+                ForgeStatus.SetTest(LoopCommand, "BLOCKED", LastFailReason);
+                return false;
+            }
+
+            if (GameSessionState.IsMissionActiveForTrace())
+            {
+                LastFailReason = "mission active";
+                ForgeStatus.SetTest(LoopCommand, "BLOCKED", LastFailReason);
+                return false;
+            }
+
+            ResetLoopState();
+            _mode = RunMode.Loop;
+            _phase = LoopPhase.Resolve;
+            _source = source;
+            _status = "Running";
+            _startedUtc = DateTime.UtcNow;
+            _completedUtc = default(DateTime);
+            _detail = "starting: resolving nearest smithy town";
+            WriteLoopReport();
+            ForgeStatus.SetTest(LoopCommand, "PASS");
+            InGameNotice.Info(ModDisplay.CompactLine("Blacksmith Loop", "started; going to the nearest smithy town."));
+            DebugLogger.Test("[TBG LOOP] start source=" + source, showInGame: false);
+            return true;
+        }
+
+        public static bool AbortNow(string source = AbortLoopCommand)
+        {
+            if (_mode == RunMode.None)
+            {
+                InGameNotice.Info(ModDisplay.CompactLine("Blacksmith Loop", "no loop active."));
+                ForgeStatus.SetTest(AbortLoopCommand, "PASS", "no loop active");
+                return true;
+            }
+
+            var was = _mode;
+            StopSettlementWait();
+            if (was == RunMode.Probe)
+            {
+                _status = "Aborted";
+                _detail = "aborted by " + source;
+                _completedUtc = DateTime.UtcNow;
+                _mode = RunMode.None;
+                WriteProbeReport();
+            }
+            else
+            {
+                _status = "Aborted";
+                _detail = "aborted by " + source;
+                _completedUtc = DateTime.UtcNow;
+                _mode = RunMode.None;
+                _phase = LoopPhase.Done;
+                WriteLoopReport();
+            }
+
+            ForgeStatus.SetTest(AbortLoopCommand, "PASS", _detail);
+            InGameNotice.Blocked(ModDisplay.CompactLine("Blacksmith Loop", "aborted."));
+            DebugLogger.Test("[TBG LOOP] aborted source=" + source, showInGame: false);
+            return true;
+        }
+
+        public static bool StartProbeNow(string source = MeasureCommand)
+        {
+            LastFailReason = null;
+            GameSessionState.Refresh();
+
+            if (_mode != RunMode.None)
+            {
+                LastFailReason = "a stamina loop or measurement is already running";
+                ForgeStatus.SetTest(MeasureCommand, "BLOCKED", LastFailReason);
+                return false;
+            }
+
+            var party = MobileParty.MainParty;
+            var settlement = party?.CurrentSettlement;
+            if (Campaign.Current == null || Hero.MainHero == null || party == null || settlement == null || !settlement.IsTown)
+            {
+                LastFailReason = "be inside a town with the town menu open to measure stamina recovery";
+                ForgeStatus.SetTest(MeasureCommand, "BLOCKED", LastFailReason);
+                return false;
+            }
+
+            var menuId = GetCurrentMenuId();
+            if (menuId != TownMenuId && menuId != TownWaitMenuId)
+            {
+                LastFailReason = "open the town menu first (current menu=" + (menuId ?? "none") + ")";
+                ForgeStatus.SetTest(MeasureCommand, "BLOCKED", LastFailReason);
+                return false;
+            }
+
+            var heroes = ReadHeroes(force: true);
+            if (heroes.Count == 0)
+            {
+                LastFailReason = "no party hero stamina available";
+                ForgeStatus.SetTest(MeasureCommand, "BLOCKED", LastFailReason);
+                return false;
+            }
+
+            ResetProbeState();
+            _mode = RunMode.Probe;
+            _source = source;
+            _status = "Running";
+            _startedUtc = DateTime.UtcNow;
+            _detail = "measuring stamina recovery while waiting in " + SafeSettlementName(settlement);
+
+            if (menuId == TownMenuId)
+            {
+                if (!TryStartTownWait(out var startDetail))
+                {
+                    _mode = RunMode.None;
+                    _status = "Blocked";
+                    LastFailReason = "cannot start town wait: " + startDetail;
+                    ForgeStatus.SetTest(MeasureCommand, "BLOCKED", LastFailReason);
+                    return false;
+                }
+            }
+            else
+            {
+                _waitActive = true;
+                _waitStartedUtc = DateTime.UtcNow;
+                _waitStartCampaignHours = ReadCampaignHours();
+            }
+
+            _probeWaitStartUtc = DateTime.UtcNow;
+            _probeStartCampaignHours = ReadCampaignHours();
+            foreach (var hero in heroes)
+            {
+                _probeHeroes.Add(new HeroRunInfo
+                {
+                    Name = hero.Name,
+                    IsMainHero = hero.IsMainHero,
+                    CraftingSkill = hero.CraftingSkill,
+                    MaxStamina = hero.MaxStamina,
+                    StaminaStart = hero.Stamina,
+                    StaminaKnown = hero.StaminaKnown,
+                    DoubleRefresh = hero.DoubleRefresh,
+                    StaminaPerkOwned = hero.StaminaPerkOwned,
+                    StaminaPerkBonus = hero.StaminaPerkBonus,
+                    NativeHourlyRate = hero.NativeHourlyRate,
+                    BaseHourlyRate = hero.BaseHourlyRate,
+                    FormulaHourlyRate = hero.FormulaHourlyRate,
+                    FullObservedHours = hero.StaminaKnown && hero.Stamina >= hero.MaxStamina ? 0f : -1f,
+                    FullObservedRealSeconds = hero.StaminaKnown && hero.Stamina >= hero.MaxStamina ? 0f : -1f,
+                    FullObservedUtc = hero.StaminaKnown && hero.Stamina >= hero.MaxStamina ? DateTime.UtcNow.ToString("o") : null
+                });
+            }
+
+            RecordProbeSample(heroes, _probeStartCampaignHours, 0f, DateTime.UtcNow);
+            WriteProbeReport();
+            ForgeStatus.SetTest(MeasureCommand, "PASS");
+            InGameNotice.Info(ModDisplay.CompactLine("Stamina Probe", "measuring hourly recovery while waiting in " + SafeSettlementName(settlement) + "."));
+            DebugLogger.Test("[TBG PROBE] start source=" + source + " heroes=" + heroes.Count, showInGame: false);
+            return true;
+        }
+
+        // ------------------------------------------------------------------
+        // Tick driver (called every frame while a campaign is active)
+        // ------------------------------------------------------------------
+
+        public static void OnRealtimeTick()
+        {
+            if (_mode == RunMode.None)
+            {
+                return;
+            }
+
+            try
+            {
+                if (Campaign.Current == null)
+                {
+                    if (_mode == RunMode.Probe)
+                    {
+                        FinishProbe("Blocked", "campaign unavailable");
+                    }
+                    else
+                    {
+                        FinishLoop("Blocked", "campaign unavailable");
+                    }
+
+                    return;
+                }
+
+                var now = DateTime.UtcNow;
+                if (_mode == RunMode.Probe)
+                {
+                    TickProbe(now);
+                }
+                else
+                {
+                    TickLoop(now);
+                }
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test("[TBG LOOP] tick exception: " + ex, showInGame: false);
+                if (_mode == RunMode.Probe)
+                {
+                    FinishProbe("Blocked", "exception: " + ex.Message);
+                }
+                else
+                {
+                    FinishLoop("Blocked", "exception: " + ex.Message);
+                }
+            }
+        }
+
+        private static void TickProbe(DateTime now)
+        {
+            var heroes = ReadHeroes(force: false);
+            if (heroes.Count == 0)
+            {
+                FinishProbe("Blocked", "no party hero stamina available");
+                return;
+            }
+
+            if (!EnsureWaitRunning(out var waitDetail))
+            {
+                FinishProbe("Blocked", "wait interrupted: " + waitDetail);
+                return;
+            }
+
+            var hours = ReadCampaignHours();
+            var realSeconds = (float)(now - _probeWaitStartUtc).TotalSeconds;
+            var hourIndex = (int)Math.Floor(hours - _probeStartCampaignHours);
+            var staminaChanged = StaminaChanged(heroes);
+            if (hourIndex != _lastProbeHourIndex || staminaChanged)
+            {
+                RecordProbeSample(heroes, hours, realSeconds, now);
+                WriteProbeReport();
+            }
+
+            var allFull = true;
+            foreach (var hero in heroes)
+            {
+                if (hero.StaminaKnown && hero.Stamina < hero.MaxStamina)
+                {
+                    allFull = false;
+                    break;
+                }
+            }
+
+            if (allFull)
+            {
+                var elapsedHours = hours - _probeStartCampaignHours;
+                FinishProbe(
+                    "Complete",
+                    $"all party smiths at 100%: hours={elapsedHours.ToString("0.##", CultureInfo.InvariantCulture)} realSeconds={realSeconds.ToString("0.##", CultureInfo.InvariantCulture)}");
+                return;
+            }
+
+            if (realSeconds > ProbeMaxRealSeconds || (hours - _probeStartCampaignHours) > ProbeMaxCampaignHours)
+            {
+                FinishProbe(
+                    "Timeout",
+                    $"realSeconds={realSeconds.ToString("0.##", CultureInfo.InvariantCulture)} campaignHours={(hours - _probeStartCampaignHours).ToString("0.##", CultureInfo.InvariantCulture)}");
+            }
+        }
+
+        private static void TickLoop(DateTime now)
+        {
+            switch (_phase)
+            {
+                case LoopPhase.Resolve:
+                    TickLoopResolve(now);
+                    break;
+                case LoopPhase.Travel:
+                    TickLoopTravel(now);
+                    break;
+                case LoopPhase.Decide:
+                    TickLoopDecide(now);
+                    break;
+                case LoopPhase.Run:
+                    TickLoopRun(now);
+                    break;
+                case LoopPhase.Wait:
+                    TickLoopWait(now);
+                    break;
+                default:
+                    FinishLoop("Blocked", "unexpected loop phase " + _phase);
+                    break;
+            }
+        }
+
+        private static void TickLoopResolve(DateTime now)
+        {
+            var party = MobileParty.MainParty;
+            if (party == null)
+            {
+                FinishLoop("Blocked", "main party unavailable");
+                return;
+            }
+
+            var settlement = party.CurrentSettlement;
+            if (settlement != null)
+            {
+                if (!settlement.IsTown)
+                {
+                    var steps = new List<AssistiveTravelStep>();
+                    bool attempted;
+                    bool succeeded;
+                    string leaveReason;
+                    if (!SettlementLeaveHelper.TryLeaveTown(steps, out attempted, out succeeded, out leaveReason))
+                    {
+                        FinishLoop("Blocked", "cannot leave " + SafeSettlementName(settlement) + ": " + (leaveReason ?? "leave failed"));
+                        return;
+                    }
+
+                    _detail = "left " + SafeSettlementName(settlement) + "; traveling to nearest smithy town";
+                    WriteLoopReport();
+                    return;
+                }
+
+                var menuId = GetCurrentMenuId();
+                if (menuId == TownMenuId)
+                {
+                    _phase = LoopPhase.Decide;
+                    return;
+                }
+
+                try
+                {
+                    GameMenu.SwitchToMenu(TownMenuId);
+                }
+                catch (Exception ex)
+                {
+                    FinishLoop("Blocked", "cannot open town menu: " + ex.Message);
+                }
+
+                return;
+            }
+
+            if (GameSessionState.IsMapMenuOpen)
+            {
+                FinishLoop("Blocked", "map menu open (" + (GetCurrentMenuId() ?? "unknown") + "); close it or leave the settlement first");
+                return;
+            }
+
+            var target = FindNearestTown(party);
+            if (target == null)
+            {
+                FinishLoop("Blocked", "no town with a smithy was found");
+                return;
+            }
+
+            if (!TryStartTravelToTown(target, now, out var travelDetail))
+            {
+                FinishLoop("Blocked", travelDetail ?? "travel start failed");
+                return;
+            }
+
+            _phase = LoopPhase.Travel;
+            _detail = "traveling to nearest smithy town " + _targetSettlementName;
+            WriteLoopReport();
+            InGameNotice.Info(ModDisplay.CompactLine("Blacksmith Loop", "heading to nearest smithy town " + _targetSettlementName + "."));
+            DebugLogger.Test("[TBG LOOP] travel to " + _targetSettlementName + " detail=" + travelDetail, showInGame: false);
+        }
+
+        private static bool TryStartTravelToTown(Settlement target, DateTime now, out string detail)
+        {
+            detail = null;
+            if (target == null)
+            {
+                detail = "no travel target";
+                return false;
+            }
+
+            if (!AutoTravelService.TryStartTravelToSettlement(target, LoopCommand, out detail, null))
+            {
+                detail = "travel to " + SafeSettlementName(target) + " failed: " + (detail ?? AutoTravelService.LastFailReason ?? "unknown");
+                return false;
+            }
+
+            _travelTarget = target;
+            _targetSettlementName = SafeSettlementName(target);
+            _travelStartedUtc = now;
+            _lastTravelAttemptUtc = now;
+            _travelAttempts++;
+            CampaignClockResumeHelper.EnsureClockRunning(LoopCommand);
+            try
+            {
+                Campaign.Current.TimeControlMode = CampaignTimeControlMode.UnstoppableFastForward;
+            }
+            catch
+            {
+            }
+
+            return true;
+        }
+
+        private static void TickLoopTravel(DateTime now)
+        {
+            var party = MobileParty.MainParty;
+            if (party == null)
+            {
+                FinishLoop("Blocked", "main party unavailable");
+                return;
+            }
+
+            var settlement = party.CurrentSettlement;
+            if (settlement != null)
+            {
+                _phase = LoopPhase.Resolve;
+                _detail = "arrived at " + SafeSettlementName(settlement);
+                WriteLoopReport();
+                return;
+            }
+
+            if (GameSessionState.IsMapMenuOpen)
+            {
+                FinishLoop("Blocked", "travel interrupted by menu '" + (GetCurrentMenuId() ?? "unknown") + "'");
+                return;
+            }
+
+            if (_travelTarget == null)
+            {
+                _phase = LoopPhase.Resolve;
+                return;
+            }
+
+            if ((now - _travelStartedUtc).TotalSeconds > LoopTravelMaxRealSeconds)
+            {
+                FinishLoop("Blocked", "travel to " + _targetSettlementName + " timed out");
+                return;
+            }
+
+            if (!AutoTravelService.HasActiveRoute || AutoTravelService.ActiveRouteDestination != _travelTarget)
+            {
+                if ((now - _lastTravelAttemptUtc).TotalMilliseconds < 1500)
+                {
+                    return;
+                }
+
+                if (!TryStartTravelToTown(_travelTarget, now, out var detail))
+                {
+                    var reason = detail ?? "travel retry failed";
+                    if (reason.IndexOf("hostile", StringComparison.OrdinalIgnoreCase) >= 0
+                        || reason.IndexOf("blocked", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        FinishLoop("Blocked", reason);
+                        return;
+                    }
+
+                    _detail = "travel retry " + _travelAttempts + ": " + reason;
+                    _lastTravelAttemptUtc = now;
+                    WriteLoopReport();
+                    return;
+                }
+            }
+
+            if (Campaign.Current.TimeControlMode == CampaignTimeControlMode.Stop)
+            {
+                CampaignClockResumeHelper.EnsureClockRunning(LoopCommand);
+            }
+
+            if (Campaign.Current.TimeControlMode == CampaignTimeControlMode.StoppablePlay
+                || Campaign.Current.TimeControlMode == CampaignTimeControlMode.UnstoppablePlay)
+            {
+                try
+                {
+                    Campaign.Current.TimeControlMode = CampaignTimeControlMode.UnstoppableFastForward;
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        private static void TickLoopDecide(DateTime now)
+        {
+            var config = BlacksmithingConfig.Load(Path.Combine(BasePath.Name, BlacksmithingConfig.ConfigFileName));
+            var state = BlacksmithingStateBuilder.Build(config, out var stateDetail);
+            if (state.Heroes.Count == 0)
+            {
+                FinishLoop("Blocked", stateDetail ?? "no party hero stamina available");
+                return;
+            }
+
+            var policy = state.Policy ?? new BlacksmithingPolicy();
+            _waitLockThreshold = policy.StaminaLockThreshold;
+            var plan = BlacksmithingAlgorithm.Plan(state, executableOnly: true);
+            var canAct = state.Heroes.Any(h => h.StaminaKnown && policy.CanSpend(h.Stamina));
+            var hasStep = plan.Steps.Any(s => s.ExecutionSupported);
+
+            if (canAct && hasStep)
+            {
+                _phase = LoopPhase.Run;
+                TickLoopRun(now);
+                return;
+            }
+
+            if (canAct && !hasStep)
+            {
+                FinishLoop("Complete", "no executable smithing work remains");
+                return;
+            }
+
+            var fullState = CloneStateWithFullStamina(state);
+            var fullPlan = BlacksmithingAlgorithm.Plan(fullState, executableOnly: true);
+            if (!fullPlan.Steps.Any(s => s.ExecutionSupported))
+            {
+                FinishLoop("Complete", "no executable smithing work remains");
+                return;
+            }
+
+            var hours = ComputeHoursToUsable(ReadHeroes(force: true), policy.StaminaLockThreshold);
+            if (hours == int.MaxValue || hours < 0)
+            {
+                FinishLoop("Blocked", "no party smith can recover stamina");
+                return;
+            }
+
+            if (hours < 1)
+            {
+                hours = 1;
+            }
+
+            StartLoopWait(hours, now);
+        }
+
+        private static void StartLoopWait(int hours, DateTime now)
+        {
+            var heroes = ReadHeroes(force: false);
+            _waitTargetHours = hours;
+            _waitStartStamina.Clear();
+            foreach (var hero in heroes)
+            {
+                if (hero.StaminaKnown)
+                {
+                    _waitStartStamina[hero.Name] = hero.Stamina;
+                }
+            }
+
+            var record = new WaitRecord
+            {
+                Index = _waitCount + 1,
+                TargetHours = hours,
+                StartingStamina = new Dictionary<string, int>(_waitStartStamina, StringComparer.Ordinal),
+                Reason = "below stamina lock (" + _waitLockThreshold + "); waiting for earliest usable hero"
+            };
+
+            if (!TryStartTownWait(out var waitDetail))
+            {
+                record.StartedUtc = now.ToString("o");
+                record.Reason = "start_failed: " + waitDetail;
+                _waits.Add(record);
+                FinishLoop("Blocked", "cannot start town wait: " + waitDetail);
+                return;
+            }
+
+            _waitCount++;
+            now = DateTime.UtcNow;
+            record.StartedUtc = _waitStartedUtc.ToString("o");
+            record.StartedCampaignHours = _waitStartCampaignHours;
+            _waits.Add(record);
+            _phase = LoopPhase.Wait;
+            _detail = "waiting in " + (GameSessionState.CurrentSettlementName ?? "town") + " for stamina (" + hours + " in-game hour(s) predicted)";
+            WriteLoopReport();
+            InGameNotice.Info(ModDisplay.CompactLine("Blacksmith Loop", "waiting in town for stamina (" + hours + "h predicted)."));
+            DebugLogger.Test("[TBG LOOP] wait start predictedHours=" + hours + " campaignHours=" + _waitStartCampaignHours.ToString("0.###", CultureInfo.InvariantCulture), showInGame: false);
+        }
+
+        private static void TickLoopWait(DateTime now)
+        {
+            var heroes = ReadHeroes(force: false);
+            if (heroes.Count == 0)
+            {
+                FinishLoop("Blocked", "no party hero stamina available");
+                return;
+            }
+
+            if (!EnsureWaitRunning(out var waitDetail))
+            {
+                FinishLoop("Blocked", "wait interrupted: " + waitDetail);
+                return;
+            }
+
+            var usable = false;
+            foreach (var hero in heroes)
+            {
+                if (hero.StaminaKnown && hero.Stamina >= _waitLockThreshold)
+                {
+                    usable = true;
+                    break;
+                }
+            }
+
+            var hoursElapsed = ReadCampaignHours() - _waitStartCampaignHours;
+            var realElapsed = (float)(now - _waitStartedUtc).TotalSeconds;
+            var capHours = Math.Max(_waitTargetHours + 2, 8);
+            var evaluate = usable
+                || hoursElapsed >= capHours
+                || hoursElapsed > LoopWaitMaxCampaignHours
+                || realElapsed > LoopWaitMaxRealSeconds;
+
+            if (!evaluate)
+            {
+                return;
+            }
+
+            StopSettlementWait();
+            FinalizeWaitRecord(heroes, hoursElapsed, realElapsed, usable ? "usable_resumed" : "reevaluated_after_cap");
+            if (usable)
+            {
+                _detail = "stamina recovered after " + hoursElapsed.ToString("0.##", CultureInfo.InvariantCulture) + " in-game hour(s); resuming smithing";
+            }
+            else
+            {
+                _detail = "wait reached cap after " + hoursElapsed.ToString("0.##", CultureInfo.InvariantCulture) + " in-game hour(s); re-evaluating";
+            }
+
+            _phase = LoopPhase.Decide;
+            WriteLoopReport();
+        }
+
+        private static void TickLoopRun(DateTime now)
+        {
+            var ok = BlacksmithingService.RunNow(LoopCommand);
+            var executed = BlacksmithingService.LastExecutedCount;
+            _cycles++;
+            _runs.Add(new RunRecord
+            {
+                Index = _cycles,
+                AtUtc = DateTime.UtcNow.ToString("o"),
+                Executed = executed,
+                Ok = ok,
+                Detail = BlacksmithingService.LastFailReason ?? ("executed=" + executed)
+            });
+
+            if (executed > 0)
+            {
+                _totalActions += executed;
+            }
+
+            if (!ok)
+            {
+                _runFailures++;
+                var reason = BlacksmithingService.LastFailReason ?? "blacksmithing run blocked";
+                if (_runFailures >= LoopMaxConsecutiveRunFailures)
+                {
+                    FinishLoop(
+                        "Blocked",
+                        reason + " (after " + _runFailures + " consecutive failed runs)");
+                    return;
+                }
+
+                _lastRunDetail = "failed: " + reason + " (consecutiveFailures=" + _runFailures + ")";
+                _detail = "smithing run failed, re-evaluating: " + reason;
+                _phase = LoopPhase.Decide;
+                WriteLoopReport();
+                DebugLogger.Test("[TBG LOOP] run failed cycle=" + _cycles + " consecutive=" + _runFailures + " reason=" + reason, showInGame: false);
+                return;
+            }
+
+            _runFailures = 0;
+            _lastRunDetail = "executed=" + executed + " totalActions=" + _totalActions;
+            _detail = "ran smithing: " + _lastRunDetail;
+            _phase = LoopPhase.Decide;
+            WriteLoopReport();
+            DebugLogger.Test("[TBG LOOP] run cycle=" + _cycles + " executed=" + executed + " total=" + _totalActions, showInGame: false);
+        }
+
+        private static void FinishLoop(string status, string detail)
+        {
+            StopSettlementWait();
+            _status = status;
+            _detail = detail;
+            _completedUtc = DateTime.UtcNow;
+            _mode = RunMode.None;
+            _phase = LoopPhase.Done;
+            WriteLoopReport();
+            ForgeStatus.SetTest(LoopCommand, status == "Complete" ? "PASS" : (status == "Aborted" ? "PASS" : "BLOCKED"), detail);
+            var line = "done: " + status + " cycles=" + _cycles + " actions=" + _totalActions + " waits=" + _waitCount;
+            if (status == "Complete")
+            {
+                InGameNotice.Success(ModDisplay.CompactLine("Blacksmith Loop", line + " (" + detail + ")"));
+            }
+            else
+            {
+                InGameNotice.Blocked(ModDisplay.CompactLine("Blacksmith Loop", line + " (" + detail + ")"));
+            }
+
+            DebugLogger.Test("[TBG LOOP] finish status=" + status + " detail=" + detail + " cycles=" + _cycles + " actions=" + _totalActions + " waits=" + _waitCount, showInGame: false);
+        }
+
+        private static void FinishProbe(string status, string detail)
+        {
+            StopSettlementWait();
+            _status = status;
+            _detail = detail;
+            _completedUtc = DateTime.UtcNow;
+            _mode = RunMode.None;
+            WriteProbeReport();
+            ForgeStatus.SetTest(MeasureCommand, status == "Complete" ? "PASS" : (status == "Aborted" ? "PASS" : "BLOCKED"), detail);
+            if (status == "Complete")
+            {
+                InGameNotice.Success(ModDisplay.CompactLine("Stamina Probe", detail));
+            }
+            else
+            {
+                InGameNotice.Blocked(ModDisplay.CompactLine("Stamina Probe", status + ": " + detail));
+            }
+
+            DebugLogger.Test("[TBG PROBE] finish status=" + status + " detail=" + detail, showInGame: false);
+        }
+
+        // ------------------------------------------------------------------
+        // Town wait menu helpers (vanilla "Wait here for some time" path)
+        // ------------------------------------------------------------------
+
+        private static bool TryStartTownWait(out string detail)
+        {
+            detail = null;
+            if (Campaign.Current == null)
+            {
+                detail = "campaign unavailable";
+                return false;
+            }
+
+            var party = MobileParty.MainParty;
+            if (party == null || party.CurrentSettlement == null)
+            {
+                detail = "party is not inside a settlement";
+                return false;
+            }
+
+            var menuId = GetCurrentMenuId();
+            if (menuId == TownWaitMenuId)
+            {
+                _waitActive = true;
+                _waitStartedUtc = DateTime.UtcNow;
+                _waitStartCampaignHours = ReadCampaignHours();
+                return true;
+            }
+
+            if (menuId != TownMenuId)
+            {
+                detail = "town menu is not open (menu=" + (menuId ?? "none") + ")";
+                return false;
+            }
+
+            try
+            {
+                GameMenu.SwitchToMenu(TownWaitMenuId);
+                _waitActive = true;
+                _waitStartedUtc = DateTime.UtcNow;
+                _waitStartCampaignHours = ReadCampaignHours();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                detail = "SwitchToMenu(" + TownWaitMenuId + ") failed: " + ex.Message;
+                return false;
+            }
+        }
+
+        private static bool EnsureWaitRunning(out string detail)
+        {
+            detail = null;
+            if (Campaign.Current == null)
+            {
+                detail = "campaign unavailable";
+                return false;
+            }
+
+            var menuId = GetCurrentMenuId();
+            if (menuId == TownWaitMenuId)
+            {
+                if (Campaign.Current.TimeControlMode == CampaignTimeControlMode.Stop)
+                {
+                    try
+                    {
+                        Campaign.Current.TimeControlMode = CampaignTimeControlMode.UnstoppableFastForward;
+                    }
+                    catch (Exception ex)
+                    {
+                        detail = "cannot resume wait clock: " + ex.Message;
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            if (menuId == TownMenuId)
+            {
+                try
+                {
+                    GameMenu.SwitchToMenu(TownWaitMenuId);
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    detail = "cannot restart town wait: " + ex.Message;
+                    return false;
+                }
+            }
+
+            detail = "wait menu replaced by '" + (menuId ?? "none") + "'";
+            return false;
+        }
+
+        private static void StopSettlementWait()
+        {
+            _waitActive = false;
+            try
+            {
+                if (Campaign.Current == null)
+                {
+                    return;
+                }
+
+                var menuId = GetCurrentMenuId();
+                if (menuId == TownWaitMenuId)
+                {
+                    GameMenu.SwitchToMenu(TownMenuId);
+                }
+                else if (Campaign.Current.TimeControlMode != CampaignTimeControlMode.Stop)
+                {
+                    Campaign.Current.TimeControlMode = CampaignTimeControlMode.Stop;
+                }
+            }
+            catch
+            {
+                try
+                {
+                    if (Campaign.Current != null)
+                    {
+                        Campaign.Current.TimeControlMode = CampaignTimeControlMode.Stop;
+                    }
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // State helpers
+        // ------------------------------------------------------------------
+
+        private static void ResetProbeState()
+        {
+            _probeHeroes.Clear();
+            _probeSamples.Clear();
+            _lastSampleStamina.Clear();
+            _lastProbeHourIndex = int.MinValue;
+            _waitActive = false;
+            _probeWaitStartUtc = DateTime.UtcNow;
+            _probeStartCampaignHours = ReadCampaignHours();
+        }
+
+        private static void ResetLoopState()
+        {
+            _cycles = 0;
+            _totalActions = 0;
+            _runFailures = 0;
+            _waitCount = 0;
+            _lastRunDetail = null;
+            _waits.Clear();
+            _runs.Clear();
+            _waitActive = false;
+            _waitStartStamina.Clear();
+            _travelTarget = null;
+            _targetSettlementName = null;
+            _travelStartedUtc = default(DateTime);
+            _lastTravelAttemptUtc = DateTime.MinValue;
+            _travelAttempts = 0;
+        }
+
+        private static bool StaminaChanged(List<HeroSample> heroes)
+        {
+            foreach (var hero in heroes)
+            {
+                if (!hero.StaminaKnown)
+                {
+                    continue;
+                }
+
+                if (!_lastSampleStamina.TryGetValue(hero.Name, out var prior) || prior != hero.Stamina)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static void RecordProbeSample(List<HeroSample> heroes, float campaignHours, float realSeconds, DateTime now)
+        {
+            var sample = new ProbeSample
+            {
+                RealUtc = now.ToString("o"),
+                RealSeconds = realSeconds,
+                CampaignHours = campaignHours,
+                HourIndex = (int)Math.Floor(campaignHours - _probeStartCampaignHours)
+            };
+
+            foreach (var hero in heroes)
+            {
+                if (!hero.StaminaKnown)
+                {
+                    continue;
+                }
+
+                sample.Heroes[hero.Name] = hero.Stamina;
+                var prior = _lastSampleStamina.ContainsKey(hero.Name) ? _lastSampleStamina[hero.Name] : hero.Stamina;
+                sample.Deltas[hero.Name] = hero.Stamina - prior;
+                _lastSampleStamina[hero.Name] = hero.Stamina;
+            }
+
+            _probeSamples.Add(sample);
+            _lastProbeHourIndex = sample.HourIndex;
+
+            foreach (var info in _probeHeroes)
+            {
+                if (info.FullObservedHours >= 0)
+                {
+                    continue;
+                }
+
+                if (sample.Heroes.TryGetValue(info.Name, out var stamina) && info.MaxStamina > 0 && stamina >= info.MaxStamina)
+                {
+                    info.FullObservedHours = campaignHours - _probeStartCampaignHours;
+                    info.FullObservedRealSeconds = realSeconds;
+                    info.FullObservedUtc = sample.RealUtc;
+                }
+            }
+        }
+
+        private static void FinalizeWaitRecord(List<HeroSample> heroes, float hoursElapsed, float realSeconds, string reason)
+        {
+            var record = _waits.Count > 0 ? _waits[_waits.Count - 1] : null;
+            if (record == null)
+            {
+                return;
+            }
+
+            record.EndedUtc = DateTime.UtcNow.ToString("o");
+            record.EndedCampaignHours = ReadCampaignHours();
+            record.HoursElapsed = hoursElapsed;
+            record.RealSeconds = realSeconds;
+            record.Reason = reason;
+            foreach (var hero in heroes)
+            {
+                if (hero.StaminaKnown)
+                {
+                    record.EndingStamina[hero.Name] = hero.Stamina;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Game-free clone with every known smith at full stamina, used to decide whether
+        /// executable work would exist once the party finishes resting.
+        /// </summary>
+        private static BlacksmithingState CloneStateWithFullStamina(BlacksmithingState state)
+        {
+            var clone = new BlacksmithingState
+            {
+                Inventory = state.Inventory,
+                CurrencyTargets = state.CurrencyTargets,
+                ItemTargets = state.ItemTargets,
+                RefineFormulas = state.RefineFormulas,
+                SmeltOptions = state.SmeltOptions,
+                ForgeOptions = state.ForgeOptions,
+                Policy = state.Policy,
+                Heroes = new List<SmithingHeroState>()
+            };
+
+            foreach (var hero in state.Heroes)
+            {
+                clone.Heroes.Add(new SmithingHeroState
+                {
+                    Name = hero.Name,
+                    IsMainHero = hero.IsMainHero,
+                    CraftingSkill = hero.CraftingSkill,
+                    Stamina = hero.StaminaKnown ? Math.Max(hero.Stamina, hero.MaxStamina) : hero.Stamina,
+                    MaxStamina = hero.MaxStamina,
+                    StaminaKnown = hero.StaminaKnown,
+                    DoubleRefresh = hero.DoubleRefresh,
+                    Perks = hero.Perks
+                });
+            }
+
+            return clone;
+        }
+
+        private static int ComputeHoursToUsable(List<HeroSample> heroes, int staminaLockThreshold)
+        {
+            var stamina = new List<int>();
+            var rates = new List<int>();
+            foreach (var hero in heroes)
+            {
+                if (!hero.StaminaKnown)
+                {
+                    continue;
+                }
+
+                stamina.Add(hero.Stamina);
+                rates.Add(Math.Max(1, hero.NativeHourlyRate));
+            }
+
+            return StaminaRegenMath.HoursUntilAnyHeroUsable(stamina.ToArray(), rates.ToArray(), staminaLockThreshold);
+        }
+
+        private static Settlement FindNearestTown(MobileParty party)
+        {
+            if (party == null)
+            {
+                return null;
+            }
+
+            Settlement best = null;
+            var bestDistance = float.MaxValue;
+            try
+            {
+                var origin = party.GetPosition2D;
+                foreach (var settlement in Settlement.All)
+                {
+                    if (settlement == null || !settlement.IsTown)
+                    {
+                        continue;
+                    }
+
+                    var distance = origin.Distance(settlement.GetPosition2D);
+                    if (distance < bestDistance)
+                    {
+                        bestDistance = distance;
+                        best = settlement;
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            return best;
+        }
+
+        private static string GetCurrentMenuId()
+        {
+            try
+            {
+                // MenuContext.StringId is a generated instance id (MenuContext_N); the live
+                // menu string id is the MapState's GameMenuId while a menu is open.
+                if (GameStateManager.Current?.ActiveState is MapState mapState && mapState.AtMenu)
+                {
+                    return mapState.GameMenuId;
+                }
+            }
+            catch
+            {
+            }
+
+            return null;
+        }
+
+        private static float ReadCampaignHours()
+        {
+            try
+            {
+                return (float)CampaignTime.Now.ToHours;
+            }
+            catch
+            {
+                return 0f;
+            }
+        }
+
+        private static string SafeSettlementName(Settlement settlement)
+        {
+            if (settlement == null)
+            {
+                return "(unknown)";
+            }
+
+            try
+            {
+                var name = settlement.Name?.ToString();
+                return string.IsNullOrWhiteSpace(name) ? settlement.StringId : name;
+            }
+            catch
+            {
+                return settlement.StringId ?? "(unknown)";
+            }
+        }
+
+        private static string SafeHeroName(Hero hero)
+        {
+            try
+            {
+                var name = hero?.Name?.ToString();
+                return string.IsNullOrWhiteSpace(name) ? "(unnamed)" : name;
+            }
+            catch
+            {
+                return "(unnamed)";
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Live hero/stamina reads
+        // ------------------------------------------------------------------
+
+        private static List<HeroSample> ReadHeroes(bool force)
+        {
+            if (!force && _heroCache.Count > 0 && (DateTime.UtcNow - _heroCacheUtc).TotalMilliseconds < HeroReadThrottleMs)
+            {
+                return _heroCache;
+            }
+
+            var list = new List<HeroSample>();
+            try
+            {
+                var heroes = CompanionSmithingQueueService.GetPartyHeroesForCrafting();
+                foreach (var hero in heroes)
+                {
+                    if (hero == null)
+                    {
+                        continue;
+                    }
+
+                    var stamina = 0;
+                    var max = 100;
+                    var known = false;
+                    if (SmithingStaminaReader.TryPeekStamina(hero, out stamina, out max, out _))
+                    {
+                        known = true;
+                    }
+                    else if (SmithingStaminaReader.TryReadStamina(hero, out stamina, out max))
+                    {
+                        known = true;
+                    }
+
+                    var skill = 0;
+                    try
+                    {
+                        skill = hero.GetSkillValue(DefaultSkills.Crafting);
+                    }
+                    catch
+                    {
+                    }
+
+                    var doubleRefresh = false;
+                    try
+                    {
+                        doubleRefresh = SmithingForgeApi.HasFastRefreshPerk(hero, new List<string>());
+                    }
+                    catch
+                    {
+                    }
+
+                    var staminaPerkOwned = false;
+                    var staminaPerkBonus = 0.0;
+                    try
+                    {
+                        var staminaPerk = DefaultPerks.Athletics.Stamina;
+                        if (staminaPerk != null && hero.GetPerkValue(staminaPerk))
+                        {
+                            staminaPerkOwned = true;
+                            staminaPerkBonus = staminaPerk.PrimaryBonus;
+                        }
+                    }
+                    catch
+                    {
+                    }
+
+                    var formulaRate = StaminaRegenMath.HourlyRecoveryRate(skill, staminaPerkOwned, staminaPerkBonus);
+                    int nativeRate;
+                    if (!TryReadNativeHourlyRate(hero, out nativeRate))
+                    {
+                        nativeRate = formulaRate;
+                    }
+
+                    list.Add(new HeroSample
+                    {
+                        Name = SafeHeroName(hero),
+                        IsMainHero = hero == Hero.MainHero,
+                        CraftingSkill = skill,
+                        Stamina = stamina,
+                        MaxStamina = max,
+                        StaminaKnown = known,
+                        DoubleRefresh = doubleRefresh,
+                        StaminaPerkOwned = staminaPerkOwned,
+                        StaminaPerkBonus = staminaPerkBonus,
+                        NativeHourlyRate = nativeRate,
+                        BaseHourlyRate = StaminaRegenMath.BaseHourlyRecoveryRate(skill),
+                        FormulaHourlyRate = formulaRate
+                    });
+                }
+            }
+            catch
+            {
+            }
+
+            _heroCache = list;
+            _heroCacheUtc = DateTime.UtcNow;
+            return list;
+        }
+
+        private static bool TryReadNativeHourlyRate(Hero hero, out int rate)
+        {
+            rate = 0;
+            try
+            {
+                if (Campaign.Current == null || hero == null)
+                {
+                    return false;
+                }
+
+                var behavior = Campaign.Current.GetCampaignBehavior<CraftingCampaignBehavior>();
+                if (behavior == null)
+                {
+                    return false;
+                }
+
+                // GetStaminaHourlyRecoveryRate is a static method taking (Hero); BindingFlags.Static
+                // is required or GetMethod returns null and the caller silently falls back to the
+                // base formula (which misses the Athletics Stamina perk bonus).
+                MethodInfo method = null;
+                var methods = typeof(CraftingCampaignBehavior).GetMethods(
+                    BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                foreach (var candidate in methods)
+                {
+                    if (!string.Equals(candidate.Name, "GetStaminaHourlyRecoveryRate", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    var parameters = candidate.GetParameters();
+                    if (parameters.Length == 1 && parameters[0].ParameterType == typeof(Hero))
+                    {
+                        method = candidate;
+                        break;
+                    }
+                }
+
+                if (method == null)
+                {
+                    return false;
+                }
+
+                var target = method.IsStatic ? null : behavior;
+                var result = method.Invoke(target, new object[] { hero });
+                if (result == null)
+                {
+                    return false;
+                }
+
+                rate = Convert.ToInt32(result, CultureInfo.InvariantCulture);
+                return rate > 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Reports
+        // ------------------------------------------------------------------
+
+        private static void WriteProbeReport()
+        {
+            try
+            {
+                var now = DateTime.UtcNow;
+                var heroes = _heroCache.Count > 0 ? _heroCache : ReadHeroes(force: true);
+                var campaignHours = ReadCampaignHours();
+                var hoursElapsed = Math.Max(0f, campaignHours - _probeStartCampaignHours);
+                var realSeconds = Math.Max(0.0, (now - _probeWaitStartUtc).TotalSeconds);
+                var realPerHour = hoursElapsed > 0.001f ? realSeconds / hoursElapsed : 0.0;
+                var settlement = GameSessionState.CurrentSettlementName ?? SafeSettlementName(MobileParty.MainParty?.CurrentSettlement);
+
+                var sb = new StringBuilder();
+                sb.AppendLine("{");
+                sb.AppendLine("  \"generatedUtc\": " + J(now.ToString("o")) + ",");
+                sb.AppendLine("  \"source\": " + J(_source) + ",");
+                sb.AppendLine("  \"mode\": \"probe\",");
+                sb.AppendLine("  \"status\": " + J(_status) + ",");
+                sb.AppendLine("  \"detail\": " + J(_detail) + ",");
+                sb.AppendLine("  \"startedUtc\": " + J(_startedUtc == default(DateTime) ? null : _startedUtc.ToString("o")) + ",");
+                sb.AppendLine("  \"completedUtc\": " + J(_completedUtc == default(DateTime) ? null : _completedUtc.ToString("o")) + ",");
+                sb.AppendLine("  \"settlement\": " + J(settlement) + ",");
+                sb.AppendLine("  \"waitMenu\": \"" + TownWaitMenuId + "\",");
+                sb.AppendLine("  \"realSecondsElapsed\": " + F(realSeconds) + ",");
+                sb.AppendLine("  \"campaignHoursElapsed\": " + F(hoursElapsed) + ",");
+                sb.AppendLine("  \"realSecondsPerCampaignHour\": " + F(realPerHour) + ",");
+                sb.AppendLine("  \"theory\": {");
+                sb.AppendLine("    \"hourlyRecovery\": \"5 + round(craftingSkill * 0.025) plus perk bonus when the Stamina recovery perk is owned\",");
+                sb.AppendLine("    \"maxStamina\": \"100 + round(craftingSkill * 0.5)\",");
+                sb.AppendLine("    \"application\": \"once per in-game hour by CraftingCampaignBehavior.HourlyTick, only while hero.CurrentSettlement != null (inside a settlement)\",");
+                sb.AppendLine("    \"perkBonus\": \"rate = rate + Round(rate * perk.PrimaryBonus) when Hero.GetPerkValue(Athletics.Stamina) is true\",");
+                sb.AppendLine("    \"tickPhase\": \"HourlyTick fires on the game's hourly clock boundary; the first tick after a wait starts lands between 0 and 1 in-game hour later, so observedHoursToFull can be up to one hour under the integer tick count\",");
+                sb.AppendLine("    \"nativeSource\": \"reflection over CraftingCampaignBehavior.HourlyTick / GetStaminaHourlyRecoveryRate / GetMaxHeroCraftingStamina\"");
+                sb.AppendLine("  },");
+                sb.AppendLine("  \"heroes\": [");
+                for (var i = 0; i < _probeHeroes.Count; i++)
+                {
+                    var info = _probeHeroes[i];
+                    var current = heroes.FirstOrDefault(h => string.Equals(h.Name, info.Name, StringComparison.Ordinal));
+                    var staminaNow = current != null ? current.Stamina : info.StaminaStart;
+                    var maxStamina = current != null && current.MaxStamina > 0 ? current.MaxStamina : info.MaxStamina;
+                    var observedMaxDelta = 0;
+                    foreach (var probeSample in _probeSamples)
+                    {
+                        if (probeSample.Deltas.TryGetValue(info.Name, out var delta) && delta > observedMaxDelta)
+                        {
+                            observedMaxDelta = delta;
+                        }
+                    }
+
+                    var predictedHours = StaminaRegenMath.HoursToReach(info.StaminaStart, maxStamina, info.NativeHourlyRate);
+                    var predictedReal = predictedHours == int.MaxValue ? 0.0 : predictedHours * realPerHour;
+                    sb.AppendLine("    {");
+                    sb.AppendLine("      \"name\": " + J(info.Name) + ",");
+                    sb.AppendLine("      \"isMainHero\": " + B(info.IsMainHero) + ",");
+                    sb.AppendLine("      \"craftingSkill\": " + info.CraftingSkill + ",");
+                    sb.AppendLine("      \"maxStamina\": " + maxStamina + ",");
+                    sb.AppendLine("      \"staminaStart\": " + info.StaminaStart + ",");
+                    sb.AppendLine("      \"staminaNow\": " + staminaNow + ",");
+                    sb.AppendLine("      \"doubleRefresh\": " + B(info.DoubleRefresh) + ",");
+                    sb.AppendLine("      \"staminaPerkOwned\": " + B(info.StaminaPerkOwned) + ",");
+                    sb.AppendLine("      \"staminaPerkPrimaryBonus\": " + F(info.StaminaPerkBonus) + ",");
+                    sb.AppendLine("      \"hourlyRateNative\": " + info.NativeHourlyRate + ",");
+                    sb.AppendLine("      \"hourlyRateBaseFormula\": " + info.BaseHourlyRate + ",");
+                    sb.AppendLine("      \"hourlyRateFormula\": " + info.FormulaHourlyRate + ",");
+                    sb.AppendLine("      \"observedMaxHourlyDelta\": " + observedMaxDelta + ",");
+                    sb.AppendLine("      \"predictedHoursToFull\": " + (predictedHours == int.MaxValue ? "null" : predictedHours.ToString(CultureInfo.InvariantCulture)) + ",");
+                    sb.AppendLine("      \"predictedRealSecondsToFull\": " + F(predictedReal) + ",");
+                    sb.AppendLine("      \"observedHoursToFull\": " + (info.FullObservedHours < 0 ? "null" : F(info.FullObservedHours)) + ",");
+                    sb.AppendLine("      \"observedRealSecondsToFull\": " + (info.FullObservedRealSeconds < 0 ? "null" : F(info.FullObservedRealSeconds)) + ",");
+                    sb.AppendLine("      \"observedFullAtUtc\": " + J(info.FullObservedUtc));
+                    sb.AppendLine(i < _probeHeroes.Count - 1 ? "    }," : "    }");
+                }
+
+                sb.AppendLine("  ],");
+                sb.AppendLine("  \"samples\": [");
+                for (var i = 0; i < _probeSamples.Count; i++)
+                {
+                    var sample = _probeSamples[i];
+                    sb.AppendLine("    {");
+                    sb.AppendLine("      \"realUtc\": " + J(sample.RealUtc) + ",");
+                    sb.AppendLine("      \"realSeconds\": " + F(sample.RealSeconds) + ",");
+                    sb.AppendLine("      \"campaignHours\": " + F(sample.CampaignHours) + ",");
+                    sb.AppendLine("      \"hourIndex\": " + sample.HourIndex + ",");
+                    sb.AppendLine("      \"heroes\": {" + MapJson(sample.Heroes) + "},");
+                    sb.AppendLine("      \"deltas\": {" + MapJson(sample.Deltas) + "}");
+                    sb.AppendLine(i < _probeSamples.Count - 1 ? "    }," : "    }");
+                }
+
+                sb.AppendLine("  ]");
+                sb.AppendLine("}");
+                File.WriteAllText(ProbeReportPath, sb.ToString(), new UTF8Encoding(false));
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test("[TBG PROBE] report write failed: " + ex.Message, showInGame: false);
+            }
+        }
+
+        private static void WriteLoopReport()
+        {
+            try
+            {
+                var now = DateTime.UtcNow;
+                var hoursNow = ReadCampaignHours();
+                var sb = new StringBuilder();
+                sb.AppendLine("{");
+                sb.AppendLine("  \"generatedUtc\": " + J(now.ToString("o")) + ",");
+                sb.AppendLine("  \"source\": " + J(_source) + ",");
+                sb.AppendLine("  \"mode\": \"loop\",");
+                sb.AppendLine("  \"status\": " + J(_status) + ",");
+                sb.AppendLine("  \"phase\": " + J(_phase.ToString()) + ",");
+                sb.AppendLine("  \"detail\": " + J(_detail) + ",");
+                sb.AppendLine("  \"startedUtc\": " + J(_startedUtc == default(DateTime) ? null : _startedUtc.ToString("o")) + ",");
+                sb.AppendLine("  \"completedUtc\": " + J(_completedUtc == default(DateTime) ? null : _completedUtc.ToString("o")) + ",");
+                sb.AppendLine("  \"settlement\": " + J(GameSessionState.CurrentSettlementName ?? _targetSettlementName) + ",");
+                sb.AppendLine("  \"targetSettlement\": " + J(_targetSettlementName) + ",");
+                sb.AppendLine("  \"waitMenu\": \"" + TownWaitMenuId + "\",");
+                sb.AppendLine("  \"campaignHoursNow\": " + F(hoursNow) + ",");
+                sb.AppendLine("  \"cycles\": " + _cycles + ",");
+                sb.AppendLine("  \"totalActions\": " + _totalActions + ",");
+                sb.AppendLine("  \"waitCount\": " + _waitCount + ",");
+                sb.AppendLine("  \"lastRun\": " + J(_lastRunDetail) + ",");
+                sb.AppendLine("  \"policy\": {");
+                sb.AppendLine("    \"staminaLock\": " + _waitLockThreshold + ",");
+                sb.AppendLine("    \"restartRule\": \"stop smithing when every party smith is below the stamina lock; wait in the town wait menu (fast-forward) until the earliest smith reaches the lock again\"");
+                sb.AppendLine("  },");
+                sb.AppendLine("  \"theory\": {");
+                sb.AppendLine("    \"hourlyRecovery\": \"5 + round(craftingSkill * 0.025) plus perk bonus when the Stamina recovery perk is owned\",");
+                sb.AppendLine("    \"maxStamina\": \"100 + round(craftingSkill * 0.5)\",");
+                sb.AppendLine("    \"application\": \"once per in-game hour while the party is inside a settlement; no recovery on the campaign map\"");
+                sb.AppendLine("  },");
+                sb.AppendLine("  \"waits\": [");
+                for (var i = 0; i < _waits.Count; i++)
+                {
+                    var w = _waits[i];
+                    sb.AppendLine("    {");
+                    sb.AppendLine("      \"index\": " + w.Index + ",");
+                    sb.AppendLine("      \"startedUtc\": " + J(w.StartedUtc) + ",");
+                    sb.AppendLine("      \"endedUtc\": " + J(w.EndedUtc) + ",");
+                    sb.AppendLine("      \"startedCampaignHours\": " + F(w.StartedCampaignHours) + ",");
+                    sb.AppendLine("      \"endedCampaignHours\": " + F(w.EndedCampaignHours) + ",");
+                    sb.AppendLine("      \"hoursElapsed\": " + F(w.HoursElapsed) + ",");
+                    sb.AppendLine("      \"realSeconds\": " + F(w.RealSeconds) + ",");
+                    sb.AppendLine("      \"targetHours\": " + w.TargetHours + ",");
+                    sb.AppendLine("      \"reason\": " + J(w.Reason) + ",");
+                    sb.AppendLine("      \"startingStamina\": {" + MapJson(w.StartingStamina) + "},");
+                    sb.AppendLine("      \"endingStamina\": {" + MapJson(w.EndingStamina) + "}");
+                    sb.AppendLine(i < _waits.Count - 1 ? "    }," : "    }");
+                }
+
+                sb.AppendLine("  ],");
+                sb.AppendLine("  \"runs\": [");
+                for (var i = 0; i < _runs.Count; i++)
+                {
+                    var r = _runs[i];
+                    sb.AppendLine("    { \"index\": " + r.Index + ", \"atUtc\": " + J(r.AtUtc) + ", \"executed\": " + r.Executed + ", \"ok\": " + B(r.Ok) + ", \"detail\": " + J(r.Detail) + " }" + (i < _runs.Count - 1 ? "," : string.Empty));
+                }
+
+                sb.AppendLine("  ]");
+                sb.AppendLine("}");
+                File.WriteAllText(LoopReportPath, sb.ToString(), new UTF8Encoding(false));
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test("[TBG LOOP] report write failed: " + ex.Message, showInGame: false);
+            }
+        }
+
+        private static string MapJson(Dictionary<string, int> map)
+        {
+            if (map == null || map.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            var parts = new List<string>();
+            foreach (var pair in map)
+            {
+                parts.Add(J(pair.Key) + ": " + pair.Value.ToString(CultureInfo.InvariantCulture));
+            }
+
+            return string.Join(", ", parts);
+        }
+
+        private static string J(string value)
+        {
+            if (value == null)
+            {
+                return "null";
+            }
+
+            return "\"" + value
+                .Replace("\\", "\\\\")
+                .Replace("\"", "\\\"")
+                .Replace("\r", "\\r")
+                .Replace("\n", "\\n") + "\"";
+        }
+
+        private static string F(double value)
+        {
+            return value.ToString("0.###", CultureInfo.InvariantCulture);
+        }
+
+        private static string B(bool value)
+        {
+            return value ? "true" : "false";
+        }
+
+        private sealed class HeroSample
+        {
+            public string Name { get; set; }
+            public bool IsMainHero { get; set; }
+            public int CraftingSkill { get; set; }
+            public int Stamina { get; set; }
+            public int MaxStamina { get; set; }
+            public bool StaminaKnown { get; set; }
+            public bool DoubleRefresh { get; set; }
+            public bool StaminaPerkOwned { get; set; }
+            public double StaminaPerkBonus { get; set; }
+            public int NativeHourlyRate { get; set; }
+            public int BaseHourlyRate { get; set; }
+            public int FormulaHourlyRate { get; set; }
+        }
+
+        private sealed class HeroRunInfo
+        {
+            public string Name { get; set; }
+            public bool IsMainHero { get; set; }
+            public int CraftingSkill { get; set; }
+            public int MaxStamina { get; set; }
+            public int StaminaStart { get; set; }
+            public bool StaminaKnown { get; set; }
+            public bool DoubleRefresh { get; set; }
+            public bool StaminaPerkOwned { get; set; }
+            public double StaminaPerkBonus { get; set; }
+            public int NativeHourlyRate { get; set; }
+            public int BaseHourlyRate { get; set; }
+            public int FormulaHourlyRate { get; set; }
+            public float FullObservedHours { get; set; } = -1f;
+            public float FullObservedRealSeconds { get; set; } = -1f;
+            public string FullObservedUtc { get; set; }
+        }
+
+        private sealed class ProbeSample
+        {
+            public string RealUtc { get; set; }
+            public float RealSeconds { get; set; }
+            public float CampaignHours { get; set; }
+            public int HourIndex { get; set; }
+            public Dictionary<string, int> Heroes { get; } = new Dictionary<string, int>(StringComparer.Ordinal);
+            public Dictionary<string, int> Deltas { get; } = new Dictionary<string, int>(StringComparer.Ordinal);
+        }
+
+        private sealed class WaitRecord
+        {
+            public int Index { get; set; }
+            public string StartedUtc { get; set; }
+            public string EndedUtc { get; set; }
+            public float StartedCampaignHours { get; set; }
+            public float EndedCampaignHours { get; set; }
+            public float HoursElapsed { get; set; }
+            public float RealSeconds { get; set; }
+            public int TargetHours { get; set; }
+            public string Reason { get; set; }
+            public Dictionary<string, int> StartingStamina { get; set; } = new Dictionary<string, int>(StringComparer.Ordinal);
+            public Dictionary<string, int> EndingStamina { get; } = new Dictionary<string, int>(StringComparer.Ordinal);
+        }
+
+        private sealed class RunRecord
+        {
+            public int Index { get; set; }
+            public string AtUtc { get; set; }
+            public int Executed { get; set; }
+            public bool Ok { get; set; }
+            public string Detail { get; set; }
+        }
+    }
+}

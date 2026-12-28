@@ -168,11 +168,14 @@ namespace BlacksmithGuild.Forge
                 return false;
             }
 
+            var element = candidate.EquipmentElement.Item != null
+                ? candidate.EquipmentElement
+                : new EquipmentElement(item);
             var weaponsBefore = SmithingLootWeaponScanner.CountSmeltableWeapons();
             var ironBefore = SmithingPartyInventory.CountSmeltOutputs();
             var charcoalBefore = SmithingPartyInventory.CountCharcoal();
 
-            if (!SmithingSmeltApi.TryInvokeSmeltWeapon(hero, item, out var invokeDetail))
+            if (!SmithingSmeltApi.TryInvokeSmeltWeapon(hero, element, out var invokeDetail))
             {
                 LastBlockedReason = invokeDetail ?? "smelt invocation failed";
                 WriteExecutionJson(source, BuildBlockedResult(LastBlockedReason));
@@ -182,8 +185,11 @@ namespace BlacksmithGuild.Forge
             var weaponsAfter = SmithingLootWeaponScanner.CountSmeltableWeapons();
             var ironAfter = SmithingPartyInventory.CountSmeltOutputs();
             var charcoalAfter = SmithingPartyInventory.CountCharcoal();
-            var success = weaponsAfter < weaponsBefore
-                && (ironAfter > ironBefore || charcoalAfter > charcoalBefore);
+            // DoSmelting removes the exact EquipmentElement it is given, then grants outputs.
+            // Weapon removal is the proof that the roster element was consumed: smelting can
+            // consume charcoal and yield materials outside the iron/steel filter, and weapon
+            // names like "Iron Pitchfork" are themselves counted by CountSmeltOutputs.
+            var success = weaponsAfter < weaponsBefore;
 
             var result = new SmithingSmeltExecutionResult
             {

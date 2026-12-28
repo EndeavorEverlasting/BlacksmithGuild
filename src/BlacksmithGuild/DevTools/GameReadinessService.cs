@@ -243,6 +243,62 @@ namespace BlacksmithGuild.DevTools
             return true;
         }
 
+        public static bool CanRunBlacksmithingLoop(out string reason)
+        {
+            GameSessionState.Refresh();
+            RunPreflightWhenReady();
+
+            if (GameSessionState.IsMissionActiveForTrace())
+            {
+                reason = "mission active";
+                LastBlockReason = reason;
+                return false;
+            }
+
+            var mapSurfaceOpen = GameSessionState.IsCampaignMapReady && !GameSessionState.IsMapMenuOpen;
+            var settlementMenuOpen = GameSessionState.IsSettlementMenuReady || GameSessionState.IsSettlementInteriorReady;
+            if (!mapSurfaceOpen && !settlementMenuOpen)
+            {
+                reason = GameSessionState.IsMapMenuOpen
+                    ? "map menu open — close panel first."
+                    : GameSessionState.GetCommandReadyBlockDetail();
+                LastBlockReason = reason;
+                return false;
+            }
+
+            if (!IsCampaignReady)
+            {
+                reason = "campaign not ready";
+                LastBlockReason = reason;
+                return false;
+            }
+
+            if (!IsMainHeroReady)
+            {
+                reason = "MainHero not ready";
+                LastBlockReason = reason;
+                return false;
+            }
+
+            if (!_preflightCompleted)
+            {
+                reason = "data preflight not completed";
+                LastBlockReason = reason;
+                return false;
+            }
+
+            if (Verdict == PreflightVerdict.Fail)
+            {
+                reason = BlockReason;
+                LastBlockReason = reason;
+                return false;
+            }
+
+            reason = null;
+            LastBlockReason = null;
+            return true;
+        }
+
         public static void RunPreflightWhenReady()
         {
             if (_preflightCompleted)

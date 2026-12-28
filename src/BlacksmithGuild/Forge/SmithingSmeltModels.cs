@@ -1,3 +1,5 @@
+using TaleWorlds.Core;
+
 namespace BlacksmithGuild.Forge
 {
     public sealed class SmithingSmeltExecutionResult
@@ -24,5 +26,12 @@ namespace BlacksmithGuild.Forge
         public int Tier { get; set; }
         public int Value { get; set; }
         public int RosterIndex { get; set; }
+
+        /// <summary>
+        /// Exact roster element (item + modifier) for this candidate. DoSmelting removes the
+        /// EquipmentElement it is given, so passing a fresh unmodified element leaves modified
+        /// roster entries in place while still granting smelt outputs.
+        /// </summary>
+        public EquipmentElement EquipmentElement { get; set; }
     }
 }

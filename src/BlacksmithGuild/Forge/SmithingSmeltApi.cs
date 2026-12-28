@@ -98,7 +98,13 @@ namespace BlacksmithGuild.Forge
 
         public static bool TryInvokeSmeltWeapon(Hero hero, ItemObject item, out string detail)
         {
+            return TryInvokeSmeltWeapon(hero, item != null ? new EquipmentElement(item) : default(EquipmentElement), out detail);
+        }
+
+        public static bool TryInvokeSmeltWeapon(Hero hero, EquipmentElement equipmentElement, out string detail)
+        {
             detail = null;
+            var item = equipmentElement.Item;
 
             if (!CanInvokeSmeltWeapon(hero, item, out detail))
             {
@@ -114,7 +120,6 @@ namespace BlacksmithGuild.Forge
 
             try
             {
-                var equipmentElement = new EquipmentElement(item);
                 var args = BuildInvokeArgs(hero, equipmentElement, item);
                 _doSmeltingMethod.Invoke(behavior, args);
                 detail = $"smelted {item.Name}";

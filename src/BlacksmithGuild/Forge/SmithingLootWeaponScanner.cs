@@ -62,7 +62,8 @@ namespace BlacksmithGuild.Forge
                     Amount = element.Amount,
                     Tier = tier,
                     Value = ReadValue(item),
-                    RosterIndex = i
+                    RosterIndex = i,
+                    EquipmentElement = element.EquipmentElement
                 });
             }
 

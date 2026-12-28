@@ -2,6 +2,7 @@ using System;
 using BlacksmithGuild.Forge;
 using BlacksmithGuild.GuildLoop;
 using BlacksmithGuild.Market;
+using BlacksmithGuild.Smithing;
 using BlacksmithGuild.DevTools.Reporting;
 using BlacksmithGuild.Trainer;
 using TaleWorlds.InputSystem;
@@ -34,6 +35,8 @@ namespace BlacksmithGuild.DevTools
         private static bool _legacyTWasDown;
         private static bool _legacyPWasDown;
         private static bool _legacyHWasDown;
+        private static bool _legacyJWasDown;
+        private static bool _legacyKWasDown;
         private static bool _leftMouseWasDown;
 
         public static void Poll()
@@ -196,6 +199,24 @@ namespace BlacksmithGuild.DevTools
                     return;
                 }
 
+                if (TryHelpHotkey(
+                        InputKey.J,
+                        "Ctrl+Alt+J",
+                        BlacksmithingStaminaLoopService.LoopCommand,
+                        ref _legacyJWasDown))
+                {
+                    return;
+                }
+
+                if (TryHelpHotkey(
+                        InputKey.K,
+                        "Ctrl+Alt+K",
+                        BlacksmithingStaminaLoopService.AbortLoopCommand,
+                        ref _legacyKWasDown))
+                {
+                    return;
+                }
+
                 if (TryFireEdge(InputKey.D, ref _legacyDWasDown))
                 {
                     RunCommand("Ctrl+Alt+D", DevCommandRegistry.AdvanceOneDayCommand, "Ctrl+Alt+D");
@@ -257,6 +278,8 @@ namespace BlacksmithGuild.DevTools
             _legacyTWasDown = Input.IsKeyDown(InputKey.T);
             _legacyPWasDown = Input.IsKeyDown(InputKey.P);
             _legacyHWasDown = Input.IsKeyDown(InputKey.H);
+            _legacyJWasDown = Input.IsKeyDown(InputKey.J);
+            _legacyKWasDown = Input.IsKeyDown(InputKey.K);
         }
 
         private static bool TryTeleportClickHotkey()

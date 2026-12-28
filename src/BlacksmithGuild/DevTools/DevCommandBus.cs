@@ -88,6 +88,11 @@ namespace BlacksmithGuild.DevTools
                 {
                     canRun = GameReadinessService.CanRunTavernRecruitment(out riskyBlockReason);
                 }
+                else if (commandName == BlacksmithingStaminaLoopService.LoopCommand
+                    || commandName == BlacksmithingStaminaLoopService.MeasureCommand)
+                {
+                    canRun = GameReadinessService.CanRunBlacksmithingLoop(out riskyBlockReason);
+                }
                 else
                 {
                     canRun = GameReadinessService.CanRunRiskyCommands(out riskyBlockReason);
@@ -186,6 +191,12 @@ namespace BlacksmithGuild.DevTools
                     break;
                 case "Ctrl+Alt+B":
                     InGameNotice.Info(ModDisplay.CompactLine("Ctrl+Alt+B", "Abort movement automation requested."));
+                    break;
+                case "Ctrl+Alt+J":
+                    InGameNotice.Info(ModDisplay.CompactLine("Ctrl+Alt+J", "Blacksmith stamina loop requested."));
+                    break;
+                case "Ctrl+Alt+K":
+                    InGameNotice.Info(ModDisplay.CompactLine("Ctrl+Alt+K", "Blacksmith stamina loop abort requested."));
                     break;
             }
         }
@@ -526,6 +537,13 @@ namespace BlacksmithGuild.DevTools
                 return ReloadSaveService.LastFailReason ?? "reload save/close failed";
             }
 
+            if (commandName == BlacksmithingStaminaLoopService.LoopCommand
+                || commandName == BlacksmithingStaminaLoopService.AbortLoopCommand
+                || commandName == BlacksmithingStaminaLoopService.MeasureCommand)
+            {
+                return BlacksmithingStaminaLoopService.LastFailReason ?? "stamina loop command failed";
+            }
+
             if (commandName == CampaignRuntimeGovernor.RunCampaignGovernorCycleNowCommand ||
                 commandName == CampaignRuntimeGovernor.ShowCampaignGovernorDecisionCommand ||
                 commandName == CampaignRuntimeGovernor.PauseCampaignGovernorAutomationCommand ||
@@ -575,6 +593,8 @@ namespace BlacksmithGuild.DevTools
                 || commandName == MapTradeVanillaTradeDriver.ProbeFoodBuyNowCommand
                 || commandName == SmithingSmeltService.RunWeaponSmeltNowCommand
                 || commandName == BlacksmithingService.RunCommand
+                || commandName == BlacksmithingStaminaLoopService.LoopCommand
+                || commandName == BlacksmithingStaminaLoopService.MeasureCommand
                 || commandName == AutonomousGuildLoopService.RunAutonomousGuildLoopNowCommand;
         }
 
@@ -609,6 +629,8 @@ namespace BlacksmithGuild.DevTools
                 || commandName == MapTradeVanillaTradeDriver.ProbeFoodBuyNowCommand
                 || commandName == SmithingSmeltService.RunWeaponSmeltNowCommand
                 || commandName == BlacksmithingService.RunCommand
+                || commandName == BlacksmithingStaminaLoopService.LoopCommand
+                || commandName == BlacksmithingStaminaLoopService.MeasureCommand
                 || commandName == AutonomousGuildLoopService.RunAutonomousGuildLoopNowCommand;
         }
 
@@ -795,6 +817,18 @@ namespace BlacksmithGuild.DevTools
                         : DevCommandResult.Blocked;
                 case BlacksmithingService.RunCommand:
                     return BlacksmithingService.RunNow(source: commandName)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Blocked;
+                case BlacksmithingStaminaLoopService.LoopCommand:
+                    return BlacksmithingStaminaLoopService.StartLoopNow(source: commandName)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Blocked;
+                case BlacksmithingStaminaLoopService.AbortLoopCommand:
+                    return BlacksmithingStaminaLoopService.AbortNow(source: commandName)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Failed;
+                case BlacksmithingStaminaLoopService.MeasureCommand:
+                    return BlacksmithingStaminaLoopService.StartProbeNow(source: commandName)
                         ? DevCommandResult.Success
                         : DevCommandResult.Blocked;
                 case CharacterDoctrineService.ShowCharacterDoctrineCommand:

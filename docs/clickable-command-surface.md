@@ -45,6 +45,8 @@ Before telling a user to run a PowerShell inbox command directly:
 | `Run-HorseMarketIntel.cmd` | `AnalyzeHorseMarket` | No | `BlacksmithGuild_HorseMarketIntel.json` | Read-only pack/horse/capacity intel |
 | `Run-GuildLoopAdvisory.cmd` | `RunGuildLoopNow` | No | `BlacksmithGuild_GuildLoopReport.json` | Advisory market + forge + crew plan |
 | `Run-AutonomousGuildLoop.cmd` | `RunAutonomousGuildLoopNow` | Yes / possible movement and supported vanilla actions | `BlacksmithGuild_AutonomousGuildLoop.json` | One bounded autonomous loop cycle; use disposable save unless accepted |
+| (in-game hotkey) | **Ctrl+Alt+J** → `RunBlacksmithingLoopNow`; **Ctrl+Alt+K** → `AbortBlacksmithingLoopNow` | Yes — time passes, party may travel, inventory and stamina change | `BlacksmithGuild_BlacksmithingLoop.json` | Continuous blacksmith stamina loop: go to nearest smithy town, wait in the town wait menu (fast-forward) until the earliest smith recovers to the stamina lock, run `RunBlacksmithingNow`, repeat |
+| (in-game hotkey / probe) | `MeasureStaminaRegenNow` (no hotkey) | Yes — passes in-game time in the town wait menu | `BlacksmithGuild_StaminaRegenProbe.json` | Measure real seconds and hourly stamina deltas from the current stamina to 100% for the avatar and companions |
 | `Run-CohesionAnalyze.cmd` | `AnalyzeCohesionOpportunities` | No | `BlacksmithGuild_CohesionOpportunities.json` | Read-only cohesion/safety opportunity scan |
 | `Run-CohesionMove.cmd` | `RunVisibleCohesionMoveNow` | Yes / movement | `BlacksmithGuild_CohesionMove.json` | Visible player-party cohesion move; disposable save unless accepted |
 | `Run-AutoTravelChoices.cmd` | `ShowAutoTravelChoices` | No | Phase1 `[TBG TRAVEL]` lines / status | Read-only ranked travel choices |
@@ -69,6 +71,32 @@ Use `Run-MarketIntel.cmd` or press **Ctrl+Alt+M** on the campaign map. The scan 
 ```
 
 Read the printed plan: `DO THIS NEXT`, `WHERE TO SELL WHAT YOU CARRY`, `WHERE TO BUY AT <town> AND SELL NEXT`, and `OTHER CROSS-TOWN SPREADS`. The JSON report is `BlacksmithGuild_MarketIntel.json`; `inventoryTownTotals` ranks towns by total sale value for your current inventory. This is read-only advice; it never buys, sells, or moves your party.
+
+---
+
+## Blacksmith stamina loop and recovery math
+
+The game recovers blacksmithing stamina once per in-game hour through `CraftingCampaignBehavior.HourlyTick`, and only while the party is inside a settlement (`hero.CurrentSettlement != null`). No recovery happens on the campaign map.
+
+- Max stamina: `100 + round(craftingSkill * 0.5)`.
+- Hourly recovery: `5 + round(craftingSkill * 0.025)`, plus the Athletics `Stamina` perk bonus when owned (`rate = rate + Round(rate * perk.PrimaryBonus)`).
+- Waiting in a town uses the vanilla town wait menu (`GameMenu.SwitchToMenu("town_wait_menus")`), which runs the campaign clock at fast-forward; returning to `town` stops the wait.
+
+**Ctrl+Alt+J** starts the continuous loop (`RunBlacksmithingLoopNow`). It goes to the nearest town with a smithy, rests in the town wait menu until the earliest party smith reaches the stamina lock (default 10), runs `RunBlacksmithingNow` for all executable Smelt/Refine steps, and repeats until no executable work remains or the user presses **Ctrl+Alt+K** (`AbortBlacksmithingLoopNow`). From the console/inbox use `forge.ps1 -Command RunBlacksmithingLoopNow -Wait` (or `AbortBlacksmithingLoopNow`). Both hotkeys work on the campaign map and in the town menu. The report is `BlacksmithGuild_BlacksmithingLoop.json` (cycles, actions, each wait with hour/real-time/stamina deltas, and each run).
+
+Use `MeasureStaminaRegenNow` in a town menu to record hourly samples with real timestamps from the current stamina to 100%: `BlacksmithGuild_StaminaRegenProbe.json` holds per-hero start/end stamina, native and formula hourly rates, observed hours and real seconds to full, and the per-hour sample list.
+
+**Measured live (Revyl, 2026-12-28, town wait menu at fast-forward):**
+
+| Hero | Crafting skill | Max stamina | Hourly recovery (observed = native = formula) | Probe: hours / real seconds to 100% |
+|---|---|---|---|---|
+| Cheeks McClappeth (Athletics Stamina perk, PrimaryBonus 0.5) | 207 | 204 | **15** (base 10 + round(10 × 0.5)) | 12.75 h / 13.11 s (predicted 13 h / 13.51 s) |
+| Gudra the Accursed | 61 | 130 | **7** (base 5 + round(1.525)) | 17.75 h / 18.50 s (predicted 18 h / 18.71 s) |
+| Voleos the Scholar | 60 | 130 | **7** | 18.75 h / 19.48 s (predicted 19 h / 19.75 s) |
+
+The probe waited 18.75 in-game hours in 19.48 real seconds: **about 1.04 real seconds per in-game hour** at `UnstoppableFastForward` in the town wait menu (a later 44-wait loop run measured 0.89–1.77 s, average 1.08 s per hour). Recovery lands on the game's hourly clock boundary, so the first tick after a wait starts comes between 0 and 1 in-game hour later; this is why observed hours to full are one tick-phase fraction under the integer tick count (`ceil((max − stamina) / rate)`).
+
+In the live loop run (46 cycles, 215 smelt actions, 44 completed waits, 0 failed runs, then `AbortBlacksmithingLoopNow`), every completed wait added exactly +15 / +7 / +7 stamina for Cheeks / Gudra / Voleos (44 of 44 waits each), 43 waits were 1 in-game hour and the first was 0.75 h. A fourth smith who joined mid-run (skill 103) recovered +12 per hour = 8 + round(8 × 0.5), matching the same formula. Each smelt step costs 10 stamina, so a party recovers `sum(hourlyRate) / 10` smelt actions per in-game hour (about 3 smelts/h for this party, roughly 3 real seconds of waiting) beyond what is already in reserve; the loop spends the reserve down to the stamina lock (10), then waits only until the earliest smith crosses the lock again.
 
 ---
 

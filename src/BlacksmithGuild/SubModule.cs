@@ -6,6 +6,7 @@ using BlacksmithGuild.DevTools.QuickStart;
 using BlacksmithGuild.DevTools.Reporting;
 using BlacksmithGuild.Forge;
 using BlacksmithGuild.MapTrade;
+using BlacksmithGuild.Smithing;
 using BlacksmithGuild.Trainer;
 using System.Collections.Generic;
 using TaleWorlds.CampaignSystem;
@@ -119,6 +120,7 @@ namespace BlacksmithGuild
 
                 AutoTravelService.OnRealtimeTick();
                 MapTradeAutonomousService.OnRealtimeTick();
+                BlacksmithingStaminaLoopService.OnRealtimeTick();
 
                 if (!CampaignMapReadyOrchestrator.ImmediateHooksCompleted
                     && CampaignMapReadyOrchestrator.ShouldRunOrchestratorTick())
