@@ -17,7 +17,7 @@ namespace BlacksmithGuild.Smithing
     /// </summary>
     public static class BlacksmithingAlgorithm
     {
-        public static BlacksmithingPlan Plan(BlacksmithingState state)
+        public static BlacksmithingPlan Plan(BlacksmithingState state, bool executableOnly = false)
         {
             var plan = new BlacksmithingPlan();
             if (state == null)
@@ -97,7 +97,8 @@ namespace BlacksmithGuild.Smithing
                     smeltRemaining,
                     forgeCounts,
                     forgedOrders,
-                    heroes);
+                    heroes,
+                    executableOnly);
 
                 if (candidate == null)
                 {
@@ -180,10 +181,11 @@ namespace BlacksmithGuild.Smithing
             Dictionary<string, int> smeltRemaining,
             Dictionary<string, int> forgeCounts,
             HashSet<string> forgedOrders,
-            List<WorkingHero> heroes)
+            List<WorkingHero> heroes,
+            bool executableOnly)
         {
             // Returns the highest-priority candidate that has materials and a hero who can pay its cost.
-            var candidates = BuildCandidates(state, policy, inventory, smeltRemaining, forgeCounts, forgedOrders);
+            var candidates = BuildCandidates(state, policy, inventory, smeltRemaining, forgeCounts, forgedOrders, executableOnly);
             foreach (var candidate in candidates)
             {
                 if (SelectWorker(heroes, policy, candidate.StaminaCost, candidate.GruntWork, candidate.RequiredSkill) != null)
@@ -201,10 +203,14 @@ namespace BlacksmithGuild.Smithing
             Dictionary<string, int> inventory,
             Dictionary<string, int> smeltRemaining,
             Dictionary<string, int> forgeCounts,
-            HashSet<string> forgedOrders)
+            HashSet<string> forgedOrders,
+            bool executableOnly)
         {
             // 1) Available quest orders for gang leaders, artisans and merchants.
-            if (state.ForgeOptions != null)
+            // Forge steps have no proven headless execution path yet, so an execution plan
+            // (executableOnly) skips them instead of letting them fill the step budget and
+            // starve the executable Refine and Smelt steps.
+            if (!executableOnly && state.ForgeOptions != null)
             {
                 var orders = state.ForgeOptions
                     .Where(o => o != null && o.IsQuestOrder)
@@ -255,7 +261,7 @@ namespace BlacksmithGuild.Smithing
             }
 
             // 3) Targeted items to forge.
-            if (state.ItemTargets != null && state.ForgeOptions != null)
+            if (!executableOnly && state.ItemTargets != null && state.ForgeOptions != null)
             {
                 var itemTargets = state.ItemTargets
                     .Where(t => t != null && t.Quantity > 0)

@@ -106,8 +106,8 @@ namespace BlacksmithGuild.Smithing
                         break;
                     }
 
-                    plan = BlacksmithingAlgorithm.Plan(state);
-                    var next = plan.Steps.FirstOrDefault(step => step.ExecutionSupported);
+                    var executionPlan = BlacksmithingAlgorithm.Plan(state, executableOnly: true);
+                    var next = executionPlan.Steps.FirstOrDefault(step => step.ExecutionSupported);
                     if (next == null)
                     {
                         break;

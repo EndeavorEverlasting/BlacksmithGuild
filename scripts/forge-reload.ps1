@@ -263,7 +263,7 @@ function Send-PrepareReloadCloseNow {
             if (Test-Path -LiteralPath $reloadSave -PathType Leaf) {
                 try {
                     $artifact = Get-Content -LiteralPath $reloadSave -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
-                    if ((Get-Prop $artifact 'verified') -eq $true) { return [pscustomobject]@{ sent = $true; verified = $true; artifact = $artifact } }
+                    if ((Get-Prop $artifact 'verified') -eq $true) { return [pscustomobject]@{ sent = $true; verified = $true; artifact = $artifact; ack = 'verified' } }
                 }
                 catch { }
             }
@@ -471,6 +471,46 @@ if ($gameRunning) {
             Add-ReloadStep -Name 'save-verified-close' -Status 'HOLD' -Message 'window close did not exit the game; no kill was attempted'
             Complete-ForgeReload -Verdict 'HOLD_CLOSE_NOT_CONFIRMED' -ExitCode 2 -NextCommand 'Wait for the game to exit, then run .\ForgeReload.cmd'
         }
+    }
+}
+
+if (-not $gameRunning) {
+    # A prior invocation may have saved and cleanly closed the game before the relaunch step
+    # finished. Reuse that verified mod reload-save artifact as the save-verified proof for the
+    # restart gate so the relaunch can continue without saving twice.
+    $reloadArtifactPath = Join-Path $bannerlordRoot 'BlacksmithGuild_ReloadSave.json'
+    if (Test-Path -LiteralPath $reloadArtifactPath -PathType Leaf) {
+        try {
+            $reloadArtifact = Get-Content -LiteralPath $reloadArtifactPath -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
+            if ((Get-Prop $reloadArtifact 'verified') -eq $true) {
+                $artifactFileName = [string](Get-Prop $reloadArtifact 'saveFileName')
+                $savesRoot = Join-Path (Get-BannerlordDocsRoot) 'Game Saves'
+                $artifactSavePath = @(
+                    (Join-Path $savesRoot $artifactFileName),
+                    (Join-Path $savesRoot ('Native\' + $artifactFileName))
+                ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+                if ($artifactSavePath) {
+                    $artifactFile = Get-Item -LiteralPath $artifactSavePath
+                    $artifactAgeSec = ([datetime]::UtcNow - $artifactFile.LastWriteTimeUtc).TotalSeconds
+                    if ($artifactFile.Length -gt 0 -and $artifactAgeSec -ge 0 -and $artifactAgeSec -le [Math]::Max(60, $OperatorSaveGraceSec)) {
+                        $savedVerified = $true
+                        $result.save.verified = $true
+                        $result.save.source = 'verified-reload-save-artifact'
+                        $result.save.saveName = [string](Get-Prop $reloadArtifact 'saveName')
+                        $result.save.saveFileName = $artifactFileName
+                        $result.save.saveBytes = [long]$artifactFile.Length
+                        $result.save.saveLastWriteUtc = $artifactFile.LastWriteTimeUtc.ToString('o')
+                        $result.save.saveSha256 = [string](Get-Prop $reloadArtifact 'saveSha256')
+                        $result.save.aiSaveCreated = [bool](Get-Prop $reloadArtifact 'aiSaveCreated')
+                        $result.save.operatorSaveReused = [bool](Get-Prop $reloadArtifact 'operatorSaveReused')
+                        $result.save.closeMethod = 'mod_clean_quit_Utilities_QuitGame'
+                        $result.save.gameExited = $true
+                        Add-ReloadStep -Name 'save-verified' -Status 'PASS' -Message ("reused verified reload save artifact: {0} bytes={1} ageSec={2:0}" -f $result.save.saveName, $result.save.saveBytes, $artifactAgeSec)
+                    }
+                }
+            }
+        }
+        catch { }
     }
 }
 

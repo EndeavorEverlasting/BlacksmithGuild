@@ -38,77 +38,141 @@ namespace BlacksmithGuild.Forge
                 return results;
             }
 
-            var orders = GetMember(behavior, "CraftingOrders") as IEnumerable;
-            if (orders == null)
+            // CraftingCampaignBehavior.CraftingOrders is IReadOnlyDictionary<Town, CraftingOrderSlots>.
+            // Each value holds CraftingOrder[] Slots (town orders) plus CustomOrders. Reading the
+            // dictionary entries as orders produced one fake "UnknownWeapon" order per town, so the
+            // adapter now walks the real slots and skips entries without a real item design.
+            var ordersByTown = GetMember(behavior, "CraftingOrders") as IEnumerable;
+            if (ordersByTown == null)
             {
                 detail = "CraftingOrders not available";
                 return results;
             }
 
             var index = 0;
-            foreach (var order in orders)
+            var townCount = 0;
+            var slotCount = 0;
+            var skippedNoName = 0;
+            foreach (var townEntry in ordersByTown)
             {
-                index++;
-                if (order == null)
+                var slots = townEntry == null ? null : GetMember(townEntry, "Value");
+                if (slots == null)
                 {
                     continue;
                 }
 
-                try
+                townCount++;
+
+                var townOrders = new List<object>();
+                var slotArray = GetMember(slots, "Slots") as IEnumerable;
+                if (slotArray != null)
                 {
-                    var available = GetMember(order, "IsOrderAvailable");
-                    if (available is bool availableBool && !availableBool)
+                    foreach (var slotOrder in slotArray)
                     {
-                        continue;
+                        if (slotOrder != null)
+                        {
+                            townOrders.Add(slotOrder);
+                        }
                     }
-
-                    var owner = GetMember(order, "OrderOwner") as Hero;
-                    var ownerName = SafeHeroName(owner);
-                    var occupationRaw = GetMember(order, "OrderOwnerOccupation") ?? GetMember(owner, "Occupation");
-                    var occupation = occupationRaw == null ? "Unknown" : occupationRaw.ToString();
-
-                    var template = GetMember(order, "RequestedCraftingTemplate") as CraftingTemplate;
-                    var itemName = template != null ? SafeTemplateName(template) : null;
-                    if (string.IsNullOrWhiteSpace(itemName))
-                    {
-                        var requestedItem = GetMember(order, "RequestedItem") as ItemObject;
-                        itemName = requestedItem?.Name?.ToString();
-                    }
-
-                    if (string.IsNullOrWhiteSpace(itemName))
-                    {
-                        itemName = GetMember(order, "RequestedItemName")?.ToString() ?? "UnknownWeapon";
-                    }
-
-                    var difficulty = ReadInt(GetMember(order, "Difficulty"));
-                    var reward = ReadInt(GetMember(order, "BaseGoldAmount"));
-                    if (reward <= 0)
-                    {
-                        reward = ReadInt(GetMember(order, "RewardGold"));
-                    }
-
-                    var templateId = template?.StringId ?? itemName;
-                    results.Add(new SmithingForgeOption
-                    {
-                        TemplateId = templateId,
-                        ItemName = itemName,
-                        Difficulty = difficulty,
-                        RequiredSkill = Math.Max(0, difficulty - 25),
-                        StaminaCost = policy.ForgeStaminaCost,
-                        IsQuestOrder = true,
-                        OrderId = $"{ownerName}:{templateId}:{index}",
-                        ClientName = ownerName,
-                        Occupation = occupation,
-                        RewardGold = Math.Max(0, reward),
-                        ExecutionSupported = false
-                    });
                 }
-                catch
+
+                var customOrders = GetMember(slots, "CustomOrders") as IEnumerable;
+                if (customOrders != null)
                 {
+                    foreach (var customOrder in customOrders)
+                    {
+                        if (customOrder != null)
+                        {
+                            townOrders.Add(customOrder);
+                        }
+                    }
+                }
+
+                slotCount += townOrders.Count;
+                foreach (var order in townOrders)
+                {
+                    index++;
+                    try
+                    {
+                        // Town orders keep PreCraftedWeaponDesignItem null until the design is
+                        // crafted, so CraftingOrder.IsReady is false for them. Do not filter on
+                        // IsReady; require a readable item name instead.
+                        var owner = GetMember(order, "OrderOwner") as Hero;
+                        var ownerName = SafeHeroName(owner);
+                        var occupationRaw = GetMember(owner, "Occupation") ?? GetMember(order, "OrderOwnerOccupation");
+                        var occupation = occupationRaw == null ? "Unknown" : occupationRaw.ToString();
+
+                        var preCrafted = GetMember(order, "PreCraftedWeaponDesignItem") as ItemObject;
+                        var designTemplate = GetMember(order, "WeaponDesignTemplate");
+                        var initData = GetMember(order, "_preCraftedWeaponDesignItemData");
+                        // Town orders are created with an empty item name (TextObject.GetEmpty), so the
+                        // readable weapon type comes from the design template or the crafting template.
+                        var itemName = preCrafted?.Name?.ToString();
+                        if (string.IsNullOrWhiteSpace(itemName))
+                        {
+                            itemName = GetMember(initData, "ItemName")?.ToString();
+                        }
+
+                        if (string.IsNullOrWhiteSpace(itemName))
+                        {
+                            itemName = SafeWeaponDesignName(designTemplate);
+                        }
+
+                        var recipeTemplate = GetMember(designTemplate, "Template") as CraftingTemplate;
+                        if (string.IsNullOrWhiteSpace(itemName) && recipeTemplate != null)
+                        {
+                            itemName = SafeTemplateName(recipeTemplate);
+                        }
+
+                        if (string.IsNullOrWhiteSpace(itemName))
+                        {
+                            itemName = preCrafted?.StringId;
+                        }
+
+                        if (string.IsNullOrWhiteSpace(itemName))
+                        {
+                            skippedNoName++;
+                            continue;
+                        }
+
+                        var difficulty = ReadInt(GetMember(order, "DifficultyLevel"));
+                        if (difficulty <= 0)
+                        {
+                            difficulty = ReadInt(GetMember(order, "OrderDifficulty"));
+                        }
+
+                        var reward = ReadInt(GetMember(order, "BaseGoldReward"));
+                        if (reward <= 0)
+                        {
+                            reward = ReadInt(GetMember(order, "RewardGold"));
+                        }
+
+                        var templateId = recipeTemplate?.StringId
+                            ?? preCrafted?.StringId
+                            ?? GetMember(designTemplate, "HashedCode")?.ToString()
+                            ?? itemName;
+                        results.Add(new SmithingForgeOption
+                        {
+                            TemplateId = templateId,
+                            ItemName = itemName,
+                            Difficulty = difficulty,
+                            RequiredSkill = Math.Max(0, difficulty - 25),
+                            StaminaCost = policy.ForgeStaminaCost,
+                            IsQuestOrder = true,
+                            OrderId = $"{ownerName}:{templateId}:{index}",
+                            ClientName = ownerName,
+                            Occupation = occupation,
+                            RewardGold = Math.Max(0, reward),
+                            ExecutionSupported = false
+                        });
+                    }
+                    catch
+                    {
+                    }
                 }
             }
 
-            detail = $"orders={results.Count}";
+            detail = $"orders={results.Count} (towns={townCount}; slots={slotCount}; skippedNoName={skippedNoName})";
             return results;
         }
 
@@ -412,6 +476,28 @@ namespace BlacksmithGuild.Forge
             {
                 return "Unknown";
             }
+        }
+
+        private static string SafeWeaponDesignName(object design)
+        {
+            if (design == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                var weaponName = GetMember(design, "WeaponName")?.ToString();
+                if (!string.IsNullOrWhiteSpace(weaponName))
+                {
+                    return weaponName;
+                }
+            }
+            catch
+            {
+            }
+
+            return null;
         }
 
         private static string SafeTemplateName(CraftingTemplate template)
