@@ -9,6 +9,8 @@ if (-not ('TbgLauncherDialogHost' -as [type])) {
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Automation;
@@ -34,6 +36,8 @@ public static class TbgLauncherDialogHost
     private struct POINT { public int X; public int Y; }
 
     [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+    [DllImport("user32.dll")] private static extern bool PrintWindow(IntPtr hWnd, IntPtr hdc, uint flags);
     [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr hWnd, out RECT lpRect);
     [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -190,6 +194,20 @@ public static class TbgLauncherDialogHost
         return false;
     }
 
+    private static bool ClickClientPoint(IntPtr hwnd, int x, int y)
+    {
+        if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
+        SetForegroundWindow(hwnd);
+        System.Threading.Thread.Sleep(80);
+        var pt = new POINT { X = x, Y = y };
+        if (!ClientToScreen(hwnd, ref pt)) return false;
+        SetCursorPos(pt.X, pt.Y);
+        System.Threading.Thread.Sleep(40);
+        mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
+        mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
+        return true;
+    }
+
     private static bool ClickClientFraction(IntPtr hwnd, double[] xs, double[] ys)
     {
         if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
@@ -199,18 +217,141 @@ public static class TbgLauncherDialogHost
         int h = rect.Bottom - rect.Top;
         if (w <= 0 || h <= 0) return false;
         SetForegroundWindow(hwnd);
-                    System.Threading.Thread.Sleep(80);
+        System.Threading.Thread.Sleep(80);
         for (int i = 0; i < Math.Min(xs.Length, ys.Length); i++)
         {
-            var pt = new POINT { X = (int)(w * xs[i]), Y = (int)(h * ys[i]) };
-            if (!ClientToScreen(hwnd, ref pt)) continue;
-            SetCursorPos(pt.X, pt.Y);
-            System.Threading.Thread.Sleep(40);
-            mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
-            mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
+            if (!ClickClientPoint(hwnd, (int)(w * xs[i]), (int)(h * ys[i]))) continue;
             if (i + 1 < Math.Min(xs.Length, ys.Length)) System.Threading.Thread.Sleep(120);
         }
         return true;
+    }
+
+    private static IntPtr ResolveCaptureHwnd(int pid, long hwnd)
+    {
+        if (hwnd != 0 && IsWindow(new IntPtr(hwnd))) return new IntPtr(hwnd);
+        var roots = GetRoots(pid, hwnd);
+        foreach (var root in roots)
+        {
+            try
+            {
+                var handle = root.Current.NativeWindowHandle;
+                if (handle != 0 && IsWindow(new IntPtr(handle))) return new IntPtr(handle);
+            }
+            catch { }
+        }
+        return IntPtr.Zero;
+    }
+
+    private static Bitmap CaptureWindow(IntPtr hwnd)
+    {
+        RECT rect;
+        if (!GetWindowRect(hwnd, out rect)) return null;
+        int w = rect.Right - rect.Left;
+        int h = rect.Bottom - rect.Top;
+        if (w <= 0 || h <= 0) return null;
+        try
+        {
+            var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                IntPtr hdc = g.GetHdc();
+                try { PrintWindow(hwnd, hdc, 2); }
+                finally { g.ReleaseHdc(hdc); }
+            }
+            return bmp;
+        }
+        catch { return null; }
+    }
+
+    private static double Lum(Color c)
+    {
+        return 0.299 * c.R + 0.587 * c.G + 0.114 * c.B;
+    }
+
+    // The Bannerlord launcher renders every dialog in one custom-drawn pane with no UI Automation
+    // descendants, so UIA text detection cannot see the dependency CAUTION dialog (issue #178).
+    // Signature (relative to the borderless window): dark dialog interior, bright centered heading
+    // in the title band, gold frame on the left edge, and a bright Confirm label in the button row.
+    // The button row is rightmost-bright-text-cluster "Confirm" beside "Cancel"; we return that
+    // cluster's center in client pixels so the deterministic click lands on the observed control.
+    private static bool DetectCautionPixels(int pid, long hwnd, out Rectangle confirmClientRect)
+    {
+        confirmClientRect = Rectangle.Empty;
+        IntPtr target = ResolveCaptureHwnd(pid, hwnd);
+        if (target == IntPtr.Zero) return false;
+        using (var bmp = CaptureWindow(target))
+        {
+            if (bmp == null) return false;
+            int w = bmp.Width;
+            int h = bmp.Height;
+            if (w < 200 || h < 120) return false;
+            int dark = 0, total = 0;
+            for (int y = (int)(h * 0.35); y < (int)(h * 0.85); y += 3)
+            {
+                for (int x = (int)(w * 0.15); x < (int)(w * 0.85); x += 3)
+                {
+                    total++;
+                    if (Lum(bmp.GetPixel(x, y)) < 45) dark++;
+                }
+            }
+            if (total == 0 || ((double)dark / total) < 0.80) return false;
+            int bright = 0;
+            for (int y = (int)(h * 0.22); y < (int)(h * 0.32); y++)
+            {
+                for (int x = (int)(w * 0.35); x < (int)(w * 0.65); x++)
+                {
+                    if (Lum(bmp.GetPixel(x, y)) > 150) bright++;
+                }
+            }
+            if (bright < 100) return false;
+            int gold = 0, goldTotal = 0;
+            for (int y = (int)(h * 0.1); y < (int)(h * 0.9); y += 2)
+            {
+                for (int x = 0; x < (int)(w * 0.15); x += 2)
+                {
+                    goldTotal++;
+                    Color c = bmp.GetPixel(x, y);
+                    if (c.R > 120 && c.G > 85 && c.B < 100 && (c.R - c.B) > 60) gold++;
+                }
+            }
+            if (goldTotal == 0 || ((double)gold / goldTotal) < 0.08) return false;
+            // Find the rightmost bright text cluster in the button row (Confirm, right of Cancel).
+            int y0 = (int)(h * 0.92);
+            int y1 = (int)(h * 0.955);
+            int xMin = (int)(w * 0.25);
+            int xMax = (int)(w * 0.75);
+            int bestStart = -1, bestEnd = -1, segStart = -1, prevX = -100;
+            for (int x = xMin; x <= xMax; x++)
+            {
+                bool hasText = false;
+                for (int y = y0; y < y1; y++)
+                {
+                    if (Lum(bmp.GetPixel(x, y)) > 65) { hasText = true; break; }
+                }
+                if (hasText)
+                {
+                    if (segStart < 0) segStart = x;
+                    prevX = x;
+                }
+                else if (segStart >= 0 && x - prevX > 8)
+                {
+                    if ((prevX - segStart) >= 12) { bestStart = segStart; bestEnd = prevX; }
+                    segStart = -1;
+                }
+            }
+            if (segStart >= 0 && (prevX - segStart) >= 12) { bestStart = segStart; bestEnd = prevX; }
+            if (bestStart >= 0)
+            {
+                int cx = (bestStart + bestEnd) / 2;
+                int cy = (y0 + y1) / 2;
+                confirmClientRect = new Rectangle(cx - 6, cy - 6, 12, 12);
+            }
+            else
+            {
+                confirmClientRect = new Rectangle((int)(w * 0.53), (int)(h * 0.937), 12, 12);
+            }
+            return true;
+        }
     }
 
     private static bool SendAltN()
@@ -233,6 +374,8 @@ public static class TbgLauncherDialogHost
         if (FindScope(roots, new[] { "Safe Mode" }, new[] { "Safe Mode" }) != null) return "SAFE_MODE";
         if (FindScope(roots, new[] { "Module Mismatch" }, new[] { "Module Mismatch", "different modules" }) != null) return "MODULE_MISMATCH";
         if (FindScope(roots, new[] { "CAUTION" }, new[] { "CAUTION" }) != null) return "CAUTION";
+        Rectangle ignored;
+        if (DetectCautionPixels(pid, hwnd, out ignored)) return "CAUTION";
         return "";
     }
 
@@ -280,10 +423,20 @@ public static class TbgLauncherDialogHost
             var scope = FindScope(roots, new[] { "CAUTION" }, new[] { "CAUTION" });
             var button = FindButton(scope, new[] { "Confirm", "CONFIRM", "&Confirm", "OK" });
             if (InvokeElement(button)) { method = "uia_invoke"; return true; }
+            Rectangle confirmRect;
+            if (DetectCautionPixels(pid, hwnd, out confirmRect))
+            {
+                IntPtr targetHwnd = ResolveCaptureHwnd(pid, hwnd);
+                if (targetHwnd != IntPtr.Zero && ClickClientPoint(targetHwnd, confirmRect.X + confirmRect.Width / 2, confirmRect.Y + confirmRect.Height / 2))
+                {
+                    method = "pixel_signature_confirm_click";
+                    return true;
+                }
+            }
             long scopeHwnd = 0;
             try { if (scope != null) scopeHwnd = scope.Current.NativeWindowHandle; } catch { }
             if (scopeHwnd == 0) scopeHwnd = hwnd;
-            if (scopeHwnd != 0 && ClickClientFraction(new IntPtr(scopeHwnd), new[] { 0.48, 0.50, 0.47 }, new[] { 0.93, 0.94, 0.92 }))
+            if (scopeHwnd != 0 && ClickClientFraction(new IntPtr(scopeHwnd), new[] { 0.53, 0.50, 0.47 }, new[] { 0.938, 0.93, 0.92 }))
             {
                 method = "client_fraction_fallback";
                 return true;
@@ -339,6 +492,10 @@ public static class TbgLauncherDialogHost
         Add-Type -TypeDefinition $dialogHostSource -ReferencedAssemblies @(
             'UIAutomationClient',
             'UIAutomationTypes',
+            'System.Drawing.Common',
+            'System.Drawing.Primitives',
+            'System.Private.Windows.GdiPlus',
+            'System.Private.Windows.Core',
             'System.Windows.Forms',
             'System.dll',
             'System.Core.dll',
