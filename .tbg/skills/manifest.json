@@ -1182,6 +1182,70 @@
       ]
     },
     {
+      "id": "the-closers",
+      "path": ".tbg/skills/the-closers/SKILL.md",
+      "distribution": "repo_internal",
+      "lane": "harness/upstream-contracts",
+      "match": {
+        "intents": [
+          "the-closers",
+          "invoke the-closers",
+          "walk the closers",
+          "closers lifecycle"
+        ],
+        "paths": [
+          ".tbg/skills/the-closers/**",
+          "artifacts/latest/closers/**"
+        ],
+        "commands": [
+          "TheClosers.cmd",
+          "Invoke-MoonWakeContract.cmd"
+        ],
+        "artifacts": [
+          "run.json"
+        ]
+      },
+      "requiresSkills": [
+        "moonwake-contract-adapters",
+        "workflow-strangler"
+      ],
+      "composesWith": [
+        "interoperability-enforcement",
+        "implementation-completion"
+      ],
+      "exclusiveWith": [],
+      "entryContract": ".tbg/workflows/moonwake-contract-adapters.contract.json",
+      "primaryAuthorities": [
+        "AGENTS.md",
+        "docs/conventions/moonwake-contract-adapters.md",
+        "TheClosers.cmd",
+        "Invoke-MoonWakeContract.cmd"
+      ],
+      "validators": [
+        "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgMoonWakeContractAdapters.ps1"
+      ],
+      "expectedArtifacts": [
+        "artifacts/latest/closers/run.json"
+      ],
+      "proofCeiling": "contract",
+      "riskClass": "external_read_only",
+      "freshnessSource": "artifacts/latest/closers/run.json",
+      "ownedPaths": [
+        ".tbg/skills/the-closers/**",
+        "TheClosers.cmd",
+        "artifacts/latest/closers/**"
+      ],
+      "forbiddenPaths": [
+        "src/**",
+        "Module/**",
+        "docs/evidence/**",
+        "../MoonWake/**"
+      ],
+      "providerRefs": [
+        "provider:moonwake-contract-adapters"
+      ]
+    },
+    {
       "id": "moonwake-contract-adapters",
       "path": ".tbg/skills/moonwake-contract-adapters/SKILL.md",
       "distribution": "repo_internal",

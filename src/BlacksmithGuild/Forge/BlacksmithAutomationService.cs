@@ -37,6 +37,19 @@ namespace BlacksmithGuild.Forge
                         "wait for campaign map");
                 }
 
+                if (DevToolsConfig.BlacksmithingPlannerMainline)
+                {
+                    var plannerOk = BlacksmithGuild.Smithing.BlacksmithingService.RunNow(source);
+                    if (plannerOk && BlacksmithGuild.Smithing.BlacksmithingService.LastExecutedCount > 0)
+                    {
+                        AutomationRuntimeEventEmitter.Emit(
+                            AutomationRuntimeEventEmitter.SmithingCompleted,
+                            reason: "BlacksmithingPlanner",
+                            payloadJson: "{\"executed\":" + BlacksmithGuild.Smithing.BlacksmithingService.LastExecutedCount + "}");
+                        return true;
+                    }
+                }
+
                 AutomationRuntimeEventEmitter.Emit(AutomationRuntimeEventEmitter.SmithingStarted, reason: source);
 
                 var reserve = SmithingAdvisoryPlanner.BuildReserveHealth();

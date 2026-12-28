@@ -7,7 +7,7 @@ description: Walk the upstream MoonWake contracts and skills (the Foundry, Twelf
 
 ## Use when
 
-- The operator asks for an upstream MoonWake contract or skill: the Foundry (`/the-foundry`), Twelfth-Gear, the Foundry closers, or any contract listed in MoonWake `harness/contracts/operator-contracts.v1.json`.
+- The operator asks for an upstream MoonWake contract or skill: the Foundry (`/the-foundry`), the Closers (`/the-closers`, `TheClosers.cmd`), Twelfth-Gear, the Foundry closers, or any contract listed in MoonWake `harness/contracts/operator-contracts.v1.json`.
 - You need to resolve a contract, start a Fresh Foundry state for a parent issue, advance a Foundry stage with a receipt, or check Foundry run status.
 - You need the canonical MoonWake `SKILL.md` for a skill, or the Twelfth-Gear `validate`/`route` source-structure check.
 - Continuing to build BlacksmithGuild through an upstream MoonWake procedure.

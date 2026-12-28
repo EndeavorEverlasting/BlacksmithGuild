@@ -10,7 +10,7 @@
   "operatorEntry": "Invoke-MoonWakeContract.cmd",
   "adapterScript": "scripts/tbg/Invoke-TbgMoonWakeContract.ps1",
   "skill": ".tbg/skills/moonwake-contract-adapters/SKILL.md",
-  "purpose": "Walk upstream MoonWake contracts and skills (the Foundry, Twelfth-Gear, and other registered contracts/skills) from TBG with one adapter command, without copying upstream skill bodies and without writing to MoonWake.",
+  "purpose": "Walk upstream MoonWake contracts and skills (the Foundry, the Closers prompt group, Twelfth-Gear, and other registered contracts/skills) from TBG with one adapter command, without copying upstream skill bodies and without writing to MoonWake.",
   "upstream": {
     "repository": "EndeavorEverlasting/Moonwake",
     "readOnly": true,
@@ -19,12 +19,15 @@
       "harness/contracts/operator-contracts.v1.json",
       "scripts/operator_contract_foundry.py",
       "scripts/twelfth_gear_entrypoint.cjs",
+      "scripts/prompt_group_cli.py",
+      "scripts/prompt_group_walk.py",
       "skills"
     ],
     "contracts": [
       { "id": "the-foundry", "kind": "operator-contract", "version": "1.0.0", "skill": "the-foundry", "stages": ["meaning-and-sources", "authority-and-invariants", "build-and-certify", "reconcile-parent"] },
       { "id": "foundry-closers", "kind": "operator-contract", "version": "1.0.0", "skill": "the-closers", "stages": ["meaning-and-sources", "authority-and-invariants", "build-and-certify", "reconcile-parent", "the-closers"] },
-      { "id": "twelfth-gear", "kind": "gear-lifecycle", "entrypoint": "scripts/twelfth_gear_entrypoint.cjs", "skill": "twelfth-gear", "commands": ["validate", "route", "run", "terminal"] }
+      { "id": "twelfth-gear", "kind": "gear-lifecycle", "entrypoint": "scripts/twelfth_gear_entrypoint.cjs", "skill": "twelfth-gear", "commands": ["validate", "route", "run", "terminal"] },
+      { "id": "the-closers", "kind": "prompt-group-walk", "version": "1.0.0", "skill": "the-closers", "entrypoint": "scripts/prompt_group_walk.py", "commands": ["preflight", "start", "record", "current", "review", "closeout"], "stages": ["P83", "P03", "P141", "P124", "P04"] }
     ],
     "otherContracts": "Any further contract in operator-contracts.v1.json or skill in skills/*/SKILL.md is reachable through list/resolve/skill without editing the adapter."
   },
@@ -36,7 +39,8 @@
     { "name": "start", "entry": "Invoke-MoonWakeContract.cmd start <contract> -ParentId <id>", "mutates": "state file under artifacts/latest/moonwake-contracts" },
     { "name": "advance", "entry": "Invoke-MoonWakeContract.cmd advance <contract> -ParentId <id> -Receipt <path>", "mutates": "state file under artifacts/latest/moonwake-contracts" },
     { "name": "status", "entry": "Invoke-MoonWakeContract.cmd status <contract> -ParentId <id>", "mutates": false },
-    { "name": "gear", "entry": "Invoke-MoonWakeContract.cmd gear validate|route", "mutates": false }
+    { "name": "gear", "entry": "Invoke-MoonWakeContract.cmd gear validate|route", "mutates": false },
+    { "name": "closers", "entry": "Invoke-MoonWakeContract.cmd closers preflight|start|record|current|review|closeout", "mutates": "walk state and receipts under artifacts/latest/closers" }
   ],
   "defaultStateLocation": "artifacts/latest/moonwake-contracts/<contract>/<parent>.state.json",
   "workspacePolicy": "advance passes --workspace <TBG repo> so Foundry implementation and convergence observe deliverables in this workspace",
@@ -49,7 +53,8 @@
     "run Invoke-MoonWakeContract.cmd against the read-only MoonWake checkout",
     "read canonical MoonWake skills/*/SKILL.md by path and sha256",
     "write adapter state files and receipts under artifacts/latest or another caller-chosen path in TBG",
-    "advance Foundry stages with receipts whose facts and evidence_refs are real"
+    "advance Foundry stages with receipts whose facts and evidence_refs are real",
+    "walk the-closers stages through prompt_group_walk.py with real receipts whose actions, checks and evidence refs are real"
   ],
   "forbiddenScope": [
     "writing anywhere inside the MoonWake checkout",
@@ -64,7 +69,9 @@
     ".tbg/skills/moonwake-contract-adapters/SKILL.md",
     "scripts/tbg/Invoke-TbgMoonWakeContract.ps1",
     "scripts/tbg/Test-TbgMoonWakeContractAdapters.ps1",
-    "Invoke-MoonWakeContract.cmd"
+    "Invoke-MoonWakeContract.cmd",
+    ".tbg/skills/the-closers/SKILL.md",
+    "TheClosers.cmd"
   ],
   "validationCommands": [
     "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgMoonWakeContractAdapters.ps1"

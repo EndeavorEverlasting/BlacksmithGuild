@@ -86,6 +86,21 @@ $adapterText = Get-TextFile $adapter
 Require-Match 'doc names the adapter command' $doc 'Invoke-MoonWakeContract\.cmd'
 Require-Match 'doc names the-foundry' $doc 'the-foundry'
 Require-Match 'doc names twelfth-gear' $doc 'twelfth-gear'
+Require-Match 'doc names the-closers' $doc 'the-closers'
+Require-Match 'doc names TheClosers shortcut' $doc 'TheClosers\.cmd'
+$closersSkill = Get-Text '.tbg/skills/the-closers/SKILL.md'
+if ($null -ne $closersSkill) {
+    foreach ($section in @('## Use when', '## Do not use when', '## Read first', '## Owned scope', '## Forbidden scope', '## Done gate')) {
+        if ($closersSkill -match [regex]::Escape($section)) { Add-Pass "the-closers skill has $section" } else { Add-Failure "the-closers skill has $section" }
+    }
+    Require-Match 'the-closers skill names the adapter command' $closersSkill 'Invoke-MoonWakeContract\.cmd'
+    Require-Match 'the-closers skill names the shortcut command' $closersSkill 'TheClosers\.cmd'
+}
+$closersCmd = Get-TextFile (Join-Path $RepoRoot 'TheClosers.cmd')
+if ($null -ne $closersCmd) {
+    Require-Match 'TheClosers.cmd forwards to the adapter script' $closersCmd 'scripts\\tbg\\Invoke-TbgMoonWakeContract\.ps1'
+    Require-Match 'TheClosers.cmd passes the closers action' $closersCmd 'closers %\*'
+} else { Add-Failure 'missing TheClosers.cmd' }
 Require-Match 'doc names MOONWAKE_ROOT' $doc 'MOONWAKE_ROOT'
 Require-Match 'doc names fail-closed root code' $doc 'MOONWAKE_ROOT_NOT_FOUND'
 Require-Match 'doc states read-only upstream' $doc 'never writes there'
@@ -102,6 +117,9 @@ if ($null -ne $adapterText) {
     Require-Match 'adapter is authored for pwsh 7' $adapterText '#!/usr/bin/env pwsh'
     Require-Match 'adapter resolves MOONWAKE_ROOT' $adapterText 'MOONWAKE_ROOT'
     Require-Match 'adapter passes workspace to Foundry advance' $adapterText "'--workspace'"
+    Require-Match 'adapter implements closers action' $adapterText "'closers' \{"
+    Require-Match 'adapter wraps prompt_group_walk.py' $adapterText 'prompt_group_walk\.py'
+    Require-Match 'adapter wraps prompt_group_cli.py' $adapterText 'prompt_group_cli\.py'
 }
 if ($null -ne $contractRaw) {
     try { $contract = $contractRaw | ConvertFrom-Json -ErrorAction Stop } catch { Add-Failure 'contract parses as JSON' }
@@ -109,7 +127,9 @@ if ($null -ne $contractRaw) {
         if ($contract.schema -eq 'tbg.moonwake-contract-adapters.contract.v1') { Add-Pass 'contract schema' } else { Add-Failure 'contract schema' }
         if ($contract.upstream.repository -eq 'EndeavorEverlasting/Moonwake' -and $contract.upstream.readOnly -eq $true) { Add-Pass 'contract declares read-only MoonWake upstream' } else { Add-Failure 'contract declares read-only MoonWake upstream' }
         $contractIds = @($contract.upstream.contracts | ForEach-Object { [string]$_.id })
-        if (($contractIds -contains 'the-foundry') -and ($contractIds -contains 'twelfth-gear') -and ($contractIds -contains 'foundry-closers')) { Add-Pass 'contract lists upstream contracts' } else { Add-Failure 'contract lists upstream contracts' }
+        if (($contractIds -contains 'the-foundry') -and ($contractIds -contains 'twelfth-gear') -and ($contractIds -contains 'foundry-closers') -and ($contractIds -contains 'the-closers')) { Add-Pass 'contract lists upstream contracts' } else { Add-Failure 'contract lists upstream contracts' }
+        $contractCommands = @($contract.commands | ForEach-Object { [string]$_.name })
+        if ($contractCommands -contains 'closers') { Add-Pass 'contract lists closers command' } else { Add-Failure 'contract lists closers command' }
     }
 }
 
@@ -202,6 +222,32 @@ else { Add-Failure 'adapter gear route returns JSON' ("exit " + $gearRoute.ExitC
 $gearBogus = Invoke-Adapter (@('gear', 'bogus') + $pathArgs)
 if ($gearBogus.ExitCode -eq 2 -and (($gearBogus.Err + $gearBogus.Out) -match 'INVALID_GEAR_COMMAND')) { Add-Pass 'adapter gear rejects unknown command' }
 else { Add-Failure 'adapter gear rejects unknown command' ("exit " + $gearBogus.ExitCode) }
+
+$closersSkillResult = Invoke-Adapter (@('skill', 'the-closers') + $pathArgs)
+$closersSkillJson = $null
+if ($closersSkillResult.ExitCode -eq 0) { try { $closersSkillJson = $closersSkillResult.Out | ConvertFrom-Json -ErrorAction Stop } catch { } }
+if ($null -ne $closersSkillJson -and (([string]$closersSkillJson.path) -eq 'skills/the-closers/SKILL.md') -and ([string]$closersSkillJson.sha256 -match '^[0-9a-f]{64}$')) {
+    Add-Pass 'adapter skill the-closers resolves canonical path and sha256' ([string]$closersSkillJson.sha256)
+} else { Add-Failure 'adapter skill the-closers resolves canonical path and sha256' $closersSkillResult.Err }
+
+$closersBogus = Invoke-Adapter (@('closers', 'bogus') + $pathArgs)
+if ($closersBogus.ExitCode -eq 2 -and (($closersBogus.Err + $closersBogus.Out) -match 'INVALID_CLOSERS_COMMAND')) { Add-Pass 'adapter closers rejects unknown command' }
+else { Add-Failure 'adapter closers rejects unknown command' ("exit " + $closersBogus.ExitCode) }
+
+$missingClosersState = Join-Path $RepoRoot 'artifacts/latest/closers/__selftest_missing.json'
+$closersMissing = Invoke-Adapter (@('closers', 'current', '-State', $missingClosersState) + $pathArgs)
+if ($closersMissing.ExitCode -eq 2 -and (($closersMissing.Err + $closersMissing.Out) -match 'STATE_NOT_FOUND')) { Add-Pass 'adapter closers current fails closed without state' }
+else { Add-Failure 'adapter closers current fails closed without state' ("exit " + $closersMissing.ExitCode) }
+
+$closersNoContext = Invoke-Adapter (@('closers', 'start', '-State', $missingClosersState) + $pathArgs)
+if ($closersNoContext.ExitCode -eq 2 -and (($closersNoContext.Err + $closersNoContext.Out) -match 'MISSING_CONTEXT')) { Add-Pass 'adapter closers start requires context' }
+else { Add-Failure 'adapter closers start requires context' ("exit " + $closersNoContext.ExitCode) }
+
+$closersReviewNoInput = Invoke-Adapter (@('closers', 'review', '-State', $missingClosersState, '-Reason', 'x') + $pathArgs)
+if ($closersReviewNoInput.ExitCode -eq 2 -and (($closersReviewNoInput.Err + $closersReviewNoInput.Out) -match 'STATE_NOT_FOUND|MISSING_REVIEW_INPUT')) { Add-Pass 'adapter closers review fails closed without state or input' }
+else { Add-Failure 'adapter closers review fails closed without state or input' ("exit " + $closersReviewNoInput.ExitCode) }
+
+if ($closersSkillResult.ExitCode -eq 0 -and $null -ne $closersSkillJson -and -not (Test-Path -LiteralPath $missingClosersState)) { Add-Pass 'adapter closers selftest leaves no scratch state' } else { Add-Failure 'adapter closers selftest leaves no scratch state' }
 
 $mwCommit = ''
 if ($null -ne $listJson -and $null -ne $listJson.PSObject.Properties['moonWakeCommit']) { $mwCommit = [string]$listJson.moonWakeCommit }

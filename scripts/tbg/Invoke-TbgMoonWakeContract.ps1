@@ -11,7 +11,13 @@ param(
     [string]$State = '',
     [string]$Workspace = '',
     [string]$InputJson = '',
-    [string]$OutputPath = ''
+    [string]$OutputPath = '',
+    [string]$Context = '',
+    [string]$Decision = '',
+    [string]$Reason = '',
+    [string]$Evidence = '',
+    [string]$NextAction = '',
+    [string]$Delivery = ''
 )
 
 Set-StrictMode -Version Latest
@@ -103,6 +109,22 @@ function Resolve-RepoPath([string]$PathValue, [string]$Base) {
     return [IO.Path]::GetFullPath((Join-Path $Base $PathValue))
 }
 
+function Get-ClosersStatePath([string]$Explicit) {
+    if (-not [string]::IsNullOrWhiteSpace($Explicit)) { return Resolve-RepoPath $Explicit $RepoRoot }
+    return Join-Path $RepoRoot 'artifacts/latest/closers/run.json'
+}
+
+function Get-ContextText([string]$Inline, [string]$JsonValue) {
+    if (-not [string]::IsNullOrWhiteSpace($Inline)) { return $Inline.Trim() }
+    if (-not [string]::IsNullOrWhiteSpace($JsonValue)) {
+        $value = $JsonValue.Trim()
+        if ($value.StartsWith('@')) { $value = $value.Substring(1) }
+        if ((Test-Path -LiteralPath $value -PathType Leaf)) { return (Get-Content -LiteralPath $value -Raw -Encoding UTF8).Trim() }
+        return $value
+    }
+    return ''
+}
+
 function Get-FoundryPath([string]$Root) {
     $foundry = Join-Path $Root 'scripts\operator_contract_foundry.py'
     if (-not (Test-Path -LiteralPath $foundry -PathType Leaf)) { Stop-Adapter 'FOUNDRY_SCRIPT_MISSING' "Missing $foundry" }
@@ -137,6 +159,12 @@ function Get-Usage {
         '  Invoke-MoonWakeContract.cmd advance <contract> -ParentId <id> -Receipt <path> [-State <path>] [-Workspace <path>]',
         '  Invoke-MoonWakeContract.cmd status <contract> -ParentId <id> [-State <path>]',
         '  Invoke-MoonWakeContract.cmd gear validate | gear route [-InputJson <json-or-file>]',
+        '  Invoke-MoonWakeContract.cmd closers preflight -Context <text> | -InputJson <text-or-file>',
+        '  Invoke-MoonWakeContract.cmd closers start -Context <text> [-State <path>] [-Delivery mainline|review-only] [-Workspace <path>]',
+        '  Invoke-MoonWakeContract.cmd closers record -Receipt <path> [-State <path>]',
+        '  Invoke-MoonWakeContract.cmd closers current [-State <path>]',
+        '  Invoke-MoonWakeContract.cmd closers review -Decision iterate|converged|partial -Reason <text> -Evidence <text> [-NextAction <text>] [-State <path>]',
+        '  Invoke-MoonWakeContract.cmd closers closeout [-State <path>]',
         '',
         'Options: -MoonWakeRoot <path> (or MOONWAKE_ROOT), -OutputPath <path>, -InputJson <json-or-file>',
         'Exit codes: 0 success, 1 upstream command failed, 2 adapter gate (MOONWAKE_ADAPTER_BLOCKED)'
@@ -273,6 +301,64 @@ switch ($actionKey) {
         }
         $nodeResult = Invoke-External -Exe $node -Arguments @($entry, $sub) -Cwd $upstream -StdinText $stdinText
         Write-ExternalResult $nodeResult
+    }
+    'closers' {
+        $sub = $Name.Trim().ToLowerInvariant()
+        if ($sub -notin @('preflight', 'start', 'record', 'current', 'review', 'closeout')) { Stop-Adapter 'INVALID_CLOSERS_COMMAND' "closers needs one of preflight, start, record, current, review, closeout; got '$sub'." }
+        $cli = Join-Path $upstream 'scripts\prompt_group_cli.py'
+        $walk = Join-Path $upstream 'scripts\prompt_group_walk.py'
+        foreach ($required in @($cli, $walk)) { if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { Stop-Adapter 'CLOSERS_SCRIPT_MISSING' "Missing $required" } }
+        $statePath = Get-ClosersStatePath $State
+        $python = Get-ToolPath 'python'
+        switch ($sub) {
+            'preflight' {
+                $contextText = Get-ContextText $Context $InputJson
+                if ([string]::IsNullOrWhiteSpace($contextText)) { Stop-Adapter 'MISSING_CONTEXT' '-Context or -InputJson text is required for closers preflight.' }
+                $result = Invoke-External -Exe $python -Arguments @($cli, 'preflight', $contextText) -Cwd $upstream
+                Write-ExternalResult $result
+            }
+            'start' {
+                if (Test-Path -LiteralPath $statePath) { Stop-Adapter 'STATE_ALREADY_EXISTS' "State file already exists (start needs a fresh state): $statePath" }
+                $contextText = Get-ContextText $Context $InputJson
+                if ([string]::IsNullOrWhiteSpace($contextText)) { Stop-Adapter 'MISSING_CONTEXT' '-Context or -InputJson text is required for closers start.' }
+                $walkArgs = @($walk, 'start', '--group', 'the-closers', '--state', $statePath, '--context', $contextText)
+                if (-not [string]::IsNullOrWhiteSpace($Delivery)) {
+                    if ($Delivery -notin @('mainline', 'review-only')) { Stop-Adapter 'INVALID_DELIVERY' "-Delivery must be mainline or review-only; got '$Delivery'." }
+                    $walkArgs += @('--delivery', $Delivery)
+                }
+                if (-not [string]::IsNullOrWhiteSpace($Workspace)) { $walkArgs += @('--target-repo', (Resolve-RepoPath $Workspace $RepoRoot)) }
+                $stateDir = Split-Path -Parent $statePath
+                if ($stateDir -and -not (Test-Path -LiteralPath $stateDir)) { New-Item -ItemType Directory -Force -Path $stateDir | Out-Null }
+                $result = Invoke-External -Exe $python -Arguments $walkArgs -Cwd $upstream
+                Write-ExternalResult $result
+            }
+            'record' {
+                if (-not (Test-Path -LiteralPath $statePath -PathType Leaf)) { Stop-Adapter 'STATE_NOT_FOUND' "State file not found: $statePath" }
+                if ([string]::IsNullOrWhiteSpace($Receipt)) { Stop-Adapter 'MISSING_RECEIPT' '-Receipt <path> is required for closers record.' }
+                $receiptPath = Resolve-RepoPath $Receipt $RepoRoot
+                if (-not (Test-Path -LiteralPath $receiptPath -PathType Leaf)) { Stop-Adapter 'RECEIPT_NOT_FOUND' "Receipt file not found: $receiptPath" }
+                $result = Invoke-External -Exe $python -Arguments @($walk, 'record', '--state', $statePath, '--receipt', $receiptPath) -Cwd $upstream
+                Write-ExternalResult $result
+            }
+            'current' {
+                if (-not (Test-Path -LiteralPath $statePath -PathType Leaf)) { Stop-Adapter 'STATE_NOT_FOUND' "State file not found: $statePath" }
+                $result = Invoke-External -Exe $python -Arguments @($walk, 'current', '--state', $statePath) -Cwd $upstream
+                Write-ExternalResult $result
+            }
+            'review' {
+                if (-not (Test-Path -LiteralPath $statePath -PathType Leaf)) { Stop-Adapter 'STATE_NOT_FOUND' "State file not found: $statePath" }
+                if ([string]::IsNullOrWhiteSpace($Decision) -or [string]::IsNullOrWhiteSpace($Reason) -or [string]::IsNullOrWhiteSpace($Evidence)) { Stop-Adapter 'MISSING_REVIEW_INPUT' '-Decision, -Reason and -Evidence are required for closers review.' }
+                $reviewArgs = @($walk, 'review', '--state', $statePath, '--decision', $Decision, '--reason', $Reason, '--evidence', $Evidence)
+                if (-not [string]::IsNullOrWhiteSpace($NextAction)) { $reviewArgs += @('--next-action', $NextAction) }
+                $result = Invoke-External -Exe $python -Arguments $reviewArgs -Cwd $upstream
+                Write-ExternalResult $result
+            }
+            'closeout' {
+                if (-not (Test-Path -LiteralPath $statePath -PathType Leaf)) { Stop-Adapter 'STATE_NOT_FOUND' "State file not found: $statePath" }
+                $result = Invoke-External -Exe $python -Arguments @('-m', 'tooling.runtime.closeout_verdict', '--state', $statePath, '--emit-lifecycle-event') -Cwd $upstream
+                Write-ExternalResult $result
+            }
+        }
     }
     default {
         Stop-Adapter 'UNKNOWN_ACTION' "Unknown action '$Action'. Run 'Invoke-MoonWakeContract.cmd help'."

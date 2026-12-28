@@ -4,7 +4,7 @@
 
 **Rule:** TBG keeps no copied upstream bodies. It calls the upstream MoonWake files through one adapter command, `Invoke-MoonWakeContract.cmd` (script `scripts/tbg/Invoke-TbgMoonWakeContract.ps1`), and reads the canonical `SKILL.md` from MoonWake when a skill is invoked. MoonWake is read-only upstream: the adapter never writes there.
 
-Machine-readable contract: `.tbg/workflows/moonwake-contract-adapters.contract.json`, checked by `scripts/tbg/Test-TbgMoonWakeContractAdapters.ps1`. Skills: `.tbg/skills/moonwake-contract-adapters/SKILL.md` and the compatibility shortcut `.tbg/skills/the-foundry/SKILL.md`. Repo-local shortcut command: `TheFoundry.cmd` (forwards to the adapter; it does not install a native host slash command).
+Machine-readable contract: `.tbg/workflows/moonwake-contract-adapters.contract.json`, checked by `scripts/tbg/Test-TbgMoonWakeContractAdapters.ps1`. Skills: `.tbg/skills/moonwake-contract-adapters/SKILL.md` and the compatibility shortcuts `.tbg/skills/the-foundry/SKILL.md` and `.tbg/skills/the-closers/SKILL.md`. Repo-local shortcut commands: `TheFoundry.cmd` and `TheClosers.cmd` (forward to the adapter; they do not install a native host slash command).
 
 Related: [`execution-entry-points.md`](execution-entry-points.md) · [`live-game-computer-use.md`](live-game-computer-use.md) · `.tbg/skills/manifest.json`
 
@@ -34,6 +34,12 @@ If none resolves, the adapter prints `MOONWAKE_ADAPTER_BLOCKED: MOONWAKE_ROOT_NO
 | `Invoke-MoonWakeContract.cmd status <contract> -ParentId <id>` | Wraps Foundry `status` for the run state. |
 | `Invoke-MoonWakeContract.cmd gear validate` | Runs `node scripts/twelfth_gear_entrypoint.cjs validate` (source structure check). |
 | `Invoke-MoonWakeContract.cmd gear route -InputJson <json-or-file>` | Runs Twelfth-Gear `route` with stdin JSON; without a value it reads stdin. |
+| `Invoke-MoonWakeContract.cmd closers preflight -Context <text>` | Runs `python scripts/prompt_group_cli.py preflight <text>` (or `-InputJson <text-or-file>`). |
+| `Invoke-MoonWakeContract.cmd closers start -Context <text> [-State <path>] [-Delivery mainline\|review-only] [-Workspace <path>]` | Starts the canonical `the-closers` prompt-group walk with `python scripts/prompt_group_walk.py start --group the-closers`; default state `artifacts/latest/closers/run.json`. `TheClosers.cmd <sub>` forwards here. |
+| `Invoke-MoonWakeContract.cmd closers record -Receipt <path> [-State <path>]` | Records one stage receipt (`prompt_id`, `status`, actions, checks, evidence, coverage, gates). |
+| `Invoke-MoonWakeContract.cmd closers current [-State <path>]` | Prints the current stage prompt, chain fingerprint and checkpoint list. |
+| `Invoke-MoonWakeContract.cmd closers review -Decision iterate\|converged\|partial -Reason <text> -Evidence <text> [-NextAction <text>] [-State <path>]` | Runs the cycle review after the five stages. |
+| `Invoke-MoonWakeContract.cmd closers closeout [-State <path>]` | Runs `python -m tooling.runtime.closeout_verdict --state <path> --emit-lifecycle-event`. |
 
 Options: `-State <path>` overrides the state file for `start/advance/status`; `-OutputPath <path>` copies the JSON result to a file; `-MoonWakeRoot <path>` overrides root discovery. Exit codes: `0` success, `1` upstream command failed, `2` adapter gate (missing root, unknown action/contract, missing parent id or receipt, existing state file).
 
@@ -41,6 +47,7 @@ Options: `-State <path>` overrides the state file for `start/advance/status`; `-
 
 - **the Foundry** — operator contract `the-foundry` (v1.0.0) in `harness/contracts/operator-contracts.v1.json`; four stages `meaning-and-sources` → `authority-and-invariants` → `build-and-certify` → `reconcile-parent`; canonical skill `skills/the-foundry/SKILL.md`. Run: `resolve the-foundry`, `start the-foundry -ParentId <issue>`, then `advance` once per stage with a receipt.
 - **Foundry closers** — operator contract `foundry-closers` (v1.0.0); five stages including the `the-closers` group; canonical skill `skills/the-closers/SKILL.md`.
+- **the Closers** — prompt-group walk `the-closers@1.0.0` (`scripts/prompt_group_walk.py`), five stages `P83` (independent verifier) → `P03` (repo evidence/first sprint) → `P141` (strategic opportunity scout) → `P124` (structural integrator) → `P04` (parallel sprint/harness distributor); canonical skill `skills/the-closers/SKILL.md`; repo shortcut `TheClosers.cmd`. `closers preflight` wraps `prompt_group_cli.py preflight`; if the upstream checkout reports `OPERATOR_COLON_GRAMMAR_SOURCE_DRIFT`, the adapter reports that upstream gate and does not bypass it — `start` invokes the walker directly with the canonical chain fingerprint.
 - **Twelfth-Gear** — gear registry lifecycle in `harness/contracts/twelfth-gear-lifecycle.v1.json` with entrypoint `scripts/twelfth_gear_entrypoint.cjs` and skill `skills/twelfth-gear/SKILL.md`. `validate` and `route` are source-structure checks; `run`/`terminal` require the host adapter and fail with `EXECUTION_UNAVAILABLE` when it is absent.
 - **Other contracts/skills** — anything listed by `list` (registry contracts and `skills/*/SKILL.md`) is reachable the same way; the adapter never hard-codes a closed list.
 
@@ -55,4 +62,4 @@ Options: `-State <path>` overrides the state file for `start/advance/status`; `-
 
 ## 5. Proof boundary
 
-Adapter validation covers: contract/doc/skill presence, adapter `list`/`skill`/`resolve`/`start`/`advance` (including fail-closed negative cases), and Twelfth-Gear `validate`/`route` source checks. It is local contract proof (`SOURCE_RESOLVED_NOT_EXECUTED` for upstream resolution) and does not prove native slash-command installation, provider-side readback, or execution of upstream skills in another host.
+Adapter validation covers: contract/doc/skill presence, adapter `list`/`skill`/`resolve`/`start`/`advance` (including fail-closed negative cases), `closers` static and fail-closed checks (`skill the-closers`, invalid subcommand, missing state), and Twelfth-Gear `validate`/`route` source checks. It is local contract proof (`SOURCE_RESOLVED_NOT_EXECUTED` for upstream resolution) and does not prove native slash-command installation, provider-side readback, or execution of upstream skills in another host.

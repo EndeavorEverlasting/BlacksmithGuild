@@ -105,6 +105,9 @@ namespace BlacksmithGuild.DevTools
         public static bool MapTradeAllowTeleport = false;
         public static bool MapTradeAutoRunForgeHandoff = true;
 
+        /// <summary>Strangler cutover: mainline smithing automation tries the generalized planner first and falls back to the legacy bounded flow when the planner executes nothing.</summary>
+        public static bool BlacksmithingPlannerMainline = true;
+
         public static float CohesionMinimumEngageRatio = 1.05f;
         public static float CohesionMinimumSurvivalRatio = 0.85f;
         public static float CohesionMinimumShadowRatio = 0.50f;

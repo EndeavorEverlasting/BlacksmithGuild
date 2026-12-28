@@ -28,6 +28,8 @@ namespace BlacksmithGuild.Smithing
 
         public static string LastFailReason { get; private set; }
 
+        public static int LastExecutedCount { get; private set; }
+
         public static string ReportPathValue => Path.Combine(BasePath.Name, ReportFileName);
 
         public static bool PlanNow(string source = PlanCommand)
@@ -83,6 +85,7 @@ namespace BlacksmithGuild.Smithing
         public static bool RunNow(string source = RunCommand)
         {
             LastFailReason = null;
+            LastExecutedCount = 0;
             try
             {
                 GameSessionState.Refresh();
@@ -129,6 +132,8 @@ namespace BlacksmithGuild.Smithing
                 {
                     plan = BlacksmithingAlgorithm.Plan(state);
                 }
+
+                LastExecutedCount = executed.Count;
 
                 if (status == "Ok" && plan.ShouldRest)
                 {
