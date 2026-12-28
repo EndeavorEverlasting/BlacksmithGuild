@@ -14,6 +14,7 @@ using BlacksmithGuild.Market;
 using BlacksmithGuild.TavernHeroes;
 using BlacksmithGuild.Trainer;
 using BlacksmithGuild.Treasury;
+using BlacksmithGuild.Workshops;
 
 namespace BlacksmithGuild.DevTools
 {
@@ -47,6 +48,8 @@ namespace BlacksmithGuild.DevTools
                 HeroNamingService.ApplyCommand,
                 HeroNamingService.ShowCommand,
                 TreasuryDeltaWatchService.TreasurySnapshotNowCommand,
+                WorkshopProfitWatchService.SnapshotNowCommand,
+                GoodsPriceWatchService.SnapshotNowCommand,
                 ForgeRecommendationService.RankForgeCandidatesCommand,
                 ForgeRecommendationService.SetForgeCandidateSourceStubCommand,
                 ForgeRecommendationService.SetForgeCandidateSourceRealCommand,

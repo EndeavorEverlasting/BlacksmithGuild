@@ -10,6 +10,7 @@ using BlacksmithGuild.Market;
 using BlacksmithGuild.TavernHeroes;
 using BlacksmithGuild.Trainer;
 using BlacksmithGuild.Treasury;
+using BlacksmithGuild.Workshops;
 using BlacksmithGuild.DevTools.Assistive;
 using BlacksmithGuild.DevTools.AutoCharacterBuild;
 using BlacksmithGuild.DevTools.Automation;
@@ -315,6 +316,16 @@ namespace BlacksmithGuild.DevTools
                         $"Treasury snapshot gen={TreasuryDeltaWatchService.Summary.SnapshotGeneration}, actors={TreasuryDeltaWatchService.Summary.ActorsTracked}."
                     );
                     break;
+                case WorkshopProfitWatchService.SnapshotNowCommand:
+                    InGameNotice.Success(
+                        $"Workshop watch gen={WorkshopProfitWatchService.Generation}, observations={WorkshopProfitWatchService.ObservationCount}."
+                    );
+                    break;
+                case Market.GoodsPriceWatchService.SnapshotNowCommand:
+                    InGameNotice.Success(
+                        $"Goods price watch gen={Market.GoodsPriceWatchService.Generation}, observations={Market.GoodsPriceWatchService.ObservationCount}."
+                    );
+                    break;
                 case EconomyTestScenarios.RichPlayerEconomyTestName:
                     InGameNotice.Success(
                         $"Gold test PASS, +{EconomyTestScenarios.RichPlayerGoldDelta}."
@@ -615,6 +626,14 @@ namespace BlacksmithGuild.DevTools
                     return HeroNamingService.ShowHeroNaming();
                 case TreasuryDeltaWatchService.TreasurySnapshotNowCommand:
                     return TreasuryDeltaWatchService.RunSnapshotNow()
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Failed;
+                case WorkshopProfitWatchService.SnapshotNowCommand:
+                    return WorkshopProfitWatchService.RunSnapshotNow()
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Failed;
+                case Market.GoodsPriceWatchService.SnapshotNowCommand:
+                    return Market.GoodsPriceWatchService.RunSnapshotNow()
                         ? DevCommandResult.Success
                         : DevCommandResult.Failed;
                 case ForgeRecommendationService.RankForgeCandidatesCommand:

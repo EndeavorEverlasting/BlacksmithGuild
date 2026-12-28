@@ -21,6 +21,7 @@ function Get-DevCommandNames {
         'ShowHeroNaming',
         'TreasurySnapshotNow',
         'WorkshopProfitSnapshotNow',
+        'GoodsPriceSnapshotNow',
         'RankForgeCandidates',
         'SetForgeCandidateSourceStub',
         'SetForgeCandidateSourceReal',

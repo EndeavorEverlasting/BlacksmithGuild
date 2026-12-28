@@ -1,0 +1,192 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "tbg.workshop-economy-state/v1",
+  "title": "TBG workshop economy state",
+  "description": "Stable machine-readable workshop profitability state derived from the workshop economy atlas and append-only ledger. Any lifecycle mechanism may read this file or this schema. The file is deterministic: the same ledger produces the same bytes. No wall-clock timestamp is included.",
+  "type": "object",
+  "required": [
+    "schema",
+    "ruleId",
+    "contract",
+    "schemaFile",
+    "sourceFiles",
+    "latestCampaignDay",
+    "latestObservedAtUtc",
+    "observationStatus",
+    "semantics",
+    "businesses",
+    "towns",
+    "warfare"
+  ],
+  "properties": {
+    "schema": { "const": "tbg.workshop-economy-state/v1" },
+    "ruleId": { "const": "TBG-WORKSHOP-ECONOMY-001" },
+    "contract": { "type": "string" },
+    "schemaFile": { "type": "string" },
+    "sourceFiles": {
+      "type": "object",
+      "required": ["atlas", "ledger", "report"],
+      "properties": {
+        "atlas": { "type": "string" },
+        "ledger": { "type": "string" },
+        "report": { "type": "string" }
+      }
+    },
+    "latestCampaignDay": { "type": ["number", "null"] },
+    "latestObservedAtUtc": { "type": "string" },
+    "observationStatus": {
+      "type": "object",
+      "required": [
+        "ledgerRows",
+        "numericRows",
+        "discoveryRows",
+        "modExportRows",
+        "businessesConfirmed",
+        "businessesProvisional",
+        "townsInAtlas",
+        "villageSupplyPoints",
+        "workshopTypesInAtlas"
+      ],
+      "properties": {
+        "ledgerRows": { "type": "integer", "minimum": 0 },
+        "numericRows": { "type": "integer", "minimum": 0 },
+        "discoveryRows": { "type": "integer", "minimum": 0 },
+        "modExportRows": { "type": "integer", "minimum": 0 },
+        "businessesConfirmed": { "type": "integer", "minimum": 0 },
+        "businessesProvisional": { "type": "integer", "minimum": 0 },
+        "townsInAtlas": { "type": ["integer", "null"] },
+        "villageSupplyPoints": { "type": ["integer", "null"] },
+        "workshopTypesInAtlas": { "type": ["integer", "null"] }
+      }
+    },
+    "semantics": {
+      "type": "object",
+      "required": ["netPerDayWeighted", "avgSampleProfitPerDay", "capitalDelta", "incomeAndExpense", "confidence", "warState", "deterministic"],
+      "properties": {
+        "netPerDayWeighted": { "type": "string" },
+        "avgSampleProfitPerDay": { "type": "string" },
+        "capitalDelta": { "type": "string" },
+        "incomeAndExpense": { "type": "string" },
+        "confidence": { "type": "string" },
+        "warState": { "type": "string" },
+        "playerAtWar": { "type": "string" },
+        "warKingdomCount": { "type": "string" },
+        "deterministic": { "type": "string" }
+      }
+    },
+    "businesses": {
+      "type": "array",
+      "description": "Sorted by id (town name then business id, case-insensitive).",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "town",
+          "townId",
+          "business",
+          "businessId",
+          "owner",
+          "ownerClan",
+          "ownerRelation",
+          "ownedByPlayer",
+          "prosperity",
+          "warState",
+          "playerAtWar",
+          "warKingdomCount",
+          "firstCampaignDay",
+          "latestCampaignDay",
+          "firstCapital",
+          "latestCapital",
+          "cumulativeProfitMade",
+          "expensePerDay",
+          "observationCount",
+          "discoveryCount",
+          "numericCount",
+          "iterationCount",
+          "iterations",
+          "daysObserved",
+          "totalCapitalDelta",
+          "netPerDayWeighted",
+          "avgSampleProfitPerDay",
+          "latestSampleProfitPerDay",
+          "confidence"
+        ],
+        "properties": {
+          "id": { "type": "string", "description": "Stable key: <Town>|<workshopTypeId>" },
+          "town": { "type": "string" },
+          "townId": { "type": "string" },
+          "business": { "type": "string" },
+          "businessId": { "type": "string" },
+          "owner": { "type": "string" },
+          "ownerClan": { "type": "string" },
+          "ownerRelation": { "type": ["number", "null"] },
+          "ownedByPlayer": { "type": ["boolean", "null"] },
+          "prosperity": { "type": ["integer", "null"] },
+          "warState": { "type": "string", "description": "active_war when the town kingdom is at war with any other kingdom or the player faction is at war with the town; none otherwise; unknown when the mod cannot evaluate it" },
+          "playerAtWar": { "type": ["boolean", "null"], "description": "Extra signal: true when the player faction is at war with the town faction" },
+          "warKingdomCount": { "type": ["integer", "null"], "minimum": 0, "description": "Number of other kingdoms at war with the town kingdom at the latest sample" },
+          "firstCampaignDay": { "type": ["number", "null"] },
+          "latestCampaignDay": { "type": ["number", "null"] },
+          "firstCapital": { "type": ["integer", "null"] },
+          "latestCapital": { "type": ["integer", "null"] },
+          "cumulativeProfitMade": { "type": ["integer", "null"] },
+          "expensePerDay": { "type": ["integer", "null"] },
+          "observationCount": { "type": "integer", "minimum": 1 },
+          "discoveryCount": { "type": "integer", "minimum": 0 },
+          "numericCount": { "type": "integer", "minimum": 0 },
+          "iterationCount": { "type": "integer", "minimum": 0 },
+          "iterations": { "type": "array", "items": { "type": "integer" } },
+          "daysObserved": { "type": "number", "minimum": 0 },
+          "totalCapitalDelta": { "type": "number" },
+          "netPerDayWeighted": { "type": ["number", "null"], "description": "totalCapitalDelta / daysObserved; null when no elapsed days exist" },
+          "avgSampleProfitPerDay": { "type": ["number", "null"] },
+          "latestSampleProfitPerDay": { "type": ["number", "null"] },
+          "confidence": { "enum": ["none", "provisional", "confirmed"] }
+        }
+      }
+    },
+    "towns": {
+      "type": "array",
+      "description": "Sorted by town name.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "prosperity",
+          "businessCount",
+          "purchaseCandidateCount",
+          "ownedBusinessCount",
+          "purchaseCandidateNetPerDaySum",
+          "ownedNetPerDaySum",
+          "bestPurchaseCandidateId",
+          "bestPurchaseCandidateNetPerDay"
+        ],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "prosperity": { "type": ["integer", "null"] },
+          "businessCount": { "type": "integer", "minimum": 0 },
+          "purchaseCandidateCount": { "type": "integer", "minimum": 0 },
+          "ownedBusinessCount": { "type": "integer", "minimum": 0 },
+          "purchaseCandidateNetPerDaySum": { "type": "number" },
+          "ownedNetPerDaySum": { "type": "number" },
+          "bestPurchaseCandidateId": { "type": ["string", "null"] },
+          "bestPurchaseCandidateNetPerDay": { "type": ["number", "null"] }
+        }
+      }
+    },
+    "warfare": {
+      "type": "object",
+      "required": ["stateCounts", "warAffectedBusinessIds", "playerWarAffectedBusinessIds"],
+      "properties": {
+        "stateCounts": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "warAffectedBusinessIds": { "type": "array", "items": { "type": "string" } },
+        "playerWarAffectedBusinessIds": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

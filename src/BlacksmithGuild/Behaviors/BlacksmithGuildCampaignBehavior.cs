@@ -5,8 +5,12 @@ using BlacksmithGuild.DevTools.QuickStart;
 using BlacksmithGuild.DevTools.Reporting;
 using BlacksmithGuild.GuildLoop;
 using BlacksmithGuild.MapTrade;
+using BlacksmithGuild.Market;
 using BlacksmithGuild.Treasury;
+using BlacksmithGuild.Workshops;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Settlements;
 
 namespace BlacksmithGuild.Behaviors
 {
@@ -36,12 +40,21 @@ namespace BlacksmithGuild.Behaviors
         {
             CampaignEvents.DailyTickEvent.AddNonSerializedListener(this, OnDailyTick);
             CampaignEvents.TickEvent.AddNonSerializedListener(this, OnCampaignTick);
+            CampaignEvents.SettlementEntered.AddNonSerializedListener(this, OnSettlementEntered);
+        }
+
+        private void OnSettlementEntered(MobileParty party, Settlement settlement, Hero hero)
+        {
+            WorkshopProfitWatchService.OnSettlementEntered(party, settlement, hero);
+            GoodsPriceWatchService.OnSettlementEntered(party, settlement, hero);
         }
 
         private void OnDailyTick()
         {
             GameReadinessService.RunPreflightWhenReady();
             TreasuryDeltaWatchService.OnDailyTick();
+            WorkshopProfitWatchService.OnDailyTick();
+            GoodsPriceWatchService.OnDailyTick();
 
             if (!DevToolsConfig.AutoRunGoldTestOnDailyTick || _hasRunGoldTest)
             {

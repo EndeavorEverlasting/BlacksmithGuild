@@ -15,9 +15,11 @@ namespace BlacksmithGuild.DevTools
         AutoCharacterBuild = 1 << 6,
         CommandSurface = 1 << 7,
         AgentAutoLoop = 1 << 8,
+        WorkshopProfitWatch = 1 << 9,
+        GoodsPriceWatch = 1 << 10,
 
         Immediate = StatusFlush | NotifySetupTracker | InGameNotices | HotkeyTrace,
-        Deferred = ForgeAdvisorSmoke | TreasuryWatch | AutoCharacterBuild | CommandSurface | AgentAutoLoop,
+        Deferred = ForgeAdvisorSmoke | TreasuryWatch | AutoCharacterBuild | CommandSurface | AgentAutoLoop | WorkshopProfitWatch | GoodsPriceWatch,
         All = Immediate | Deferred
     }
 }

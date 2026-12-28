@@ -2,14 +2,36 @@
   "schema": "tbg.workshop-economy/v1",
   "ruleId": "TBG-WORKSHOP-ECONOMY-001",
   "mechanismClass": "DETERMINISTIC_CODE",
-  "meaning": "Build a static town/village/workshop economy atlas from installed Bannerlord XML and maintain an append-only ledger of observed workshop profitability, output flow, sale frequency, and warfare interruptions to choose the best businesses in this campaign.",
+  "meaning": "Build a static town/village/workshop economy atlas from installed Bannerlord XML, capture automatic mod-observed workshop profit deltas over time, and maintain an append-only ledger of observed workshop profitability, output flow, sale frequency, and warfare interruptions to choose the best businesses in this campaign.",
   "entrypoint": "WorkshopEconomy.cmd",
   "script": "scripts/tbg/Invoke-TbgWorkshopEconomy.ps1",
+  "modWatch": {
+    "service": "src/BlacksmithGuild/Workshops/WorkshopProfitWatchService.cs",
+    "snapshotCommand": "WorkshopProfitSnapshotNow",
+    "reportFileName": "BlacksmithGuild_WorkshopProfitWatch.json",
+    "logFileName": "BlacksmithGuild_WorkshopProfitLog.jsonl",
+    "reportSchema": "tbg.workshop-profit-watch/v1",
+    "observationSchema": "tbg.workshop-profit-observation/v1",
+    "capturePolicy": "map ready, daily tick, and manual snapshot sample every town's workshops from Town.AllTowns; town entry samples that town; read-only, no game input",
+    "deltaFields": [
+      "elapsedDays",
+      "profitDelta",
+      "capitalDelta",
+      "profitPerDay",
+      "capitalPerDay"
+    ],
+    "baselinePolicy": "first observation, owner change, workshop basis change, or time regression is a baseline row with no delta; only rows with hasBaseline=true and elapsedDays>0 become numeric ledger observations",
+    "ownershipVisibility": "every town's workshops are read from Town.AllTowns without travel; each row records owner, owner clan, owner relation to the player, ownedByPlayer, capital, profitMade, expensePerDay, and prosperity",
+    "ownerFields": ["owner", "ownerClan", "ownerRelation", "ownedByPlayer"],
+    "warSignals": "warState is active_war when the town kingdom is at war with any other kingdom or the player faction is at war with the town, otherwise none or unknown; playerAtWar keeps the player-war case as an extra boolean and warKingdomCount counts the other kingdoms at war with the town kingdom",
+    "levelAvailability": "installed game API exposes no Workshop.Level property; town prosperity is recorded as the available settlement-level indicator and no workshop level is fabricated"
+  },
   "modes": [
     "atlas",
     "record",
     "report",
-    "rebuild"
+    "rebuild",
+    "ingest"
   ],
   "catalogSources": [
     "Modules/SandBox/ModuleData/spworkshops.xml",
@@ -20,7 +42,64 @@
     "atlasJson": "docs/evidence/economy/workshop-economy-atlas.json",
     "atlasMarkdown": "docs/evidence/economy/workshop-economy-atlas.md",
     "ledger": "docs/evidence/economy/workshop-profit-ledger.jsonl",
-    "report": "docs/evidence/economy/workshop-profitability-report.md"
+    "report": "docs/evidence/economy/workshop-profitability-report.md",
+    "state": "docs/evidence/economy/workshop-economy-state.json",
+    "goodsPriceLedger": "docs/evidence/economy/goods-price-ledger.jsonl",
+    "goodsPriceTrends": "docs/evidence/economy/goods-price-trends.json",
+    "goodsPriceReport": "docs/evidence/economy/goods-price-report.md"
+  },
+  "goodsPriceTrend": {
+    "ruleId": "TBG-GOODS-PRICE-TREND-001",
+    "script": "scripts/tbg/Invoke-TbgGoodsPriceTrend.ps1",
+    "modWatch": {
+      "service": "src/BlacksmithGuild/Market/GoodsPriceWatchService.cs",
+      "snapshotCommand": "GoodsPriceSnapshotNow",
+      "consoleCommands": ["tbg.prices", "tbg.economy"],
+      "reportFileName": "BlacksmithGuild_GoodsPriceWatch.json",
+      "logFileName": "BlacksmithGuild_GoodsPriceLog.jsonl",
+      "reportSchema": "tbg.goods-price-watch/v1",
+      "observationSchema": "tbg.goods-price-observation/v1",
+      "capturePolicy": "map ready, daily tick, manual snapshot and console command sample every town's trade goods; town entry samples that town; read-only, no game input",
+      "deltaFields": ["elapsedDays", "buyPriceDelta", "sellPriceDelta", "stockDelta"],
+      "baselinePolicy": "first observation or time regression is a baseline row with no delta; delta rows require elapsedDays > 0; same-day duplicate samples are skipped"
+    },
+    "stateStructure": {
+      "schema": "tbg.goods-price-trends/v1",
+      "schemaFile": ".tbg/workflows/goods-price-trends.schema.json",
+      "output": "docs/evidence/economy/goods-price-trends.json",
+      "derivedFrom": ["docs/evidence/economy/goods-price-ledger.jsonl"],
+      "deterministic": true,
+      "volatileFields": [],
+      "phaseLabels": ["tightening", "inflation", "glut", "deflation", "stable", "insufficient_history"],
+      "trendThresholdPct": 3.0,
+      "minTrendDays": 0.5,
+      "primaryMetrics": "items[].priceChangePct (mean per-town buy price change first to latest sample), items[].stockChangePct (matched-town stock change), phase.label (tightening when average price is up more than 3% and total stock is down more than 3%)",
+      "proofBoundary": "Derived summary of goods price ledger claims. Sampled player-seen prices and town stock, not a future price guarantee and not independent live proof."
+    },
+    "outputs": {
+      "ledger": "docs/evidence/economy/goods-price-ledger.jsonl",
+      "trends": "docs/evidence/economy/goods-price-trends.json",
+      "report": "docs/evidence/economy/goods-price-report.md"
+    },
+    "note": "Ingested by WorkshopEconomy.cmd -Mode ingest together with the workshop watch; also runnable directly as scripts/tbg/Invoke-TbgGoodsPriceTrend.ps1 -Mode ingest|report. Native console commands tbg.prices [item] and tbg.economy print the live trend from the mod without an agent."
+  },
+  "stateStructure": {
+    "schema": "tbg.workshop-economy-state/v1",
+    "schemaFile": ".tbg/workflows/workshop-economy-state.schema.json",
+    "output": "docs/evidence/economy/workshop-economy-state.json",
+    "generatedBy": "scripts/tbg/Invoke-TbgWorkshopEconomy.ps1",
+    "writtenByModes": ["report", "ingest", "rebuild"],
+    "derivedFrom": ["docs/evidence/economy/workshop-economy-atlas.json", "docs/evidence/economy/workshop-profit-ledger.jsonl"],
+    "deterministic": true,
+    "volatileFields": [],
+    "sort": {
+      "businesses": "id ascending, case-insensitive (<Town>|<workshopTypeId>)",
+      "towns": "name ascending",
+      "warAffectedBusinessIds": "ascending"
+    },
+    "primaryMetric": "businesses[].netPerDayWeighted = totalCapitalDelta / daysObserved; signed net capital change per elapsed campaign day",
+    "consumerRule": "Other lifecycle mechanisms read the state JSON or this schema. Do not parse the Markdown report for data.",
+    "proofBoundary": "Derived summary of ledger claims. Not independent live proof and not a profit guarantee."
   },
   "observationSchema": "tbg.workshop-observation/v1",
   "requiredFields": [
@@ -50,7 +129,7 @@
     "trade_disrupted",
     "other"
   ],
-  "threeIterationRule": "A business is ranking-ready only after output observations from 3 distinct iteration values. Discovery-only rows record that a business exists in a town but do not count as an output iteration. Profit is the primary ranking sort; sales count, output quantity/price, local input proximity, and war disruption context are reported alongside it.",
+  "threeIterationRule": "A business is ranking-ready only after output observations from 3 distinct iteration values. Discovery-only rows record that a business exists in a town but do not count as an output iteration. Mod baseline rows become discovery rows; mod delta rows become numeric iterations and supply signed profitPerDay = capitalDelta / elapsedDays. Profit is the primary ranking sort; ownership, sales count, output quantity/price, local input proximity, and war disruption context are reported alongside it.",
   "invariants": [
     "NO_GAME_INPUT",
     "NO_SAVE_OR_CONSOLE_MUTATION",
@@ -59,13 +138,43 @@
     "UNKNOWN_TOWN_OR_BUSINESS_FAILS_CLOSED",
     "APPEND_ONLY_LEDGER",
     "CONFIRMED_RANKING_REQUIRES_3_DISTINCT_ITERATIONS",
-    "STATIC_BASELINE_IS_NOT_LIVE_PROFIT"
+    "STATIC_BASELINE_IS_NOT_LIVE_PROFIT",
+    "MOD_EXPORT_REQUIRES_OBSERVATION_ID_DEDUPE",
+    "MOD_DELTA_REQUIRES_ELAPSED_DAYS_GREATER_THAN_ZERO",
+    "MOD_UNKNOWN_BUSINESS_ROWS_ARE_SKIPPED_AND_NEVER_FABRICATED"
   ],
   "missionNotes": {
-    "campaignGoal": "Economically choose the best workshops in this Bannerlord Calradian campaign using profitability, economics, proximity to goods, flow efficiency, sale frequency, and warfare interruptions.",
-    "proofBoundary": "The atlas is installed-XML static analysis and does not prove which workshops currently exist in each live town, current ownership, or observed profit. Ledger rows are operator-recorded claims with a declared source and are not independent live automation proof."
+    "campaignGoal": "Economically choose the best workshops in this Bannerlord Calradian campaign using time-observed profitability, economics, proximity to goods, flow efficiency, sale frequency, and warfare interruptions.",
+    "proofBoundary": "The atlas is installed-XML static analysis and does not prove which workshops currently exist in each live town, current ownership, or observed profit. Ledger rows are operator-recorded or mod-exported claims with a declared source and are not independent live automation proof. The mod watch reads Capital, InitialCapital, ProfitMade, Expense, and LastRunCampaignTime from the loaded campaign; profitPerDay from mod deltas is signed net capital change per elapsed campaign day, not an in-game profit guarantee and not output/sales quantity."
   },
   "validator": "scripts/verify-workshop-economy-contract.ps1",
+  "liveCert": {
+    "script": "scripts/verify-workshop-economy-live.ps1",
+    "schema": "tbg.workshop-economy-live-cert/v1",
+    "output": "docs/evidence/economy/workshop-economy-live-cert.json",
+    "readOnly": true,
+    "checks": [
+      "installed-dll-matches-repo-build",
+      "pending-reload-marker",
+      "loaded-dll-identity",
+      "live-session",
+      "snapshot-command-ack",
+      "watch-rows-this-session",
+      "delta-rows-this-session",
+      "war-state-recorded",
+      "basis-reset-churn",
+      "same-type-workshops-separate",
+      "ledger-has-session-rows",
+      "state-consistent",
+      "report-refreshed",
+      "price-watch-rows-this-session",
+      "price-war-state-recorded",
+      "price-ledger-has-session-rows",
+      "price-state-consistent",
+      "price-report-refreshed"
+    ],
+    "note": "Local read-only check of live game artifacts against repo evidence files. A PASS covers the artifacts observed on this machine at run time; it is not independent live host proof and not a profit guarantee."
+  },
   "doc": "docs/conventions/workshop-economy.md",
   "proofCeiling": "STATIC_XML_ATLAS_AND_OFFLINE_LEDGER_VALIDATION_NOT_LIVE_HOST_CERTIFICATION"
 }

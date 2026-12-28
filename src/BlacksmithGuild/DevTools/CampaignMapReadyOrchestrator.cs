@@ -403,6 +403,8 @@ namespace BlacksmithGuild.DevTools
 
             RunHook(MapReadyHookFlags.ForgeAdvisorSmoke, "ForgeAdvisorSmoke", ForgeAdvisorSmokeTest.Run);
             RunHook(MapReadyHookFlags.TreasuryWatch, "TreasuryWatch", TreasuryDeltaWatchService.OnCampaignMapReady);
+            RunHook(MapReadyHookFlags.WorkshopProfitWatch, "WorkshopProfitWatch", Workshops.WorkshopProfitWatchService.OnCampaignMapReady);
+            RunHook(MapReadyHookFlags.GoodsPriceWatch, "GoodsPriceWatch", Market.GoodsPriceWatchService.OnCampaignMapReady);
             RunHook(MapReadyHookFlags.AutoCharacterBuild, "AutoCharacterBuild", AutoCharacterBuildService.OnCampaignMapReady);
             RunHook(MapReadyHookFlags.CommandSurface, "CommandSurface", () =>
             {

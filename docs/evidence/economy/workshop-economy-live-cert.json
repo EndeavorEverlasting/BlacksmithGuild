@@ -1,0 +1,121 @@
+{
+    "schema":  "tbg.workshop-economy-live-cert/v1",
+    "ruleId":  "TBG-WORKSHOP-ECONOMY-001",
+    "generatedAtUtc":  "2026-12-28T18:08:47.7489004Z",
+    "readOnly":  true,
+    "gameRoot":  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Mount \u0026 Blade II Bannerlord",
+    "overall":  "FAIL",
+    "failCount":  8,
+    "warnCount":  1,
+    "checks":  [
+                   {
+                       "name":  "installed-dll-matches-repo-build",
+                       "status":  "FAIL",
+                       "detail":  "repo sha256=2012F3BB141F6C9C installed sha256=C638D003E4F4DE7B"
+                   },
+                   {
+                       "name":  "pending-reload-marker",
+                       "status":  "FAIL",
+                       "detail":  "installStatus=blockedByRunningGame dllBytes=1395712 installedBytes=1298944"
+                   },
+                   {
+                       "name":  "loaded-dll-identity",
+                       "status":  "PASS",
+                       "detail":  "installedWriteUtc=2026-12-28T16:23:25.1760100Z moduleLoadedAtUtc=2026-12-28T16:56:59.5404157Z dllUtc=2026-12-28T16:23:25.1760100Z"
+                   },
+                   {
+                       "name":  "live-session",
+                       "status":  "FAIL",
+                       "detail":  "lifecycle=mission_active heartbeatAgeMin=0 maxAgeMin=15"
+                   },
+                   {
+                       "name":  "snapshot-command-ack",
+                       "status":  "WARN",
+                       "detail":  "latest ACK is command=PrepareReloadCloseNow result=Success"
+                   },
+                   {
+                       "name":  "watch-rows-this-session",
+                       "status":  "PASS",
+                       "detail":  "rows=452 triggers=daily_all_towns,map_ready_all_towns,town_visit"
+                   },
+                   {
+                       "name":  "delta-rows-this-session",
+                       "status":  "PASS",
+                       "detail":  "deltaRows=452 of sessionRows=452"
+                   },
+                   {
+                       "name":  "war-state-recorded",
+                       "status":  "PASS",
+                       "detail":  "active_war=316 none=136 unknown=0 evaluated=452 playerAtWarTrue=0"
+                   },
+                   {
+                       "name":  "basis-reset-churn",
+                       "status":  "PASS",
+                       "detail":  "workshop_basis_changed=0 in this session"
+                   },
+                   {
+                       "name":  "same-type-workshops-separate",
+                       "status":  "PASS",
+                       "detail":  "multiOwnerGroups=10 pairDeltaRows=44 workshop_basis_changedRows=0"
+                   },
+                   {
+                       "name":  "ledger-has-session-rows",
+                       "status":  "PASS",
+                       "detail":  "sessionRows=452 ledgerRows=15110 missingFromLedger=0"
+                   },
+                   {
+                       "name":  "state-consistent",
+                       "status":  "PASS",
+                       "detail":  "ledgerRows=15110 warKnownBusinesses=202"
+                   },
+                   {
+                       "name":  "report-refreshed",
+                       "status":  "PASS",
+                       "detail":  "report has warfare comparison rows and is newer than the ledger"
+                   },
+                   {
+                       "name":  "price-watch-rows-this-session",
+                       "status":  "FAIL",
+                       "detail":  "no goods price watch rows at or after moduleLoadedAtUtc: C:\\Program Files (x86)\\Steam\\steamapps\\common\\Mount \u0026 Blade II Bannerlord\\BlacksmithGuild_GoodsPriceLog.jsonl"
+                   },
+                   {
+                       "name":  "price-war-state-recorded",
+                       "status":  "FAIL",
+                       "detail":  "price rows carry no evaluated warState: active_war=0 none=0 unknown=0"
+                   },
+                   {
+                       "name":  "price-ledger-has-session-rows",
+                       "status":  "FAIL",
+                       "detail":  "missing or empty goods price ledger: C:\\Users\\CheeksMcClappeth\\dev\\TBG\\repo\\docs\\evidence\\economy\\goods-price-ledger.jsonl"
+                   },
+                   {
+                       "name":  "price-state-consistent",
+                       "status":  "FAIL",
+                       "detail":  "missing or unreadable goods price trend state: C:\\Users\\CheeksMcClappeth\\dev\\TBG\\repo\\docs\\evidence\\economy\\goods-price-trends.json"
+                   },
+                   {
+                       "name":  "price-report-refreshed",
+                       "status":  "FAIL",
+                       "detail":  "missing goods price report: C:\\Users\\CheeksMcClappeth\\dev\\TBG\\repo\\docs\\evidence\\economy\\goods-price-report.md"
+                   }
+               ],
+    "summary":  {
+                    "sessionRows":  452,
+                    "deltaRows":  452,
+                    "warEvaluatedRows":  452,
+                    "warActiveWarRows":  316,
+                    "warNoneRows":  136,
+                    "warUnknownRows":  0,
+                    "playerAtWarRows":  0,
+                    "basisChangedRows":  0,
+                    "multiOwnerGroups":  10,
+                    "ledgerRows":  15110,
+                    "missingLedgerIds":  0,
+                    "priceSessionRows":  0,
+                    "priceDeltaRows":  0,
+                    "priceWarEvaluatedRows":  0,
+                    "priceLedgerRows":  0,
+                    "priceMissingLedgerIds":  0,
+                    "pricePhase":  ""
+                }
+}

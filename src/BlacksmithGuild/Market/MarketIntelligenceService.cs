@@ -282,7 +282,7 @@ namespace BlacksmithGuild.Market
             }
         }
 
-        private static bool IsTradeGood(ItemObject item)
+        internal static bool IsTradeGood(ItemObject item)
         {
             try
             {
@@ -341,7 +341,7 @@ namespace BlacksmithGuild.Market
             return matrix;
         }
 
-        private static bool TryGetPrices(
+        internal static bool TryGetPrices(
             Town town,
             ItemObject item,
             MobileParty party,
@@ -378,7 +378,7 @@ namespace BlacksmithGuild.Market
             }
         }
 
-        private static int GetStockCount(ItemRoster roster, ItemObject item)
+        internal static int GetStockCount(ItemRoster roster, ItemObject item)
         {
             if (roster == null || item == null)
             {

@@ -1,0 +1,177 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "tbg.goods-price-trends/v1",
+  "title": "TBG goods price trend state",
+  "description": "Stable machine-readable goods price and scarcity trend state derived from the append-only goods price ledger. Any lifecycle mechanism may read this file or this schema. The file is deterministic: the same ledger produces the same bytes. No wall-clock timestamp is included.",
+  "type": "object",
+  "required": [
+    "schema",
+    "ruleId",
+    "contract",
+    "schemaFile",
+    "sourceFiles",
+    "observationStatus",
+    "semantics",
+    "phase",
+    "phaseSeries",
+    "items"
+  ],
+  "properties": {
+    "schema": { "const": "tbg.goods-price-trends/v1" },
+    "ruleId": { "const": "TBG-GOODS-PRICE-TREND-001" },
+    "contract": { "type": "string" },
+    "schemaFile": { "type": "string" },
+    "sourceFiles": {
+      "type": "object",
+      "required": ["ledger", "report"],
+      "properties": {
+        "ledger": { "type": "string" },
+        "report": { "type": "string" }
+      }
+    },
+    "observationStatus": {
+      "type": "object",
+      "required": [
+        "ledgerRows",
+        "deltaRows",
+        "baselineRows",
+        "itemCount",
+        "townCount",
+        "firstCampaignDay",
+        "latestCampaignDay",
+        "windowDays"
+      ],
+      "properties": {
+        "ledgerRows": { "type": "integer", "minimum": 0 },
+        "deltaRows": { "type": "integer", "minimum": 0 },
+        "baselineRows": { "type": "integer", "minimum": 0 },
+        "itemCount": { "type": "integer", "minimum": 0 },
+        "townCount": { "type": "integer", "minimum": 0 },
+        "firstCampaignDay": { "type": ["number", "null"] },
+        "latestCampaignDay": { "type": ["number", "null"] },
+        "windowDays": { "type": ["number", "null"] }
+      }
+    },
+    "semantics": {
+      "type": "object",
+      "required": ["buyPrice", "sellPrice", "stock", "priceChangePct", "stockChangePct", "priceVsBasePct", "trend", "scarcity", "phase", "deterministic"],
+      "properties": {
+        "buyPrice": { "type": "string" },
+        "sellPrice": { "type": "string" },
+        "stock": { "type": "string" },
+        "priceChangePct": { "type": "string" },
+        "stockChangePct": { "type": "string" },
+        "priceVsBasePct": { "type": "string" },
+        "trend": { "type": "string" },
+        "scarcity": { "type": "string" },
+        "phase": { "type": "string" },
+        "deterministic": { "type": "string" }
+      }
+    },
+    "phase": {
+      "type": "object",
+      "required": ["label", "summary", "priceChangePct", "stockChangePct", "windowDays", "evaluatedItems"],
+      "properties": {
+        "label": { "enum": ["tightening", "inflation", "glut", "deflation", "stable", "insufficient_history"] },
+        "summary": { "type": "string" },
+        "priceChangePct": { "type": ["number", "null"] },
+        "stockChangePct": { "type": ["number", "null"] },
+        "windowDays": { "type": ["number", "null"] },
+        "evaluatedItems": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "phaseSeries": {
+      "type": "array",
+      "description": "Campaign-wide trajectory sorted by campaignDay.",
+      "items": {
+        "type": "object",
+        "required": ["campaignDay", "sampleCount", "avgBuyVsBasePct", "totalStock", "townsSampled"],
+        "properties": {
+          "campaignDay": { "type": "number" },
+          "sampleCount": { "type": "integer", "minimum": 1 },
+          "avgBuyVsBasePct": { "type": ["number", "null"] },
+          "totalStock": { "type": "integer", "minimum": 0 },
+          "townsSampled": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "items": {
+      "type": "array",
+      "description": "Sorted by id (itemId). Each item carries a campaign-day series and latest per-town prices.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "baseValue",
+          "latestAvgBuyPrice",
+          "latestAvgSellPrice",
+          "latestTotalStock",
+          "townsObserved",
+          "townsStocked",
+          "matchedTowns",
+          "windowDays",
+          "priceChangePct",
+          "stockChangePct",
+          "priceVsBasePct",
+          "trend",
+          "stockTrend",
+          "scarcity",
+          "series",
+          "towns"
+        ],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "baseValue": { "type": "integer", "minimum": 0 },
+          "latestAvgBuyPrice": { "type": ["number", "null"] },
+          "latestAvgSellPrice": { "type": ["number", "null"] },
+          "latestTotalStock": { "type": "integer", "minimum": 0 },
+          "townsObserved": { "type": "integer", "minimum": 1 },
+          "townsStocked": { "type": "integer", "minimum": 0 },
+          "matchedTowns": { "type": "integer", "minimum": 0 },
+          "windowDays": { "type": ["number", "null"] },
+          "priceChangePct": { "type": ["number", "null"] },
+          "stockChangePct": { "type": ["number", "null"] },
+          "priceVsBasePct": { "type": ["number", "null"] },
+          "trend": { "enum": ["rising", "falling", "stable", "insufficient_history"] },
+          "stockTrend": { "enum": ["shrinking", "growing", "stable", "insufficient_history"] },
+          "scarcity": { "enum": ["scarce", "normal", "abundant"] },
+          "series": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["campaignDay", "sampleCount", "avgBuyPrice", "avgSellPrice", "avgBuyVsBasePct", "totalStock", "townsStocked", "townCount"],
+              "properties": {
+                "campaignDay": { "type": "number" },
+                "sampleCount": { "type": "integer", "minimum": 1 },
+                "avgBuyPrice": { "type": ["number", "null"] },
+                "avgSellPrice": { "type": ["number", "null"] },
+                "avgBuyVsBasePct": { "type": ["number", "null"] },
+                "totalStock": { "type": "integer", "minimum": 0 },
+                "townsStocked": { "type": "integer", "minimum": 0 },
+                "townCount": { "type": "integer", "minimum": 0 }
+              }
+            }
+          },
+          "towns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["town", "settlementId", "campaignDay", "buyPrice", "sellPrice", "stock", "warState"],
+              "properties": {
+                "town": { "type": "string" },
+                "settlementId": { "type": "string" },
+                "campaignDay": { "type": "number" },
+                "buyPrice": { "type": "integer", "minimum": 0 },
+                "sellPrice": { "type": "integer", "minimum": 0 },
+                "stock": { "type": "integer", "minimum": 0 },
+                "warState": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

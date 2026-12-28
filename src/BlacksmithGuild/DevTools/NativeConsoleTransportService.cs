@@ -174,6 +174,7 @@ namespace BlacksmithGuild.DevTools
                         break;
                     }
 
+                    entry.output = trainerDetail;
                     DebugLogger.Test($"[TBG NATIVE-CONSOLE] {trainerDetail}", showInGame: false);
                     executed++;
                     continue;
@@ -240,6 +241,18 @@ namespace BlacksmithGuild.DevTools
                 }
 
                 return TroopLevelingService.TryTrainTroops(out detail);
+            }
+
+            if (string.Equals(name, BlacksmithGuild.Market.GoodsPriceWatchService.PriceTrendsConsoleCommand, StringComparison.OrdinalIgnoreCase))
+            {
+                detail = BlacksmithGuild.Market.GoodsPriceWatchService.PricesNativeConsoleCommand(arguments);
+                return true;
+            }
+
+            if (string.Equals(name, BlacksmithGuild.Market.GoodsPriceWatchService.EconomyConsoleCommand, StringComparison.OrdinalIgnoreCase))
+            {
+                detail = BlacksmithGuild.Market.GoodsPriceWatchService.EconomyNativeConsoleCommand(arguments);
+                return true;
             }
 
             if (string.Equals(name, TeleportToCommand, StringComparison.OrdinalIgnoreCase))
@@ -465,7 +478,8 @@ namespace BlacksmithGuild.DevTools
                         }
                         builder.Append("],");
                         builder.Append($"\"found\":{(entry.found ? "true" : "false")},");
-                        builder.Append($"\"error\":\"{Escape(entry.error ?? string.Empty)}\"");
+                        builder.Append($"\"error\":\"{Escape(entry.error ?? string.Empty)}\",");
+                        builder.Append($"\"output\":\"{Escape(entry.output ?? string.Empty)}\"");
                         builder.Append("}");
                     }
                 }
@@ -493,6 +507,7 @@ namespace BlacksmithGuild.DevTools
             public List<string> arguments;
             public bool found;
             public string error;
+            public string output;
         }
     }
 }

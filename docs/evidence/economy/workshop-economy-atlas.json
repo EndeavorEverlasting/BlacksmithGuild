@@ -1,7 +1,7 @@
 {
   "schema": "tbg.workshop-economy-atlas/v1",
   "ruleId": "TBG-WORKSHOP-ECONOMY-001",
-  "generatedAtUtc": "2026-12-27T05:18:35.2933440Z",
+  "generatedAtUtc": "2026-12-27T15:34:57.4085379Z",
   "sources": [
     "Modules/SandBox/ModuleData/spworkshops.xml",
     "Modules/SandBox/ModuleData/settlements.xml",
@@ -10,7 +10,7 @@
   "semantics": {
     "townCount": 53,
     "villageCount": 273,
-    "workshopTypeCount": 11,
+    "workshopTypeCount": 12,
     "distanceUnit": "map_coordinate_units_Euclidean",
     "supplyRadius": 40.0,
     "supplyWeight": "hearth/(1+distance/20)",
@@ -54,6 +54,425 @@
     "fur": 400.0
   },
   "workshopTypes": [
+    {
+      "id": "artisans",
+      "name": "Artisans",
+      "equipmentCost": 1000000,
+      "frequency": 0.0,
+      "primaryInputs": [
+        "cow",
+        "sheep",
+        "hog",
+        "grape",
+        "iron",
+        "olives",
+        "leather",
+        "hardwood"
+      ],
+      "productions": [
+        {
+          "conversionSpeed": "2",
+          "inputs": [
+            "cow"
+          ],
+          "outputs": [
+            {
+              "category": "meat",
+              "count": 4
+            },
+            {
+              "category": "hides",
+              "count": 2
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "4",
+          "inputs": [
+            "sheep"
+          ],
+          "outputs": [
+            {
+              "category": "meat",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "8",
+          "inputs": [
+            "hog"
+          ],
+          "outputs": [
+            {
+              "category": "meat",
+              "count": 2
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.1",
+          "inputs": [
+            "grape"
+          ],
+          "outputs": [
+            {
+              "category": "wine",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.05",
+          "inputs": [
+            "iron"
+          ],
+          "outputs": [
+            {
+              "category": "tools",
+              "count": 2
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.1",
+          "inputs": [
+            "olives"
+          ],
+          "outputs": [
+            {
+              "category": "oil",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.8",
+          "inputs": [],
+          "outputs": [
+            {
+              "category": "garment",
+              "count": 2
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.8",
+          "inputs": [],
+          "outputs": [
+            {
+              "category": "light_armor",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.3",
+          "inputs": [
+            "leather"
+          ],
+          "outputs": [
+            {
+              "category": "medium_armor",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.15",
+          "inputs": [
+            "iron"
+          ],
+          "outputs": [
+            {
+              "category": "heavy_armor",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.075",
+          "inputs": [
+            "iron"
+          ],
+          "outputs": [
+            {
+              "category": "ultra_armor",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "1.5",
+          "inputs": [],
+          "outputs": [
+            {
+              "category": "melee_weapons",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.6",
+          "inputs": [
+            "iron"
+          ],
+          "outputs": [
+            {
+              "category": "melee_weapons_2",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.3",
+          "inputs": [
+            "iron"
+          ],
+          "outputs": [
+            {
+              "category": "melee_weapons_3",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.15",
+          "inputs": [
+            "iron",
+            "hardwood"
+          ],
+          "outputs": [
+            {
+              "category": "melee_weapons_4",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.075",
+          "inputs": [
+            "iron",
+            "hardwood",
+            "leather"
+          ],
+          "outputs": [
+            {
+              "category": "melee_weapons_5",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "1.5",
+          "inputs": [],
+          "outputs": [
+            {
+              "category": "arrows",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "1.2",
+          "inputs": [],
+          "outputs": [
+            {
+              "category": "ranged_weapons",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.6",
+          "inputs": [
+            "hardwood"
+          ],
+          "outputs": [
+            {
+              "category": "ranged_weapons_2",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.3",
+          "inputs": [
+            "hardwood"
+          ],
+          "outputs": [
+            {
+              "category": "ranged_weapons_3",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.1",
+          "inputs": [
+            "hardwood",
+            "leather"
+          ],
+          "outputs": [
+            {
+              "category": "ranged_weapons_4",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.05",
+          "inputs": [
+            "hardwood",
+            "leather",
+            "iron"
+          ],
+          "outputs": [
+            {
+              "category": "ranged_weapons_5",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "1.2",
+          "inputs": [],
+          "outputs": [
+            {
+              "category": "shield",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.6",
+          "inputs": [
+            "hardwood"
+          ],
+          "outputs": [
+            {
+              "category": "shield_2",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.3",
+          "inputs": [
+            "hardwood"
+          ],
+          "outputs": [
+            {
+              "category": "shield_3",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.1",
+          "inputs": [
+            "hardwood",
+            "iron"
+          ],
+          "outputs": [
+            {
+              "category": "shield_4",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.05",
+          "inputs": [
+            "hardwood",
+            "leather",
+            "iron"
+          ],
+          "outputs": [
+            {
+              "category": "shield_5",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "1.0",
+          "inputs": [
+            "hardwood"
+          ],
+          "outputs": [
+            {
+              "category": "horse_equipment",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.4",
+          "inputs": [
+            "hardwood"
+          ],
+          "outputs": [
+            {
+              "category": "horse_equipment_2",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.1",
+          "inputs": [
+            "hardwood",
+            "leather"
+          ],
+          "outputs": [
+            {
+              "category": "horse_equipment_3",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.05",
+          "inputs": [
+            "hardwood",
+            "iron",
+            "leather"
+          ],
+          "outputs": [
+            {
+              "category": "horse_equipment_4",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "conversionSpeed": "0.025",
+          "inputs": [
+            "hardwood",
+            "iron",
+            "leather"
+          ],
+          "outputs": [
+            {
+              "category": "horse_equipment_5",
+              "count": 1
+            }
+          ]
+        }
+      ],
+      "pricedOutputBaseValue": 290.0,
+      "inputBaseValues": {
+        "cow": null,
+        "sheep": null,
+        "hog": null,
+        "grape": 20.0,
+        "iron": null,
+        "olives": 30.0,
+        "leather": 230.0,
+        "hardwood": null
+      }
+    },
     {
       "id": "brewery",
       "name": "Brewery",
@@ -628,6 +1047,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 45.1,
           "nearbyVillages": 0,
@@ -658,18 +1078,21 @@
           "nearbyWeightedHearth": 117.5,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 10.8,
           "nearbyVillages": 2,
           "nearbyWeightedHearth": 392.8,
           "boundMatches": 1
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 97.8,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 44.6,
           "nearbyVillages": 0,
@@ -728,6 +1151,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 55.3,
           "nearbyVillages": 0,
@@ -758,18 +1182,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 272.2,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 46.3,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 169.3,
           "nearbyVillages": 0,
@@ -835,6 +1262,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 86.1,
           "nearbyVillages": 0,
@@ -865,18 +1293,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 133.3,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 93.9,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 179.7,
           "nearbyVillages": 0,
@@ -939,6 +1370,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 26.5,
           "nearbyVillages": 1,
@@ -969,18 +1401,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 222.9,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 44.3,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 232.0,
           "nearbyVillages": 0,
@@ -1054,6 +1489,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 127.7,
           "nearbyVillages": 0,
@@ -1084,18 +1520,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 231.2,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 78.6,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 58.2,
           "nearbyVillages": 0,
@@ -1160,6 +1599,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 166.9,
           "nearbyVillages": 0,
@@ -1190,18 +1630,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 320.0,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 107.9,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 82.0,
           "nearbyVillages": 0,
@@ -1258,6 +1701,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 64.8,
           "nearbyVillages": 0,
@@ -1288,18 +1732,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 250.0,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 46.2,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 148.8,
           "nearbyVillages": 0,
@@ -1356,6 +1803,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 24.9,
           "nearbyVillages": 1,
@@ -1386,18 +1834,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 38.4,
           "nearbyVillages": 1,
           "nearbyWeightedHearth": 160.3,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 26.5,
           "nearbyVillages": 1,
           "nearbyWeightedHearth": 264.4,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 101.8,
           "nearbyVillages": 0,
@@ -1464,6 +1915,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 33.2,
           "nearbyVillages": 1,
@@ -1494,18 +1946,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 59.0,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 81.7,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 48.4,
           "nearbyVillages": 0,
@@ -1572,6 +2027,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 21.1,
           "nearbyVillages": 1,
@@ -1602,18 +2058,21 @@
           "nearbyWeightedHearth": 51.4,
           "boundMatches": 1
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 70.2,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 50.1,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 94.7,
           "nearbyVillages": 0,
@@ -1680,6 +2139,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 81.7,
           "nearbyVillages": 0,
@@ -1710,18 +2170,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 95.5,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 29.0,
           "nearbyVillages": 2,
           "nearbyWeightedHearth": 220.6,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 159.7,
           "nearbyVillages": 0,
@@ -1796,6 +2259,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 36.7,
           "nearbyVillages": 1,
@@ -1826,18 +2290,21 @@
           "nearbyWeightedHearth": 90.0,
           "boundMatches": 1
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 67.3,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 12.4,
           "nearbyVillages": 5,
           "nearbyWeightedHearth": 727.4,
           "boundMatches": 3
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 149.6,
           "nearbyVillages": 0,
@@ -1896,6 +2363,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 56.3,
           "nearbyVillages": 0,
@@ -1926,18 +2394,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 98.1,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 12.8,
           "nearbyVillages": 2,
           "nearbyWeightedHearth": 144.1,
           "boundMatches": 1
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 132.6,
           "nearbyVillages": 0,
@@ -2002,6 +2473,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 46.9,
           "nearbyVillages": 0,
@@ -2032,18 +2504,21 @@
           "nearbyWeightedHearth": 125.7,
           "boundMatches": 1
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 28.3,
           "nearbyVillages": 1,
           "nearbyWeightedHearth": 202.5,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 121.7,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 88.0,
           "nearbyVillages": 0,
@@ -2102,6 +2577,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 42.0,
           "nearbyVillages": 0,
@@ -2132,18 +2608,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 18.0,
           "nearbyVillages": 1,
           "nearbyWeightedHearth": 257.3,
           "boundMatches": 1
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 131.5,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 47.1,
           "nearbyVillages": 0,
@@ -2218,6 +2697,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 33.6,
           "nearbyVillages": 1,
@@ -2248,18 +2728,21 @@
           "nearbyWeightedHearth": 237.4,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 12.0,
           "nearbyVillages": 1,
           "nearbyWeightedHearth": 299.7,
           "boundMatches": 1
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 63.2,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 76.3,
           "nearbyVillages": 0,
@@ -2326,6 +2809,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 54.8,
           "nearbyVillages": 0,
@@ -2356,18 +2840,21 @@
           "nearbyWeightedHearth": 112.8,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 58.8,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 109.2,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 62.2,
           "nearbyVillages": 0,
@@ -2434,6 +2921,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 27.9,
           "nearbyVillages": 1,
@@ -2464,18 +2952,21 @@
           "nearbyWeightedHearth": 72.7,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 91.9,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 126.1,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 36.5,
           "nearbyVillages": 1,
@@ -2550,6 +3041,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 16.4,
           "nearbyVillages": 1,
@@ -2580,18 +3072,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 48.1,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 71.9,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 34.7,
           "nearbyVillages": 1,
@@ -2658,6 +3153,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 75.0,
           "nearbyVillages": 0,
@@ -2688,18 +3184,21 @@
           "nearbyWeightedHearth": 154.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 34.9,
           "nearbyVillages": 2,
           "nearbyWeightedHearth": 263.8,
           "boundMatches": 1
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 62.8,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 74.6,
           "nearbyVillages": 0,
@@ -2766,6 +3265,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 31.5,
           "nearbyVillages": 1,
@@ -2796,18 +3296,21 @@
           "nearbyWeightedHearth": 198.3,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 49.0,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 414.1,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 121.7,
           "nearbyVillages": 0,
@@ -2866,6 +3369,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 81.9,
           "nearbyVillages": 0,
@@ -2896,18 +3400,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 27.7,
           "nearbyVillages": 1,
           "nearbyWeightedHearth": 81.3,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 304.6,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 48.1,
           "nearbyVillages": 0,
@@ -2973,6 +3480,7 @@
           "nearbyWeightedHearth": 114.5,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 33.5,
           "nearbyVillages": 1,
@@ -3003,18 +3511,21 @@
           "nearbyWeightedHearth": 92.7,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 30.1,
           "nearbyVillages": 1,
           "nearbyWeightedHearth": 55.5,
           "boundMatches": 1
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 353.6,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 66.8,
           "nearbyVillages": 0,
@@ -3081,6 +3592,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 91.1,
           "nearbyVillages": 0,
@@ -3111,18 +3623,21 @@
           "nearbyWeightedHearth": 70.6,
           "boundMatches": 1
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 53.9,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 376.2,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 48.4,
           "nearbyVillages": 0,
@@ -3181,6 +3696,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 175.3,
           "nearbyVillages": 0,
@@ -3211,18 +3727,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 44.1,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 182.3,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 140.3,
           "nearbyVillages": 0,
@@ -3287,6 +3806,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 25.5,
           "nearbyVillages": 1,
@@ -3317,18 +3837,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 37.9,
           "nearbyVillages": 1,
           "nearbyWeightedHearth": 67.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 321.4,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 24.1,
           "nearbyVillages": 1,
@@ -3395,6 +3918,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 169.5,
           "nearbyVillages": 0,
@@ -3425,18 +3949,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 164.8,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 23.4,
           "nearbyVillages": 2,
           "nearbyWeightedHearth": 163.3,
           "boundMatches": 1
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 85.1,
           "nearbyVillages": 0,
@@ -3501,6 +4028,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 120.4,
           "nearbyVillages": 0,
@@ -3531,18 +4059,21 @@
           "nearbyWeightedHearth": 343.0,
           "boundMatches": 1
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 96.5,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 278.0,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 140.0,
           "nearbyVillages": 0,
@@ -3600,6 +4131,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 74.3,
           "nearbyVillages": 0,
@@ -3630,18 +4162,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 48.2,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 144.6,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 28.5,
           "nearbyVillages": 1,
@@ -3698,6 +4233,7 @@
           "nearbyWeightedHearth": 215.1,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 121.9,
           "nearbyVillages": 0,
@@ -3728,18 +4264,21 @@
           "nearbyWeightedHearth": 247.8,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 108.7,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 173.6,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 46.9,
           "nearbyVillages": 0,
@@ -3798,6 +4337,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 97.9,
           "nearbyVillages": 0,
@@ -3828,18 +4368,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 119.2,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 215.1,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 57.4,
           "nearbyVillages": 0,
@@ -3904,6 +4447,7 @@
           "nearbyWeightedHearth": 390.6,
           "boundMatches": 1
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 55.6,
           "nearbyVillages": 0,
@@ -3934,18 +4478,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 113.4,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 264.7,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 69.0,
           "nearbyVillages": 0,
@@ -4003,6 +4550,7 @@
           "nearbyWeightedHearth": 358.6,
           "boundMatches": 1
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 19.1,
           "nearbyVillages": 2,
@@ -4033,18 +4581,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 93.6,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 291.2,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 110.5,
           "nearbyVillages": 0,
@@ -4103,6 +4654,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 66.6,
           "nearbyVillages": 0,
@@ -4133,18 +4685,21 @@
           "nearbyWeightedHearth": 165.3,
           "boundMatches": 1
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 41.3,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 25.9,
           "nearbyVillages": 1,
           "nearbyWeightedHearth": 151.1,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 48.3,
           "nearbyVillages": 0,
@@ -4211,6 +4766,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 78.6,
           "nearbyVillages": 0,
@@ -4241,18 +4797,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 153.6,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 118.7,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 116.4,
           "nearbyVillages": 0,
@@ -4310,6 +4869,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 120.8,
           "nearbyVillages": 0,
@@ -4340,18 +4900,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 96.9,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 71.5,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 71.2,
           "nearbyVillages": 0,
@@ -4417,6 +4980,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 131.4,
           "nearbyVillages": 0,
@@ -4447,18 +5011,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 104.0,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 77.3,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 18.0,
           "nearbyVillages": 1,
@@ -4515,6 +5082,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 72.1,
           "nearbyVillages": 0,
@@ -4545,18 +5113,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 103.8,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 113.1,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 117.1,
           "nearbyVillages": 0,
@@ -4622,6 +5193,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 101.2,
           "nearbyVillages": 0,
@@ -4652,18 +5224,21 @@
           "nearbyWeightedHearth": 52.6,
           "boundMatches": 1
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 45.8,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 50.6,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 78.0,
           "nearbyVillages": 0,
@@ -4729,6 +5304,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 143.0,
           "nearbyVillages": 0,
@@ -4759,18 +5335,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 60.4,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 189.2,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 91.5,
           "nearbyVillages": 0,
@@ -4837,6 +5416,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 98.5,
           "nearbyVillages": 0,
@@ -4867,18 +5447,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 152.9,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 107.4,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 132.1,
           "nearbyVillages": 0,
@@ -4943,6 +5526,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 35.2,
           "nearbyVillages": 1,
@@ -4973,18 +5557,21 @@
           "nearbyWeightedHearth": 106.9,
           "boundMatches": 1
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 190.2,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 143.1,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 147.8,
           "nearbyVillages": 0,
@@ -5043,6 +5630,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 42.4,
           "nearbyVillages": 0,
@@ -5073,18 +5661,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 168.6,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 188.2,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 111.8,
           "nearbyVillages": 0,
@@ -5151,6 +5742,7 @@
           "nearbyWeightedHearth": 101.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 95.1,
           "nearbyVillages": 0,
@@ -5181,18 +5773,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 97.5,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 218.4,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 40.7,
           "nearbyVillages": 0,
@@ -5251,6 +5846,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 90.0,
           "nearbyVillages": 0,
@@ -5281,18 +5877,21 @@
           "nearbyWeightedHearth": 126.8,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 155.8,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 210.8,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 59.0,
           "nearbyVillages": 0,
@@ -5351,6 +5950,7 @@
           "nearbyWeightedHearth": 276.9,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 32.7,
           "nearbyVillages": 1,
@@ -5381,18 +5981,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 63.5,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 275.9,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 38.8,
           "nearbyVillages": 1,
@@ -5451,6 +6054,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 51.4,
           "nearbyVillages": 0,
@@ -5481,18 +6085,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 95.8,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 152.5,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 87.8,
           "nearbyVillages": 0,
@@ -5547,6 +6154,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 43.9,
           "nearbyVillages": 0,
@@ -5577,18 +6185,21 @@
           "nearbyWeightedHearth": 241.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 26.6,
           "nearbyVillages": 1,
           "nearbyWeightedHearth": 138.1,
           "boundMatches": 1
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 210.3,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 113.0,
           "nearbyVillages": 0,
@@ -5647,6 +6258,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 31.7,
           "nearbyVillages": 1,
@@ -5677,18 +6289,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 55.3,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 157.6,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 67.9,
           "nearbyVillages": 0,
@@ -5754,6 +6369,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 104.5,
           "nearbyVillages": 0,
@@ -5784,18 +6400,21 @@
           "nearbyWeightedHearth": 182.2,
           "boundMatches": 1
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 97.7,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 247.0,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 101.9,
           "nearbyVillages": 0,
@@ -5853,6 +6472,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 71.9,
           "nearbyVillages": 0,
@@ -5883,18 +6503,21 @@
           "nearbyWeightedHearth": 107.8,
           "boundMatches": 1
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 102.3,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 348.6,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 163.8,
           "nearbyVillages": 0,
@@ -5953,6 +6576,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 67.0,
           "nearbyVillages": 0,
@@ -5983,18 +6607,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 136.9,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 182.9,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 95.0,
           "nearbyVillages": 0,
@@ -6059,6 +6686,7 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "cow": null,
         "flax": {
           "nearestDistance": 124.7,
           "nearbyVillages": 0,
@@ -6089,18 +6717,21 @@
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "hog": null,
         "iron": {
           "nearestDistance": 71.9,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "leather": null,
         "olives": {
           "nearestDistance": 297.2,
           "nearbyVillages": 0,
           "nearbyWeightedHearth": 0.0,
           "boundMatches": 0
         },
+        "sheep": null,
         "silver": {
           "nearestDistance": 91.8,
           "nearbyVillages": 0,
