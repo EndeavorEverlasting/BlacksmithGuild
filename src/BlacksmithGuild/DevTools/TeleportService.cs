@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using BlacksmithGuild.DevTools.Reporting;
+using Helpers;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.CampaignSystem.Settlements;
@@ -28,8 +29,13 @@ namespace BlacksmithGuild.DevTools
         public const string TeleportToHotkeySource = "hotkey.teleport_click";
         public const string TeleportListConsoleCommand = "tbg.teleport_list";
         public const string TeleportBackConsoleCommand = "tbg.teleport_back";
+        public const string TeleportCursorConsoleCommand = "tbg.teleport_cursor";
+        public const string TeleportCursorSource = "console.teleport_cursor";
+        public const string CursorTargetConsoleCommand = "tbg.cursor_target";
+        public const string CursorTargetSource = "console.cursor_target";
         public const string ResultFileName = "BlacksmithGuild_TeleportResult.json";
         public const string SettlementListFileName = "BlacksmithGuild_Settlements.json";
+        public const string CursorTargetFileName = "BlacksmithGuild_CursorTarget.json";
         public const string ReturnFileName = "BlacksmithGuild_TeleportReturn.json";
 
         private static readonly HashSet<string> SafeCampaignMenuStates = new HashSet<string>(StringComparer.Ordinal)
@@ -45,11 +51,13 @@ namespace BlacksmithGuild.DevTools
         private static string _lastFailReason;
         private static bool _hasReturnCampaignPosition;
         private static CampaignVec2 _lastReturnCampaignPosition;
+        private static DateTime _postTeleportHoldUntilUtc = DateTime.MinValue;
 
         public static string LastFailReason => _lastFailReason;
         public static string ResultPath => Path.Combine(BasePath.Name, ResultFileName);
         public static string SettlementListPath => Path.Combine(BasePath.Name, SettlementListFileName);
         public static string ReturnPath => Path.Combine(BasePath.Name, ReturnFileName);
+        public static string CursorTargetPath => Path.Combine(BasePath.Name, CursorTargetFileName);
 
         [CommandLineFunctionality.CommandLineArgumentFunction("teleport_to", "tbg")]
         public static string TeleportToNativeConsoleCommand(List<string> arguments)
@@ -63,6 +71,31 @@ namespace BlacksmithGuild.DevTools
             return TryTeleportTo(target, out var detail)
                 ? "Teleport: " + detail
                 : "Teleport failed: " + detail;
+        }
+
+        [CommandLineFunctionality.CommandLineArgumentFunction("teleport_cursor", "tbg")]
+        public static string TeleportCursorNativeConsoleCommand(List<string> arguments)
+        {
+            if (!string.IsNullOrWhiteSpace(JoinArguments(arguments)))
+            {
+                return "Usage: tbg.teleport_cursor (no arguments). Teleports the main party to the party, town, castle, village, or traversable terrain under the live cursor on the plain campaign map.";
+            }
+
+            return TryTeleportToCursor(TeleportCursorSource, out var detail)
+                ? "Teleport: " + detail
+                : "Teleport failed: " + detail;
+        }
+
+        [CommandLineFunctionality.CommandLineArgumentFunction("cursor_target", "tbg")]
+        public static string CursorTargetNativeConsoleCommand(List<string> arguments)
+        {
+            if (!string.IsNullOrWhiteSpace(JoinArguments(arguments)))
+            {
+                return "Usage: tbg.cursor_target (no arguments). Reports the party, settlement, or terrain point under the live cursor and whether the native campaign navigation accepts it. Read-only; writes BlacksmithGuild_CursorTarget.json.";
+            }
+
+            TryDescribeCursorTarget(out var detail);
+            return "Cursor target: " + detail;
         }
 
         [CommandLineFunctionality.CommandLineArgumentFunction("teleport_list", "tbg")]
@@ -97,13 +130,22 @@ namespace BlacksmithGuild.DevTools
         }
 
         /// <summary>
-        /// Hotkey path: Alt+LeftClick or Ctrl+LeftClick on a settlement icon on the plain campaign map.
-        /// Finds the nearest town, castle, or village to the mouse cursor and teleports there.
+        /// Hotkey path: Alt+LeftClick or Ctrl+LeftClick on the plain campaign map.
+        /// Any party under the cursor wins over its settlement; otherwise the nearest
+        /// town, castle, or village is used; otherwise the party goes to traversable
+        /// map terrain under the cursor. Traversability uses the same native check as
+        /// the campaign map cursor (NavigationHelper.CanPlayerNavigateToPosition).
         /// </summary>
         public static bool TryTeleportToCursor(out string detail)
         {
+            return TryTeleportToCursor(TeleportToHotkeySource, out detail);
+        }
+
+        public static bool TryTeleportToCursor(string source, out string detail)
+        {
             _lastFailReason = null;
             detail = null;
+            var effectiveSource = string.IsNullOrWhiteSpace(source) ? TeleportToHotkeySource : source;
             if (Campaign.Current == null || Hero.MainHero == null || MobileParty.MainParty == null)
             {
                 detail = "campaign is not ready; load a save first";
@@ -115,8 +157,9 @@ namespace BlacksmithGuild.DevTools
             {
                 if (!string.Equals(GameSessionState.GetActiveStateName(), "MapState", StringComparison.Ordinal))
                 {
-                    detail = "hover teleport works only on the plain campaign map; close the menu and Alt-click or Ctrl-click a town, castle, or village";
+                    detail = "hover teleport works only on the plain campaign map; close the menu and Alt-click or Ctrl-click a party, a settlement, or traversable ground";
                     _lastFailReason = detail;
+                    InGameNotice.Warn("Teleport: close the menu first. Alt-click works on the plain campaign map.");
                     return false;
                 }
 
@@ -131,60 +174,424 @@ namespace BlacksmithGuild.DevTools
 
                 var mouse = Input.MousePositionPixel;
                 var resolution = Input.Resolution;
-                var radius = Math.Max(48f, 0.045f * Math.Min(resolution.x, resolution.y));
-                Settlement nearest = null;
-                var nearestDistance = radius;
-                foreach (var settlement in Settlement.All)
+                if (!TryResolveCursorTarget(mouse, resolution, camera, out var target, out var targetDetail))
                 {
-                    if (settlement == null || !(settlement.IsTown || settlement.IsCastle || settlement.IsVillage))
-                    {
-                        continue;
-                    }
-
-                    var position = settlement.Position;
-                    if (!position.IsValid())
-                    {
-                        continue;
-                    }
-
-                    var world = position.AsVec3();
-                    float screenX = 0f;
-                    float screenY = 0f;
-                    float depth = 0f;
-                    MBWindowManager.WorldToScreen(camera, world, ref screenX, ref screenY, ref depth);
-                    if (depth <= 0f || float.IsNaN(screenX) || float.IsNaN(screenY))
-                    {
-                        continue;
-                    }
-
-                    var dx = screenX - mouse.x;
-                    var dy = screenY - mouse.y;
-                    var distance = (float)Math.Sqrt((dx * dx) + (dy * dy));
-                    if (distance <= nearestDistance)
-                    {
-                        nearest = settlement;
-                        nearestDistance = distance;
-                    }
-                }
-
-                if (nearest == null)
-                {
-                    detail = $"no town, castle, or village under the cursor; hover a settlement icon on the campaign map and Alt-click or Ctrl-click it";
+                    detail = targetDetail ?? "no teleport target under the cursor";
                     _lastFailReason = detail;
+                    var missReceipt = new TeleportReceipt
+                    {
+                        GeneratedUtc = DateTime.UtcNow.ToString("o"),
+                        Source = effectiveSource,
+                        TargetQuery = "cursor",
+                        Status = "Failed"
+                    };
+                    Fail(missReceipt, detail, "Blocked");
+                    InGameNotice.Warn($"Teleport: {detail}");
                     return false;
                 }
 
-                var targetId = nearest.StringId;
-                return TryTeleportTo(targetId, TeleportToHotkeySource, out detail);
+                switch (target.Kind)
+                {
+                    case CursorTargetKind.Hero:
+                    case CursorTargetKind.Settlement:
+                        return TryTeleportTo(target.Id, effectiveSource, out detail);
+                    case CursorTargetKind.Party:
+                        return TryTeleportToMobileParty(target.Party, effectiveSource, out detail);
+                    case CursorTargetKind.Terrain:
+                        return TryTeleportToMapPoint(target.Position, effectiveSource, out detail);
+                    default:
+                        detail = "no teleport target under the cursor";
+                        _lastFailReason = detail;
+                        return false;
+                }
             }
             catch (Exception ex)
             {
                 detail = $"hover teleport failed: {ex.Message}";
                 _lastFailReason = detail;
-                DebugLogger.Test($"[TBG TELEPORT] {TeleportToHotkeySource} failed: {detail}", showInGame: false);
-                ForgeStatus.SetTest(TeleportToHotkeySource, "FAIL", detail);
+                DebugLogger.Test($"[TBG TELEPORT] {effectiveSource} failed: {detail}", showInGame: false);
+                ForgeStatus.SetTest(effectiveSource, "FAIL", detail);
+                InGameNotice.Warn("Teleport: hover teleport failed. See the log for the reason.");
                 return false;
             }
+        }
+
+        /// <summary>
+        /// Read-only probe: reports the party, settlement, or terrain point under the live
+        /// cursor and whether the native campaign navigation check accepts it. Writes
+        /// BlacksmithGuild_CursorTarget.json and never moves a party.
+        /// </summary>
+        public static bool TryDescribeCursorTarget(out string detail)
+        {
+            detail = null;
+            try
+            {
+                if (Campaign.Current == null || Hero.MainHero == null || MobileParty.MainParty == null)
+                {
+                    detail = "campaign is not ready; load a save first";
+                    return false;
+                }
+
+                if (!string.Equals(GameSessionState.GetActiveStateName(), "MapState", StringComparison.Ordinal))
+                {
+                    detail = "cursor_target works only on the plain campaign map; close the menu first";
+                    return false;
+                }
+
+                var mapScreen = MapScreen.Instance;
+                var camera = mapScreen?.MapCameraView?.Camera;
+                if (camera == null)
+                {
+                    detail = "campaign map camera is not available";
+                    return false;
+                }
+
+                var mouse = Input.MousePositionPixel;
+                var resolution = Input.Resolution;
+                var resolved = TryResolveCursorTarget(mouse, resolution, camera, out var target, out var targetDetail);
+                var kind = resolved && target != null ? target.KindName : "none";
+                var status = resolved ? "Ok" : "None";
+                detail = resolved
+                    ? $"{target.Detail}; native campaign cursor accepts this target"
+                    : (targetDetail ?? "no teleport target under the cursor");
+                WriteCursorTargetReport(status, kind, target, detail, mouse);
+                DebugLogger.Test($"[TBG TELEPORT] {CursorTargetSource}: {detail}", showInGame: false);
+                ForgeStatus.SetTest(CursorTargetSource, resolved ? "PASS" : "BLOCKED", detail);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                detail = $"cursor target probe failed: {ex.Message}";
+                DebugLogger.Test($"[TBG TELEPORT] {CursorTargetSource} failed: {detail}", showInGame: false);
+                ForgeStatus.SetTest(CursorTargetSource, "FAIL", detail);
+                return false;
+            }
+        }
+
+        private enum CursorTargetKind
+        {
+            None,
+            Hero,
+            Party,
+            Settlement,
+            Terrain
+        }
+
+        private sealed class CursorTarget
+        {
+            public CursorTargetKind Kind;
+            public string Id;
+            public string Name;
+            public string TargetType;
+            public string Detail;
+            public CampaignVec2 Position;
+            public bool HasPosition;
+            public MobileParty Party;
+
+            public string KindName
+            {
+                get
+                {
+                    switch (Kind)
+                    {
+                        case CursorTargetKind.Hero: return "hero";
+                        case CursorTargetKind.Party: return "party";
+                        case CursorTargetKind.Settlement: return "settlement";
+                        case CursorTargetKind.Terrain: return "terrain";
+                        default: return "none";
+                    }
+                }
+            }
+        }
+
+        private static bool TryResolveCursorTarget(
+            Vec2 mouse,
+            Vec2 resolution,
+            TaleWorlds.Engine.Camera camera,
+            out CursorTarget target,
+            out string detail)
+        {
+            target = null;
+            detail = null;
+            if (resolution.x <= 0f || resolution.y <= 0f)
+            {
+                detail = "screen resolution is not available";
+                return false;
+            }
+
+            var mapScreen = MapScreen.Instance;
+            if (mapScreen == null)
+            {
+                detail = "campaign map screen is not available";
+                return false;
+            }
+
+            var radius = Math.Max(72f, 0.065f * Math.Min(resolution.x, resolution.y));
+
+            MobileParty nearestParty = null;
+            var nearestPartyDistance = radius;
+            foreach (var party in MobileParty.All)
+            {
+                if (party == null || ReferenceEquals(party, MobileParty.MainParty))
+                {
+                    continue;
+                }
+
+                var partyPosition = party.Position;
+                if (!partyPosition.IsValid())
+                {
+                    continue;
+                }
+
+                if (!TryProjectToScreen(camera, partyPosition, out var partyScreenX, out var partyScreenY))
+                {
+                    continue;
+                }
+
+                var partyDx = partyScreenX - mouse.x;
+                var partyDy = partyScreenY - mouse.y;
+                var partyDistance = (float)Math.Sqrt((partyDx * partyDx) + (partyDy * partyDy));
+                if (partyDistance <= nearestPartyDistance)
+                {
+                    nearestParty = party;
+                    nearestPartyDistance = partyDistance;
+                }
+            }
+
+            if (nearestParty != null)
+            {
+                var hero = nearestParty.LeaderHero;
+                if (hero != null && !hero.IsDead)
+                {
+                    target = new CursorTarget
+                    {
+                        Kind = CursorTargetKind.Hero,
+                        Id = hero.StringId,
+                        Name = SafeHeroName(hero),
+                        TargetType = "hero",
+                        Detail = $"hero party {SafeHeroName(hero)} ({hero.StringId})",
+                        Position = nearestParty.Position,
+                        HasPosition = true
+                    };
+                }
+                else
+                {
+                    target = new CursorTarget
+                    {
+                        Kind = CursorTargetKind.Party,
+                        Id = SafePartyId(nearestParty),
+                        Name = SafePartyName(nearestParty),
+                        TargetType = "party",
+                        Detail = $"party {SafePartyName(nearestParty)} ({SafePartyId(nearestParty)})",
+                        Position = nearestParty.Position,
+                        HasPosition = true,
+                        Party = nearestParty
+                    };
+                }
+
+                return true;
+            }
+
+            Settlement nearestSettlement = null;
+            var nearestSettlementDistance = radius;
+            foreach (var settlement in Settlement.All)
+            {
+                if (settlement == null || !(settlement.IsTown || settlement.IsCastle || settlement.IsVillage))
+                {
+                    continue;
+                }
+
+                var position = settlement.Position;
+                if (!position.IsValid())
+                {
+                    continue;
+                }
+
+                if (!TryProjectToScreen(camera, position, out var screenX, out var screenY))
+                {
+                    continue;
+                }
+
+                var dx = screenX - mouse.x;
+                var dy = screenY - mouse.y;
+                var distance = (float)Math.Sqrt((dx * dx) + (dy * dy));
+                if (distance <= nearestSettlementDistance)
+                {
+                    nearestSettlement = settlement;
+                    nearestSettlementDistance = distance;
+                }
+            }
+
+            if (nearestSettlement != null)
+            {
+                target = new CursorTarget
+                {
+                    Kind = CursorTargetKind.Settlement,
+                    Id = nearestSettlement.StringId,
+                    Name = SafeName(nearestSettlement),
+                    TargetType = SettlementType(nearestSettlement),
+                    Detail = $"{SettlementType(nearestSettlement)} {SafeName(nearestSettlement)} ({nearestSettlement.StringId})",
+                    Position = nearestSettlement.Position,
+                    HasPosition = true
+                };
+                return true;
+            }
+
+            if (TryResolveCursorMapPoint(camera, mouse, resolution, out var mapPoint, out var navigationType, out var mapDetail))
+            {
+                target = new CursorTarget
+                {
+                    Kind = CursorTargetKind.Terrain,
+                    Id = $"map_{Format(mapPoint.X)}_{Format(mapPoint.Y)}",
+                    Name = "map point",
+                    TargetType = "map",
+                    Detail = $"traversable terrain at ({Format(mapPoint.X)}, {Format(mapPoint.Y)}) via {navigationType} navigation",
+                    Position = mapPoint,
+                    HasPosition = true
+                };
+                return true;
+            }
+
+            detail = mapDetail ?? "the point under the cursor is not a party, a settlement, or traversable terrain";
+            return false;
+        }
+
+        private static void WriteCursorTargetReport(
+            string status,
+            string kind,
+            CursorTarget target,
+            string detail,
+            Vec2 mouse)
+        {
+            try
+            {
+                var sb = new StringBuilder();
+                sb.AppendLine("{");
+                sb.AppendLine("  \"schemaVersion\": 1,");
+                sb.AppendLine($"  \"generatedUtc\": \"{Escape(DateTime.UtcNow.ToString("o"))}\",");
+                sb.AppendLine($"  \"source\": \"{Escape(CursorTargetSource)}\",");
+                sb.AppendLine($"  \"status\": \"{Escape(status)}\",");
+                sb.AppendLine($"  \"kind\": \"{Escape(kind ?? "none")}\",");
+                sb.AppendLine($"  \"targetId\": \"{Escape(target?.Id ?? string.Empty)}\",");
+                sb.AppendLine($"  \"targetName\": \"{Escape(target?.Name ?? string.Empty)}\",");
+                sb.AppendLine($"  \"targetType\": \"{Escape(target?.TargetType ?? string.Empty)}\",");
+                sb.AppendLine($"  \"traversable\": {(status == "Ok" ? "true" : "false")},");
+                sb.AppendLine($"  \"detail\": \"{Escape(detail ?? string.Empty)}\",");
+                sb.AppendLine($"  \"mouseX\": {Format(mouse.x)},");
+                sb.AppendLine($"  \"mouseY\": {Format(mouse.y)},");
+                if (target != null && target.HasPosition)
+                {
+                    sb.AppendLine($"  \"x\": {Format(target.Position.X)},");
+                    sb.AppendLine($"  \"y\": {Format(target.Position.Y)},");
+                }
+                sb.AppendLine($"  \"campaignUniqueId\": \"{Escape(SafeCampaignId())}\"");
+                sb.AppendLine("}");
+                File.WriteAllText(CursorTargetPath, sb.ToString(), new UTF8Encoding(false));
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test($"[TBG TELEPORT] Failed to write cursor target report: {ex.Message}", showInGame: false);
+            }
+        }
+
+        private static string SafePartyId(MobileParty party)
+        {
+            try
+            {
+                return party?.StringId ?? "(unknown)";
+            }
+            catch
+            {
+                return "(unknown)";
+            }
+        }
+
+        private static string SafePartyName(MobileParty party)
+        {
+            try
+            {
+                var name = party?.Name?.ToString();
+                return string.IsNullOrWhiteSpace(name) ? SafePartyId(party) : name;
+            }
+            catch
+            {
+                return SafePartyId(party);
+            }
+        }
+
+        private static bool TryResolveCursorMapPoint(
+            TaleWorlds.Engine.Camera camera,
+            Vec2 mouse,
+            Vec2 resolution,
+            out CampaignVec2 point,
+            out MobileParty.NavigationType navigationType,
+            out string detail)
+        {
+            point = default(CampaignVec2);
+            navigationType = MobileParty.NavigationType.Default;
+            detail = null;
+            if (resolution.x <= 0f || resolution.y <= 0f)
+            {
+                detail = "screen resolution is not available";
+                return false;
+            }
+
+            var mapScreen = MapScreen.Instance;
+            if (mapScreen == null)
+            {
+                detail = "campaign map screen is not available";
+                return false;
+            }
+
+            var normalized = new Vec2(mouse.x / resolution.x, mouse.y / resolution.y);
+            Vec3 rayBegin = default(Vec3);
+            Vec3 rayEnd = default(Vec3);
+            camera.ScreenSpaceRayProjection(normalized, ref rayBegin, ref rayEnd);
+
+            var currentFace = PathFaceRecord.NullFaceRecord;
+            float closestDistanceSquared;
+            Vec3 intersection;
+            bool isOnLand;
+            mapScreen.GetCursorIntersectionPoint(
+                ref rayBegin,
+                ref rayEnd,
+                out closestDistanceSquared,
+                out intersection,
+                ref currentFace,
+                out isOnLand);
+
+            if (float.IsNaN(intersection.x) || float.IsNaN(intersection.y) || float.IsNaN(intersection.z)
+                || float.IsInfinity(intersection.x) || float.IsInfinity(intersection.y) || float.IsInfinity(intersection.z)
+                || (intersection.x == 0f && intersection.y == 0f && intersection.z == 0f))
+            {
+                detail = "the cursor is not over the campaign map terrain";
+                return false;
+            }
+
+            if (!isOnLand)
+            {
+                detail = $"the point under the cursor ({Format(intersection.x)}, {Format(intersection.y)}) is over water or has no land navigation face; the native campaign cursor marks it not traversable for the main party";
+                return false;
+            }
+
+            var candidate = new CampaignVec2(new Vec2(intersection.x, intersection.y), true);
+            if (!NavigationHelper.CanPlayerNavigateToPosition(candidate, out navigationType))
+            {
+                detail = $"the point under the cursor ({Format(intersection.x)}, {Format(intersection.y)}) is not traversable for the main party; the native campaign map cursor marks this terrain as blocked (for example mountains, rocks, or water)";
+                return false;
+            }
+
+            point = candidate;
+            return true;
+        }
+
+        private static bool TryProjectToScreen(TaleWorlds.Engine.Camera camera, CampaignVec2 position, out float screenX, out float screenY)
+        {
+            screenX = 0f;
+            screenY = 0f;
+            float depth = 0f;
+            MBWindowManager.WorldToScreen(camera, position.AsVec3(), ref screenX, ref screenY, ref depth);
+            return depth > 0f && !float.IsNaN(screenX) && !float.IsNaN(screenY);
         }
 
         private static bool TryTeleportTo(string target, string source, out string detail)
@@ -261,74 +668,256 @@ namespace BlacksmithGuild.DevTools
                     return Fail(receipt, detail, "Blocked");
                 }
 
-                var party = MobileParty.MainParty;
-                var fromPosition = party.GetPosition2D;
-                var fromCampaignPosition = party.Position;
-                var targetPosition = destination.Position;
-                var targetVec = targetPosition.ToVec2();
-                var distanceBefore = fromPosition.Distance(targetVec);
-
-                try
-                {
-                    party.SetMoveModeHold();
-                    party.Position = targetPosition;
-                    party.SetMoveModeHold();
-                }
-                catch (Exception ex)
-                {
-                    detail = $"native party position update failed: {ex.Message}";
-                    _lastFailReason = detail;
-                    return Fail(receipt, detail, "Failed");
-                }
-
-                var afterPosition = party.GetPosition2D;
-                var remainingDistance = afterPosition.Distance(targetVec);
-
-                receipt.TargetId = destination.TargetId;
-                receipt.TargetName = destination.TargetName;
-                receipt.TargetType = destination.TargetType;
-                receipt.FromX = fromPosition.X;
-                receipt.FromY = fromPosition.Y;
-                receipt.ToX = afterPosition.X;
-                receipt.ToY = afterPosition.Y;
-                receipt.DistanceBefore = distanceBefore;
-                receipt.RemainingDistance = remainingDistance;
-
-                if (remainingDistance > 5f)
-                {
-                    detail = $"teleport did not land on {receipt.TargetName} ({receipt.TargetId}); remaining distance {Format(remainingDistance)}";
-                    _lastFailReason = detail;
-                    return Fail(receipt, detail, "Failed");
-                }
-
-                var snapshotWritten = WriteReturnSnapshot(fromCampaignPosition, destination.TargetId, destination.TargetName);
-                if (snapshotWritten)
-                {
-                    _lastReturnCampaignPosition = fromCampaignPosition;
-                    _hasReturnCampaignPosition = true;
-                }
-
-                var locationDetail = string.IsNullOrWhiteSpace(destination.LocationDetail)
-                    ? string.Empty
-                    : " " + destination.LocationDetail;
-                receipt.Status = "Ok";
-                receipt.Detail =
-                    $"teleported main party to {receipt.TargetName} ({receipt.TargetId}){locationDetail}; " +
-                    $"moved {Format(distanceBefore)} map units; remaining distance {Format(remainingDistance)}" +
-                    "; undo snapshot " + (snapshotWritten ? ReturnFileName : "not written");
-                detail = receipt.Detail;
-                WriteReceipt(receipt);
-                DebugLogger.Test($"[TBG TELEPORT] {detail}", showInGame: false);
-                InGameNotice.Success(ModDisplay.CompactLine("Teleport", $"Teleported to {receipt.TargetName}"));
-                DebugLogger.Test($"[TBG TELEPORT] hero target resolved: {receipt.TargetName} ({receipt.TargetId}) {destination.LocationDetail}", showInGame: false);
-                ForgeStatus.SetTest(TeleportToConsoleCommand, "PASS", detail);
-                return true;
+                return ApplyTeleportDestination(destination, receipt, out detail);
             }
             catch (Exception ex)
             {
                 detail = ex.Message;
                 _lastFailReason = detail;
                 return Fail(receipt, detail, "Failed");
+            }
+        }
+
+        public static bool TryTeleportToMapPoint(float x, float y, out string detail)
+        {
+            return TryTeleportToMapPoint(
+                new CampaignVec2(new Vec2(x, y), true),
+                TeleportToHotkeySource,
+                out detail);
+        }
+
+        private static bool TryTeleportToMapPoint(CampaignVec2 mapPoint, string source, out string detail)
+        {
+            _lastFailReason = null;
+            detail = null;
+            var effectiveSource = string.IsNullOrWhiteSpace(source) ? TeleportToHotkeySource : source;
+            var x = mapPoint.X;
+            var y = mapPoint.Y;
+            var receipt = new TeleportReceipt
+            {
+                GeneratedUtc = DateTime.UtcNow.ToString("o"),
+                Source = effectiveSource,
+                TargetQuery = "map_point",
+                Status = "Failed"
+            };
+
+            try
+            {
+                if (!CanUseTeleportSurface(out var blockDetail))
+                {
+                    detail = blockDetail;
+                    _lastFailReason = detail;
+                    return Fail(receipt, detail, "Blocked");
+                }
+
+                MobileParty.NavigationType navigationType;
+                if (!NavigationHelper.CanPlayerNavigateToPosition(mapPoint, out navigationType))
+                {
+                    detail = $"map point under the cursor is not traversable for the main party at ({Format(x)}, {Format(y)}); the native campaign navigation check rejects this terrain. Point at a party, a settlement, or traversable ground.";
+                    _lastFailReason = detail;
+                    return Fail(receipt, detail, "Blocked");
+                }
+
+                if (float.IsNaN(x) || float.IsNaN(y) || float.IsInfinity(x) || float.IsInfinity(y))
+                {
+                    detail = $"map point under the cursor is not valid at ({Format(x)}, {Format(y)})";
+                    _lastFailReason = detail;
+                    return Fail(receipt, detail, "Blocked");
+                }
+
+                // NavigationHelper.CanPlayerNavigateToPosition above is the same native
+                // check the campaign cursor uses. CampaignVec2.IsValid() applies a stricter
+                // terrain-type rule and must not override that native cursor decision.
+                var destination = new TeleportDestination
+                {
+                    Position = mapPoint,
+                    TargetId = $"map_{Format(x)}_{Format(y)}",
+                    TargetName = "map point",
+                    TargetType = "map",
+                    LocationDetail = $"at ({Format(x)}, {Format(y)}) via {navigationType} navigation"
+                };
+
+                return ApplyTeleportDestination(destination, receipt, out detail);
+            }
+            catch (Exception ex)
+            {
+                detail = ex.Message;
+                _lastFailReason = detail;
+                return Fail(receipt, detail, "Failed");
+            }
+        }
+
+        private static bool TryTeleportToMobileParty(MobileParty party, string source, out string detail)
+        {
+            _lastFailReason = null;
+            detail = null;
+            var effectiveSource = string.IsNullOrWhiteSpace(source) ? TeleportToHotkeySource : source;
+            var partyId = SafePartyId(party);
+            var receipt = new TeleportReceipt
+            {
+                GeneratedUtc = DateTime.UtcNow.ToString("o"),
+                Source = effectiveSource,
+                TargetQuery = partyId,
+                Status = "Failed"
+            };
+
+            try
+            {
+                if (!CanUseTeleportSurface(out var blockDetail))
+                {
+                    detail = blockDetail;
+                    _lastFailReason = detail;
+                    return Fail(receipt, detail, "Blocked");
+                }
+
+                if (party == null || ReferenceEquals(party, MobileParty.MainParty))
+                {
+                    detail = "the party under the cursor is no longer available";
+                    _lastFailReason = detail;
+                    return Fail(receipt, detail, "Blocked");
+                }
+
+                var partyPosition = party.Position;
+                if (!partyPosition.IsValid())
+                {
+                    detail = $"party '{SafePartyName(party)}' ({partyId}) has no valid map position";
+                    _lastFailReason = detail;
+                    return Fail(receipt, detail, "Blocked");
+                }
+
+                var destination = new TeleportDestination
+                {
+                    Position = partyPosition,
+                    TargetId = partyId,
+                    TargetName = SafePartyName(party),
+                    TargetType = "party",
+                    LocationDetail = "at their party on the campaign map"
+                };
+                return ApplyTeleportDestination(destination, receipt, out detail);
+            }
+            catch (Exception ex)
+            {
+                detail = ex.Message;
+                _lastFailReason = detail;
+                return Fail(receipt, detail, "Failed");
+            }
+        }
+
+        private static bool ApplyTeleportDestination(TeleportDestination destination, TeleportReceipt receipt, out string detail)
+        {
+            detail = null;
+            var party = MobileParty.MainParty;
+            var fromPosition = party.GetPosition2D;
+            var fromCampaignPosition = party.Position;
+            var targetPosition = destination.Position;
+            var targetVec = targetPosition.ToVec2();
+            var distanceBefore = fromPosition.Distance(targetVec);
+
+            try
+            {
+                party.SetMoveModeHold();
+                party.Position = targetPosition;
+                party.SetMoveModeHold();
+            }
+            catch (Exception ex)
+            {
+                detail = $"native party position update failed: {ex.Message}";
+                _lastFailReason = detail;
+                return Fail(receipt, detail, "Failed");
+            }
+
+            // Stay paused and on hold after the teleport, and keep enforcing it for a
+            // short window while the mouse click is released.
+            _postTeleportHoldUntilUtc = DateTime.UtcNow.AddSeconds(1.0);
+            EnforcePauseAndHold();
+
+            var afterPosition = party.GetPosition2D;
+            var remainingDistance = afterPosition.Distance(targetVec);
+
+            receipt.TargetId = destination.TargetId;
+            receipt.TargetName = destination.TargetName;
+            receipt.TargetType = destination.TargetType;
+            receipt.FromX = fromPosition.X;
+            receipt.FromY = fromPosition.Y;
+            receipt.ToX = afterPosition.X;
+            receipt.ToY = afterPosition.Y;
+            receipt.DistanceBefore = distanceBefore;
+            receipt.RemainingDistance = remainingDistance;
+
+            if (remainingDistance > 5f)
+            {
+                detail = $"teleport did not land on {receipt.TargetName} ({receipt.TargetId}); remaining distance {Format(remainingDistance)}";
+                _lastFailReason = detail;
+                return Fail(receipt, detail, "Failed");
+            }
+
+            var snapshotWritten = WriteReturnSnapshot(fromCampaignPosition, destination.TargetId, destination.TargetName);
+            if (snapshotWritten)
+            {
+                _lastReturnCampaignPosition = fromCampaignPosition;
+                _hasReturnCampaignPosition = true;
+            }
+
+            var locationDetail = string.IsNullOrWhiteSpace(destination.LocationDetail)
+                ? string.Empty
+                : " " + destination.LocationDetail;
+            receipt.Status = "Ok";
+            receipt.Detail =
+                $"teleported main party to {receipt.TargetName} ({receipt.TargetId}){locationDetail}; " +
+                $"moved {Format(distanceBefore)} map units; remaining distance {Format(remainingDistance)}" +
+                "; undo snapshot " + (snapshotWritten ? ReturnFileName : "not written");
+            detail = receipt.Detail;
+            WriteReceipt(receipt);
+            DebugLogger.Test($"[TBG TELEPORT] {detail}", showInGame: false);
+            InGameNotice.Success(ModDisplay.CompactLine("Teleport", $"Teleported to {receipt.TargetName}"));
+            ForgeStatus.SetTest(TeleportToConsoleCommand, "PASS", detail);
+            return true;
+        }
+
+        /// <summary>
+        /// Re-applies hold and pause for a short window after a teleport so no native
+        /// click or tick can start travel or make campaign time pass.
+        /// </summary>
+        public static void MaintainPostTeleportHold()
+        {
+            if (_postTeleportHoldUntilUtc == DateTime.MinValue)
+            {
+                return;
+            }
+
+            if (DateTime.UtcNow > _postTeleportHoldUntilUtc)
+            {
+                _postTeleportHoldUntilUtc = DateTime.MinValue;
+                return;
+            }
+
+            if (Campaign.Current == null || MobileParty.MainParty == null)
+            {
+                return;
+            }
+
+            EnforcePauseAndHold();
+        }
+
+        private static void EnforcePauseAndHold()
+        {
+            try
+            {
+                var party = MobileParty.MainParty;
+                if (party != null)
+                {
+                    party.SetMoveModeHold();
+                }
+
+                if (Campaign.Current != null
+                    && Campaign.Current.TimeControlMode != CampaignTimeControlMode.Stop)
+                {
+                    Campaign.Current.TimeControlMode = CampaignTimeControlMode.Stop;
+                }
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test($"[TBG TELEPORT] pause and hold enforcement failed: {ex.Message}", showInGame: false);
             }
         }
 

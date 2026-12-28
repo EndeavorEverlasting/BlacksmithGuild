@@ -241,4 +241,74 @@ Assert-Contains -Path 'src/BlacksmithGuild/DevTools/NativeConsoleTransportServic
 Assert-Contains -Path 'docs/clickable-command-surface.md' -Pattern 'Teleport-Tbg.cmd'
 Assert-Contains -Path 'docs/conventions/teleport.md' -Pattern 'TBG-TELEPORT-001'
 
+# Teleport cursor contract: any party under the cursor wins over its settlement, then a
+# settlement, then a terrain point accepted by the same native navigation check the
+# campaign cursor uses. Non-traversable terrain must be refused. Temporary debug code
+# and the old ray-plane fallback must stay removed.
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TeleportService.cs' -Pattern 'Any party under the cursor wins over its settlement'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TeleportService.cs' -Pattern 'TryResolveCursorTarget'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TeleportService.cs' -Pattern 'TryResolveCursorMapPoint'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TeleportService.cs' -Pattern 'TryTeleportToMapPoint'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TeleportService.cs' -Pattern 'GetCursorIntersectionPoint'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TeleportService.cs' -Pattern 'ScreenSpaceRayProjection'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TeleportService.cs' -Pattern 'NavigationHelper.CanPlayerNavigateToPosition'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TeleportService.cs' -Pattern 'TryTeleportToCursor(TeleportCursorSource, out var detail)'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TeleportService.cs' -Pattern 'TryDescribeCursorTarget'
+Assert-Contains -Path 'docs/conventions/teleport.md' -Pattern 'Any party under the cursor wins over its settlement'
+Assert-Contains -Path 'docs/conventions/teleport.md' -Pattern 'you can travel anywhere on the map'
+Assert-Contains -Path 'docs/in-game-surfaces.md' -Pattern 'Teleport the main party anywhere on the campaign map'
+Assert-Contains -Path 'Teleport-Tbg.cmd' -Pattern 'or traversable ground'
+Assert-Contains -Path 'Teleport-Tbg.cmd' -Pattern '-ProbeCursor'
+Assert-Contains -Path 'Teleport-Tbg.cmd' -Pattern '-Cursor'
+Assert-Contains -Path 'scripts/tbg/Invoke-TbgTeleport.ps1' -Pattern 'tbg.teleport_cursor'
+Assert-Contains -Path 'scripts/tbg/Invoke-TbgTeleport.ps1' -Pattern 'tbg.cursor_target'
+Assert-Contains -Path 'scripts/tbg/Invoke-TbgTeleport.ps1' -Pattern 'BlacksmithGuild_CursorTarget.json'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/NativeConsoleTransportService.cs' -Pattern 'tbg.teleport_cursor'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/NativeConsoleTransportService.cs' -Pattern 'tbg.cursor_target'
+$teleportSource = Get-Content -LiteralPath (Join-Path $RepoRoot 'src/BlacksmithGuild/DevTools/TeleportService.cs') -Raw
+if ($teleportSource -match 'TeleportDebug|WriteCursorDebug|CursorCandidate') {
+    throw 'Temporary teleport cursor debug code must be removed from TeleportService.cs'
+}
+if ($teleportSource -match 'rayBegin\.z / dz') {
+    throw 'Teleport cursor contract: old ray-plane fallback must stay removed; terrain points must come from the campaign map cursor intersection'
+}
+$partyLoopIndex = $teleportSource.IndexOf('foreach (var party in MobileParty.All)', [System.StringComparison]::Ordinal)
+$partyBranchIndex = $teleportSource.IndexOf('if (nearestParty != null)', [System.StringComparison]::Ordinal)
+$settlementLoopIndex = $teleportSource.IndexOf('foreach (var settlement in Settlement.All)', [System.StringComparison]::Ordinal)
+$settlementBranchIndex = $teleportSource.IndexOf('if (nearestSettlement != null)', [System.StringComparison]::Ordinal)
+$terrainFallbackIndex = $teleportSource.IndexOf('if (TryResolveCursorMapPoint(camera, mouse, resolution, out var mapPoint, out var navigationType, out var mapDetail))', [System.StringComparison]::Ordinal)
+$terrainTargetIndex = $teleportSource.IndexOf('Kind = CursorTargetKind.Terrain', [System.StringComparison]::Ordinal)
+$terrainTeleportIndex = $teleportSource.IndexOf('return TryTeleportToMapPoint(target.Position, effectiveSource, out detail);', [System.StringComparison]::Ordinal)
+if ($partyLoopIndex -lt 0 -or $partyBranchIndex -lt 0 -or $settlementLoopIndex -lt 0 -or $settlementBranchIndex -lt 0 -or $terrainFallbackIndex -lt 0 -or $terrainTargetIndex -lt 0 -or $terrainTeleportIndex -lt 0) {
+    throw 'Teleport cursor contract: missing party, settlement, or terrain cursor resolution in TeleportService.cs'
+}
+if (-not ($partyLoopIndex -lt $partyBranchIndex -and $partyBranchIndex -lt $settlementLoopIndex -and $settlementLoopIndex -lt $settlementBranchIndex -and $settlementBranchIndex -lt $terrainFallbackIndex -and $terrainFallbackIndex -lt $terrainTargetIndex)) {
+    throw 'Teleport cursor contract: cursor priority must be any party, then settlement, then native-validated terrain fallback'
+}
+if ($teleportSource.Substring($terrainFallbackIndex) -notmatch 'NavigationHelper.CanPlayerNavigateToPosition\(candidate, out navigationType\)') {
+    throw 'Teleport cursor contract: terrain fallback must use the native campaign navigation check'
+}
+if ($teleportSource -match 'destination\.Position\.IsValid\(\)') {
+    throw 'Teleport cursor contract: terrain teleport must not use the stricter CampaignVec2.IsValid() check that blocked valid map points'
+}
+Write-Host 'Teleport cursor priority and native-traversable terrain fallback: PASS'
+
+# Teleport click safety contract: the hotkey click must be consumed before the native
+# MapScreen click can start travel or change time. The party must stay paused and on hold
+# after every Alt+Click or Ctrl+Click, including on open ground.
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TeleportClickGuard.cs' -Pattern 'HandleLeftMouseButtonClickPrefix'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TeleportClickGuard.cs' -Pattern 'IsMapClickReleasedPrefix'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TeleportClickGuard.cs' -Pattern 'IsParleyClickReleasedPrefix'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TeleportClickGuard.cs' -Pattern 'ShouldSuppressNativeClick'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/DevHotkeyHandler.cs' -Pattern 'TeleportClickGuard.Arm()'
+Assert-Contains -Path 'src/BlacksmithGuild/SubModule.cs' -Pattern 'TeleportClickGuard.TryInstall()'
+Assert-Contains -Path 'src/BlacksmithGuild/SubModule.cs' -Pattern 'TeleportService.MaintainPostTeleportHold()'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TeleportService.cs' -Pattern 'CampaignTimeControlMode.Stop'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TeleportService.cs' -Pattern 'MaintainPostTeleportHold'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TeleportService.cs' -Pattern 'EnforcePauseAndHold'
+Assert-Contains -Path 'docs/conventions/teleport.md' -Pattern 'does not reach the native map click'
+Assert-Contains -Path 'docs/conventions/teleport.md' -Pattern 'stays paused'
+Assert-Contains -Path 'docs/conventions/teleport.md' -Pattern 'never starts normal travel and never lets campaign time pass'
+Write-Host 'Teleport click safety and pause/hold contract: PASS'
+
 Write-Host 'Clickable command surface contract: PASS'

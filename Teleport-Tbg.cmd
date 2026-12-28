@@ -3,9 +3,11 @@ setlocal
 cd /d "%~dp0"
 echo.
 echo [TBG] Teleport - move your party straight to a town, castle, or village
-echo Hotkey: on the plain campaign map, Alt+LeftClick or Ctrl+LeftClick a town, castle, or village icon.
+echo Hotkey: on the plain campaign map, Alt+LeftClick or Ctrl+LeftClick anywhere: any party, a town/castle/village icon, or traversable ground (same native check as the map cursor). Mountains and water are refused.
 echo Usage examples:
 echo   Teleport-Tbg.cmd -List
+echo   Teleport-Tbg.cmd -ProbeCursor
+echo   Teleport-Tbg.cmd -Cursor
 echo   Teleport-Tbg.cmd -To "Sargot"
 echo   Teleport-Tbg.cmd -To "Varagos Castle"
 echo   Teleport-Tbg.cmd -To town_A1

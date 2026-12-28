@@ -204,7 +204,7 @@ Achievements are disabled with unofficial modules. Console commands can corrupt 
 | **Ctrl+Alt+C** | `AddSmithingFocus` |
 | **Ctrl+Alt+L/D/F** | Legacy list / day / fast-forward |
 | **Ctrl+Alt+B** | `AbortAutonomousGuildLoopNow` — stop all movement automation |
-| **Alt+LeftClick** / **Ctrl+LeftClick** | Teleport the main party anywhere on the campaign map: hero party under the cursor wins, then the nearest town/castle/village within range, then the map point under the cursor (plain campaign map only) |
+| **Alt+LeftClick** / **Ctrl+LeftClick** | Teleport the main party anywhere on the campaign map: any party under the cursor wins, then the nearest town/castle/village within range, then the terrain point under the cursor only when the native campaign navigation check accepts it (plain campaign map only) |
 
 ### File inbox (alt-tab OK)
 

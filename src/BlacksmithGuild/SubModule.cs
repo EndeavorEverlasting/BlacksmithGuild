@@ -35,6 +35,7 @@ namespace BlacksmithGuild
             CharacterBuildVariantConfigService.TryLoadAtStartup();
             AgentIterationConfigService.TryLoadAtStartup();
             FocusContinuityService.OnModuleLoad();
+            TeleportClickGuard.TryInstall();
             ForgeStatus.SetStep("module_load", "PASS");
             HotkeyTraceService.LogVersionAtStartup();
             try
@@ -84,6 +85,7 @@ namespace BlacksmithGuild
             PendingReloadWatcher.Poll(dt);
             ReloadSaveService.Poll(dt);
             FocusContinuityService.Poll(dt);
+            TeleportService.MaintainPostTeleportHold();
             CampaignSetupStateTracker.Poll(dt);
             CampaignMapReadyOrchestrator.OnApplicationTick(dt);
             CharacterCreationAttachService.OnApplicationTick(dt);

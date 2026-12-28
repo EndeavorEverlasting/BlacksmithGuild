@@ -276,6 +276,7 @@ namespace BlacksmithGuild.DevTools
 
             string label = alt ? "Alt+LeftClick" : "Ctrl+LeftClick";
             HotkeyTraceService.OnKeyDetected(label);
+            TeleportClickGuard.Arm();
             TeleportService.TryTeleportToCursor(out _);
             return true;
         }
