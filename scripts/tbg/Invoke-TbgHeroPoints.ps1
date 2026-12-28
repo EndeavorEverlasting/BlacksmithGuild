@@ -10,6 +10,7 @@ param(
     [string[]]$SkillLevels = @(),
     [ValidateRange(0, 1000)]
     [int]$AllSkills = 0,
+    [switch]$IncludeCompanions,
     [switch]$ViaInbox,
     [switch]$ShowConsole,
     [switch]$RestoreFocus,
@@ -148,12 +149,17 @@ if ($ViaInbox -and $ShowConsole) {
     throw '-ShowConsole only applies to the native console path; -ViaInbox uses the hidden mod inbox.'
 }
 
+if ($IncludeCompanions -and -not $ViaInbox) {
+    throw '-IncludeCompanions targets every companion hero, so it requires -ViaInbox (BlacksmithGuild_PointsGrant.json + GrantProgressionPoints). Native console commands only affect the main hero.'
+}
+
 if ($ViaInbox) {
     $grantPath = Join-Path $bannerlordRoot 'BlacksmithGuild_PointsGrant.json'
     $payload = [ordered]@{
         addAttributePoints = $AttributePoints
         addFocusPoints    = $FocusPoints
         skillTargets      = $skillTargets
+        includeCompanions = [bool]$IncludeCompanions
     }
     if ($DryRun) {
         Write-Host "DryRun: would write $grantPath"
@@ -164,7 +170,7 @@ if ($ViaInbox) {
 
     Assert-TbgNativeConsoleSurface -BannerlordRoot $bannerlordRoot
     $payload | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $grantPath -Encoding UTF8
-    Write-Host "Wrote point grant file: $grantPath (attribute +$AttributePoints, focus +$FocusPoints, skill targets $($skillTargets.Count))" -ForegroundColor Green
+    Write-Host "Wrote point grant file: $grantPath (attribute +$AttributePoints, focus +$FocusPoints, skill targets $($skillTargets.Count), includeCompanions=$([bool]$IncludeCompanions))" -ForegroundColor Green
     Write-Host 'Sending GrantProgressionPoints to the running mod file inbox (requires campaign map and a reload with the GrantProgressionPoints command).' -ForegroundColor Cyan
     & (Join-Path $repoRoot 'forge.ps1') -Command GrantProgressionPoints -Wait
     $inboxExit = $LASTEXITCODE

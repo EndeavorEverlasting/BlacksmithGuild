@@ -129,10 +129,18 @@ namespace BlacksmithGuild.Trainer
 
             var failures = 0;
             ApplyGold(hero, ref failures);
-            ApplyPoints(hero, ref failures);
-            ApplyAttributeTargets(hero, ref failures);
-            ApplySkillTargets(hero, ref failures);
-            ApplyPerks(hero, ref failures);
+            ApplyClanTier(ref failures);
+            var targets = HeroProgressionDevTools.GetProgressionTargets(_config.IncludeCompanions);
+            foreach (var targetHero in targets)
+            {
+                var isMainHero = targetHero == hero;
+                var heroLabel = isMainHero ? "main hero" : SafeHeroLabel(targetHero);
+                var linePrefix = isMainHero ? string.Empty : $"[{heroLabel}] ";
+                ApplyPoints(targetHero, heroLabel, linePrefix, ref failures);
+                ApplyAttributeTargets(targetHero, heroLabel, linePrefix, ref failures);
+                ApplySkillTargets(targetHero, heroLabel, linePrefix, ref failures);
+                ApplyPerks(targetHero, heroLabel, linePrefix, ref failures);
+            }
 
             if (failures > 0)
             {
@@ -147,10 +155,15 @@ namespace BlacksmithGuild.Trainer
                 $"PASS - trainer levers applied: maxAttribute={_config.MaxAttribute}, maxFocus={_config.MaxFocusPerSkill}, " +
                 $"maxSkill={_config.MaxSkillLevel}, learningRate={_config.LearningRateMultiplier}, " +
                 $"foodConsumption={_config.FoodConsumptionMultiplier}, partySizeBonus={_config.PartySizeBonus}, " +
-                $"inventoryBonus={_config.InventoryCapacityBonus}.");
+                $"inventoryBonus={_config.InventoryCapacityBonus}, renownTarget={_config.RenownTarget}, clanTier={_config.ClanTier}, " +
+                $"includeCompanions={_config.IncludeCompanions}, targets={targets.Count}.");
             if (_modelsRegistered)
             {
                 _receiptLines.Add($"Models: maxAttribute={_config.MaxAttribute}, maxFocus={_config.MaxFocusPerSkill}, maxSkill={_config.MaxSkillLevel}, learning={_config.LearningRateMultiplier}, food={_config.FoodConsumptionMultiplier}, party=+{_config.PartySizeBonus}, inventory=+{_config.InventoryCapacityBonus}");
+            }
+            if (targets.Count > 1)
+            {
+                _receiptLines.Add($"Heroes updated: {targets.Count} (main hero + companions)");
             }
             EmitReceipt(passed: true);
             ForgeStatus.SetTest(ApplyCommand, "PASS");
@@ -165,6 +178,35 @@ namespace BlacksmithGuild.Trainer
             }
 
             NativeConsoleReceipt.EmitCert("TRAINER LEVERS", ApplyCommand, _receiptLines, passed);
+        }
+
+        private static void ApplyClanTier(ref int failures)
+        {
+            if (_config.ClanTier < 0 && _config.RenownTarget < 0)
+            {
+                return;
+            }
+
+            try
+            {
+                if (ClanTierTrainerService.TryApplyConfigured(_config, out var detail))
+                {
+                    if (!string.IsNullOrEmpty(detail))
+                    {
+                        _receiptLines.Add(detail);
+                    }
+                }
+                else
+                {
+                    failures++;
+                    DebugLogger.Test($"FAIL - {detail}");
+                }
+            }
+            catch (Exception ex)
+            {
+                failures++;
+                DebugLogger.Test($"FAIL - trainer clan tier lever failed: {ex.Message}");
+            }
         }
 
         private static void ApplyGold(Hero hero, ref int failures)
@@ -198,20 +240,27 @@ namespace BlacksmithGuild.Trainer
             }
         }
 
-        private static void ApplyPoints(Hero hero, ref int failures)
+        private static void ApplyPoints(Hero hero, string heroLabel, string linePrefix, ref int failures)
         {
+            if (hero?.HeroDeveloper == null)
+            {
+                failures++;
+                DebugLogger.Test($"FAIL - trainer points skipped: HeroDeveloper unavailable for {heroLabel}.");
+                return;
+            }
+
             if (_config.AddAttributePoints > 0)
             {
                 var before = hero.HeroDeveloper.UnspentAttributePoints;
                 if (HeroProgressionDevTools.AddUnspentAttributePoints(hero, _config.AddAttributePoints))
                 {
-                    DebugLogger.Test($"Trainer attribute points: {before} -> {hero.HeroDeveloper.UnspentAttributePoints} (+{_config.AddAttributePoints}).");
-                    _receiptLines.Add($"Attribute points: {before} -> {hero.HeroDeveloper.UnspentAttributePoints} (+{_config.AddAttributePoints})");
+                    DebugLogger.Test($"Trainer attribute points ({heroLabel}): {before} -> {hero.HeroDeveloper.UnspentAttributePoints} (+{_config.AddAttributePoints}).");
+                    _receiptLines.Add($"{linePrefix}Attribute points: {before} -> {hero.HeroDeveloper.UnspentAttributePoints} (+{_config.AddAttributePoints})");
                 }
                 else
                 {
                     failures++;
-                    DebugLogger.Test("FAIL - trainer attribute point grant failed.");
+                    DebugLogger.Test($"FAIL - trainer attribute point grant failed for {heroLabel}.");
                 }
             }
 
@@ -220,18 +269,18 @@ namespace BlacksmithGuild.Trainer
                 var before = hero.HeroDeveloper.UnspentFocusPoints;
                 if (HeroProgressionDevTools.AddUnspentFocusPoints(hero, _config.AddFocusPoints))
                 {
-                    DebugLogger.Test($"Trainer focus points: {before} -> {hero.HeroDeveloper.UnspentFocusPoints} (+{_config.AddFocusPoints}).");
-                    _receiptLines.Add($"Focus points: {before} -> {hero.HeroDeveloper.UnspentFocusPoints} (+{_config.AddFocusPoints})");
+                    DebugLogger.Test($"Trainer focus points ({heroLabel}): {before} -> {hero.HeroDeveloper.UnspentFocusPoints} (+{_config.AddFocusPoints}).");
+                    _receiptLines.Add($"{linePrefix}Focus points: {before} -> {hero.HeroDeveloper.UnspentFocusPoints} (+{_config.AddFocusPoints})");
                 }
                 else
                 {
                     failures++;
-                    DebugLogger.Test("FAIL - trainer focus point grant failed.");
+                    DebugLogger.Test($"FAIL - trainer focus point grant failed for {heroLabel}.");
                 }
             }
         }
 
-        private static void ApplyAttributeTargets(Hero hero, ref int failures)
+        private static void ApplyAttributeTargets(Hero hero, string heroLabel, string linePrefix, ref int failures)
         {
             foreach (var target in _config.AttributeTargets)
             {
@@ -246,18 +295,18 @@ namespace BlacksmithGuild.Trainer
                 var before = hero.GetAttributeValue(attribute);
                 if (HeroProgressionDevTools.EnsureAttribute(hero, attribute, target.Value))
                 {
-                    DebugLogger.Test($"Trainer attribute {attribute.StringId}: {before} -> {hero.GetAttributeValue(attribute)} (target {target.Value}).");
-                    _receiptLines.Add($"Attribute {attribute.StringId}: {before} -> {hero.GetAttributeValue(attribute)} (target {target.Value})");
+                    DebugLogger.Test($"Trainer attribute {attribute.StringId} ({heroLabel}): {before} -> {hero.GetAttributeValue(attribute)} (target {target.Value}).");
+                    _receiptLines.Add($"{linePrefix}Attribute {attribute.StringId}: {before} -> {hero.GetAttributeValue(attribute)} (target {target.Value})");
                 }
                 else
                 {
                     failures++;
-                    DebugLogger.Test($"FAIL - could not set attribute {attribute.StringId} to {target.Value}.");
+                    DebugLogger.Test($"FAIL - could not set attribute {attribute.StringId} to {target.Value} for {heroLabel}.");
                 }
             }
         }
 
-        private static void ApplySkillTargets(Hero hero, ref int failures)
+        private static void ApplySkillTargets(Hero hero, string heroLabel, string linePrefix, ref int failures)
         {
             foreach (var target in _config.SkillTargets)
             {
@@ -275,8 +324,8 @@ namespace BlacksmithGuild.Trainer
                     var level = Math.Min(HeroProgressionDevTools.MaxSkillLevel, Math.Max(HeroProgressionDevTools.MinSkillLevel, target.Value));
                     var setOk = HeroProgressionDevTools.SetSkillLevel(hero, skill, level);
                     var after = hero.GetSkillValue(skill);
-                    DebugLogger.Test($"Trainer skill {skill.StringId}: {before} -> {after} (target {level}).");
-                    _receiptLines.Add($"Skill {skill.StringId}: {before} -> {after} (target {level})");
+                    DebugLogger.Test($"Trainer skill {skill.StringId} ({heroLabel}): {before} -> {after} (target {level}).");
+                    _receiptLines.Add($"{linePrefix}Skill {skill.StringId}: {before} -> {after} (target {level})");
                     if (!setOk || after != level)
                     {
                         failures++;
@@ -285,18 +334,18 @@ namespace BlacksmithGuild.Trainer
                     var selectedProfile = AutoCharacterBuildProfileRegistry.GetSelectedProfile();
                     if (!HeroProgressionDevTools.EnsurePreferredPerks(hero, skill, after, selectedProfile?.Id))
                     {
-                        DebugLogger.Test($"Trainer perk preferences for {skill.StringId} up to {after}: conflict or unavailable preferred perk; no alternative was forced.");
+                        DebugLogger.Test($"Trainer perk preferences for {skill.StringId} up to {after} ({heroLabel}): conflict or unavailable preferred perk; no alternative was forced.");
                     }
                 }
                 catch (Exception ex)
                 {
                     failures++;
-                    DebugLogger.Test($"FAIL - could not set skill {skill.StringId} to {target.Value}: {ex.Message}");
+                    DebugLogger.Test($"FAIL - could not set skill {skill.StringId} to {target.Value} for {heroLabel}: {ex.Message}");
                 }
             }
         }
 
-        private static void ApplyPerks(Hero hero, ref int failures)
+        private static void ApplyPerks(Hero hero, string heroLabel, string linePrefix, ref int failures)
         {
             if (!_config.UnlockAllPerks)
             {
@@ -305,6 +354,13 @@ namespace BlacksmithGuild.Trainer
 
             try
             {
+                if (hero?.HeroDeveloper == null)
+                {
+                    failures++;
+                    DebugLogger.Test($"FAIL - trainer perks skipped: HeroDeveloper unavailable for {heroLabel}.");
+                    return;
+                }
+
                 var unlocked = 0;
                 foreach (var perk in PerkObject.All)
                 {
@@ -317,13 +373,26 @@ namespace BlacksmithGuild.Trainer
                     unlocked++;
                 }
 
-                DebugLogger.Test($"Trainer perks: set all perks=true, newly unlocked={unlocked}.");
-                _receiptLines.Add($"Perks unlocked: {unlocked}");
+                DebugLogger.Test($"Trainer perks ({heroLabel}): set all perks=true, newly unlocked={unlocked}.");
+                _receiptLines.Add($"{linePrefix}Perks unlocked: {unlocked}");
             }
             catch (Exception ex)
             {
                 failures++;
-                DebugLogger.Test($"FAIL - could not unlock all perks: {ex.Message}");
+                DebugLogger.Test($"FAIL - could not unlock all perks for {heroLabel}: {ex.Message}");
+            }
+        }
+
+        private static string SafeHeroLabel(Hero hero)
+        {
+            try
+            {
+                var name = hero?.Name?.ToString();
+                return string.IsNullOrWhiteSpace(name) ? "companion" : name;
+            }
+            catch
+            {
+                return "companion";
             }
         }
 
@@ -344,6 +413,8 @@ namespace BlacksmithGuild.Trainer
                     $"partySizeBonus={_config.PartySizeBonus}, inventoryCapacityBonus={_config.InventoryCapacityBonus}, " +
                     $"unlockAllPerks={_config.UnlockAllPerks}, gold={_config.Gold}, " +
                     $"addAttributePoints={_config.AddAttributePoints}, addFocusPoints={_config.AddFocusPoints}, " +
+                    $"renownTarget={_config.RenownTarget}, clanTier={_config.ClanTier}, " +
+                    $"includeCompanions={_config.IncludeCompanions}, " +
                     $"skillTargets={_config.SkillTargets.Count}, attributeTargets={_config.AttributeTargets.Count}.");
             }
 

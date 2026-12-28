@@ -1,0 +1,85 @@
+{
+  "id": "hideout-discovery",
+  "schemaVersion": "TbgWorkflowContract.v1",
+  "status": "implementation_active",
+  "sprint": "Sprint hideout-discovery-governance",
+  "contextBanner": "[TBG | hideout-discovery | runtime/hideout-discovery | hideout discovery and pin safety]",
+  "purpose": "Carry the operator's hideout discovery knowledge across every AI harness and traversal life cycle: hideouts reveal only when the main party comes within detection range (teleport arrival counts while paused; auto-travel reveals along roads), and only newly revealed hideouts may be pinned, never the operator's pinned markers.",
+  "lane": "runtime/hideout-discovery",
+  "entryContract": ".tbg/workflows/agent-skill-router.contract.json",
+  "skill": "hideout-discovery",
+  "convention": "docs/conventions/hideout-discovery.md",
+  "revealMechanic": {
+    "trigger": "main party enters a hideout's detection radius",
+    "mapPanReveals": false,
+    "teleportArrivalRevealsWhilePaused": true,
+    "playRequiredToReveal": false,
+    "autoTravelRevealsAlongRoute": true,
+    "scoutingPerksIncreaseDetectionRange": true
+  },
+  "hotspots": [
+    {
+      "rank": 1,
+      "id": "west-coast",
+      "rule": "Far west coast, from Drapand and Drapand Castle down to Galend: many hideouts."
+    },
+    {
+      "rank": 2,
+      "id": "ostican-coast",
+      "rule": "Coastline near Ostican (operator name: Ostakam)."
+    },
+    {
+      "rank": 3,
+      "id": "top-right",
+      "rule": "Top-right corner of the map: many hideouts."
+    },
+    {
+      "rank": 4,
+      "id": "terrain-general",
+      "rule": "Hideouts favour coastlines away from cities and sometimes mountains; rarely close to towns."
+    },
+    {
+      "rank": 5,
+      "id": "center-exception",
+      "rule": "Center of the map has many settlements and fewer hideouts; Argoron is an exception that can have hideouts close by."
+    }
+  ],
+  "pinSafety": {
+    "pinControl": "circle to the right of the word Hideout on the red hideout nameplate",
+    "clickToggles": true,
+    "neverClick": "any hideout marker the operator already pinned",
+    "allowedClick": "pin circle of a newly revealed hideout only",
+    "verify": "after pinning, move away and confirm the marker stays clamped at a screen edge"
+  },
+  "allowedScope": [
+    "edit hideout discovery convention, skill card, and this contract",
+    "register hideout-discovery in .tbg/skills/manifest.json",
+    "point traversal lanes and root adapters at the hideout discovery convention",
+    "use teleport or auto-travel hops during an authorized hideout hunt",
+    "click the pin circle of newly revealed hideouts only"
+  ],
+  "forbiddenScope": [
+    "clicking a hideout marker in the operator's pinned set",
+    "toggling or unpinning any operator-owned marker",
+    "editing product or gameplay source through this lane",
+    "claiming live runtime proof from static routing validation",
+    "pressing Play only to reveal a hideout"
+  ],
+  "requiredArtifacts": [
+    "docs/conventions/hideout-discovery.md",
+    ".tbg/skills/hideout-discovery/SKILL.md",
+    ".tbg/workflows/hideout-discovery.contract.json",
+    ".tbg/skills/manifest.json"
+  ],
+  "validationCommands": [
+    "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgSkillRouting.ps1",
+    "git diff --check"
+  ],
+  "terminalStates": [
+    "PASS_hideout_governance_registered",
+    "FAIL_manifest_invalid",
+    "FAIL_registered_path_missing",
+    "FAIL_pin_safety_missing"
+  ],
+  "proofLevel": "static_test"
+}

@@ -1476,6 +1476,74 @@
       "providerRefs": [
         "provider:boot-lifecycle"
       ]
+    },
+    {
+      "id": "hideout-discovery",
+      "path": ".tbg/skills/hideout-discovery/SKILL.md",
+      "distribution": "repo_internal",
+      "lane": "runtime/hideout-discovery",
+      "match": {
+        "intents": [
+          "find hideout",
+          "find hideouts",
+          "reveal hideout",
+          "reveal hideouts",
+          "discover hideout",
+          "discover hideouts",
+          "pin hideout",
+          "pin hideouts",
+          "hideout discovery",
+          "hideout hotspot",
+          "hideout hotspots",
+          "hideout hunt",
+          "hideout hunting"
+        ],
+        "paths": [
+          "docs/conventions/hideout-discovery.md",
+          ".tbg/workflows/hideout-discovery.contract.json",
+          ".tbg/skills/hideout-discovery/**"
+        ],
+        "commands": [],
+        "artifacts": [
+          "hideout",
+          "hideout marker"
+        ]
+      },
+      "requiresSkills": [],
+      "composesWith": [
+        "route-visible-trade",
+        "operator-control-surface",
+        "interoperability-enforcement"
+      ],
+      "exclusiveWith": [],
+      "entryContract": ".tbg/workflows/hideout-discovery.contract.json",
+      "primaryAuthorities": [
+        "docs/conventions/hideout-discovery.md",
+        ".tbg/workflows/hideout-discovery.contract.json",
+        "docs/conventions/teleport.md"
+      ],
+      "validators": [
+        "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgSkillRouting.ps1"
+      ],
+      "expectedArtifacts": [
+        "hideout hunt report: newly revealed hideouts pinned, operator-pinned markers untouched"
+      ],
+      "proofCeiling": "behavior observed",
+      "riskClass": "runtime_write",
+      "freshnessSource": "docs/conventions/hideout-discovery.md",
+      "ownedPaths": [
+        "docs/conventions/hideout-discovery.md",
+        ".tbg/workflows/hideout-discovery.contract.json",
+        ".tbg/skills/hideout-discovery/**"
+      ],
+      "forbiddenPaths": [
+        "src/**",
+        "Module/**",
+        "docs/evidence/**"
+      ],
+      "providerRefs": [
+        "provider:hideout-discovery"
+      ]
     }
   ]
 }

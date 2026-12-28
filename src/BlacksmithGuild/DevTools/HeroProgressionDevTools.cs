@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using BlacksmithGuild.DevTools.AutoCharacterBuild;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.CharacterDevelopment;
 using TaleWorlds.CampaignSystem.Extensions;
+using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.Core;
 
 namespace BlacksmithGuild.DevTools
@@ -15,6 +17,88 @@ namespace BlacksmithGuild.DevTools
         public const int MaxUnspentPoints = 1_000_000;
         public const int MinSkillLevel = 1;
         public const int MaxSkillLevel = 1000;
+
+        public static List<Hero> GetCompanionHeroes()
+        {
+            var companions = new List<Hero>();
+            var mainHero = Hero.MainHero;
+            if (mainHero == null)
+            {
+                return companions;
+            }
+
+            var seen = new HashSet<Hero>();
+            try
+            {
+                var party = MobileParty.MainParty;
+                if (party?.MemberRoster != null)
+                {
+                    foreach (var element in party.MemberRoster.GetTroopRoster())
+                    {
+                        var hero = element.Character?.HeroObject;
+                        if (IsCompanionEligible(hero, mainHero) && seen.Add(hero))
+                        {
+                            companions.Add(hero);
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            try
+            {
+                var aliveHeroes = Hero.AllAliveHeroes;
+                if (aliveHeroes != null)
+                {
+                    foreach (var hero in aliveHeroes)
+                    {
+                        if (hero == null || hero == mainHero)
+                        {
+                            continue;
+                        }
+
+                        var inParty = MobileParty.MainParty != null && hero.PartyBelongedTo == MobileParty.MainParty;
+                        if ((hero.Clan == mainHero.Clan || inParty) && IsCompanionEligible(hero, mainHero) && seen.Add(hero))
+                        {
+                            companions.Add(hero);
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            return companions;
+        }
+
+        public static List<Hero> GetProgressionTargets(bool includeCompanions)
+        {
+            var targets = new List<Hero>();
+            var mainHero = Hero.MainHero;
+            if (mainHero != null)
+            {
+                targets.Add(mainHero);
+            }
+
+            if (includeCompanions)
+            {
+                targets.AddRange(GetCompanionHeroes());
+            }
+
+            return targets;
+        }
+
+        private static bool IsCompanionEligible(Hero hero, Hero mainHero)
+        {
+            return hero != null
+                && hero != mainHero
+                && hero.IsAlive
+                && !hero.IsPrisoner
+                && hero.HeroDeveloper != null;
+        }
 
         public static bool AddSmithingXp(Hero hero, float xpDelta)
         {

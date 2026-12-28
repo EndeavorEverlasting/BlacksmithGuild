@@ -2,20 +2,21 @@
 
 **Problem:** the entry-point doctrine banned computer use on the game screen outright, yet operators need screen observation, mouse and keyboard inside an existing Bannerlord session across all life cycles (game-asked dialogs, the New Campaign start choice, character creation, campaign menus). At the same time, the TBG application and mod must never restart the game or reload mods behind the operator's back.
 
-**Rule:** computer use inside an existing Bannerlord session is governed, not banned. It is allowed across all life cycles when the active goal set or task workflow grants the action, current game status is on a safe activity, the target is one visible enabled control read from the current screen, and the operator is idle. Automation yields without input while the operator is in a battle/mission, conversation/dialogue, town dialogue, trade, crafting, inventory, or any operator-owned in-progress state. It never clicks a disabled or grayed-out control and never selects an NPC dialogue option. The TBG application and mod may restart the game and load the latest mods only when **the operator has saved and is idle, the goal set includes restart, and a fresh single-use operator restart authorization exists** from the human-only `Authorize-TbgRestart.cmd`; otherwise the gate holds with `HOLD_RESTART_NOT_AUTHORIZED`. The agent flag `-GoalIncludesRestart` is only a claim that restart is in the goal set; it never authorizes a restart or close by itself. Agents must never run `Authorize-TbgRestart.cmd` and must never create, edit, or delete `%LOCALAPPDATA%\TheBlacksmithGuild\Home\operator-restart-authorization.json`. For the reload lifecycle, `ForgeReload.cmd` may close the game only after the operator's fresh, non-AI-authored save is verified on disk; it never creates or accepts an AI-authored save for the close. That single bounded exception is gate primitive `SAVE_VERIFIED_CLOSE`; all other close and exit primitives stay hard-denied.
+**Rule:** computer use inside an existing Bannerlord session is governed, not banned. It is allowed across all life cycles when the active goal set or task workflow grants the action, current game status is on a safe activity, the target is one visible enabled control read from the current screen, and the operator is idle. Automation yields without input while the operator is in a battle/mission, conversation/dialogue, town dialogue, trade, crafting, inventory, or any operator-owned in-progress state. It never clicks a disabled or grayed-out control and never selects an NPC dialogue option. The TBG application and mod may restart the game, reload the latest mods, and autonomously play the game with the same idle rule: when the operator input is idle for 3000 ms, the game is on a safe screen, and a save is verified on disk. There is no human authorization file and no goal-set gate. The save is a fresh operator save, or the mod saves as `TBG_AI_AUTHORED_Reload_<time>` (auto-save fallback) and verifies it before the clean quit. That single bounded exception is gate primitive `SAVE_VERIFIED_CLOSE`, available in every lifecycle; all other close and exit primitives stay hard-denied.
 
 Machine-readable contract: `.tbg/workflows/live-game-computer-use.contract.json`, checked by `scripts/tbg/Test-TbgLiveGameComputerUse.ps1`.
 
-Related: [`party-disposal-governance.md`](party-disposal-governance.md) · [`interoperability-enforcement.md`](interoperability-enforcement.md) · [`execution-entry-points.md`](execution-entry-points.md) · [`launcher-foreground-doctrine.md`](launcher-foreground-doctrine.md) · [`moonwake-contract-adapters.md`](moonwake-contract-adapters.md) · `.tbg/skills/launcher-lifecycle/SKILL.md` · `.tbg/skills/moonwake-contract-adapters/SKILL.md`
+Related: [`party-disposal-governance.md`](party-disposal-governance.md) · [`hideout-discovery.md`](hideout-discovery.md) · [`interoperability-enforcement.md`](interoperability-enforcement.md) · [`execution-entry-points.md`](execution-entry-points.md) · [`launcher-foreground-doctrine.md`](launcher-foreground-doctrine.md) · [`moonwake-contract-adapters.md`](moonwake-contract-adapters.md) · `.tbg/skills/launcher-lifecycle/SKILL.md` · `.tbg/skills/moonwake-contract-adapters/SKILL.md`
 
 ---
 
 ## 1. Computer use inside an existing game
 
+- **Hideouts:** follow [`hideout-discovery.md`](hideout-discovery.md). Reveal hideouts by moving the main party near them; teleport arrival counts while the game is paused and no Play press is needed. Click only the pin circle of a newly revealed hideout. Never click an operator-pinned marker: its circle unpins it.
 - **Existing session:** one Bannerlord process (or its launcher) is already open. Computer use means screen observation plus mouse and keyboard input (move, click, key, type, scroll).
 - **Grant:** the active goal set (build goal JSON + operator instruction + task workflow) names the game work. Inside that session the agent may use computer use across **all life cycles** listed below. When a registered entry point or mod automation owns an action, the entry still owns it and the agent waits on `BlacksmithGuild_*` artifacts instead of racing it on screen.
 - **Record:** every computer-use action records the surface, the choice or result, the timestamp and the goal-set reference in the task run log or handoff.
-- **Still forbidden:** starting or restarting a game with computer use outside the registered entry points; starting a second game; pressing Alt+F4, killing the process, or clicking Exit/Quit to leave a session; force-enabling the mod in `LauncherData.xml`; sending input during a battle, mission, tournament, conversation, town dialogue, trade, crafting, or inventory screen; selecting an NPC dialogue option on the operator's behalf; clicking a disabled/grayed-out control or retrying it with Escape or another key; activating any control without current-screen observation of its name and enabled state. Close and destructive primitives (`CLOSE_WINDOW`, `CLOSE_GAME`, `QUIT_GAME`, `KILL_PROCESS`, `ALT_F4`, `CLICK_EXIT`, `DELETE_SAVE`) are hard-denied in every lifecycle with `HOLD_DESTRUCTIVE_PRIMITIVE_DENIED`, even when the operator is idle and the goal set authorizes computer use. The only close path is `SAVE_VERIFIED_CLOSE`, used by `ForgeReload.cmd` in the `restart-reload` lifecycle, and it closes only after a save is verified on disk; Alt+F4, process kill, and every listed hard-denied primitive stay refused.
+- **Still forbidden:** starting or restarting a game with computer use outside the registered entry points; starting a second game; pressing Alt+F4, killing the process, or clicking Exit/Quit to leave a session; force-enabling the mod in `LauncherData.xml`; sending input during a battle, mission, tournament, conversation, town dialogue, trade, crafting, or inventory screen; selecting an NPC dialogue option on the operator's behalf; clicking a disabled/grayed-out control or retrying it with Escape or another key; activating any control without current-screen observation of its name and enabled state. Close and destructive primitives (`CLOSE_WINDOW`, `CLOSE_GAME`, `QUIT_GAME`, `KILL_PROCESS`, `ALT_F4`, `CLICK_EXIT`, `DELETE_SAVE`) are hard-denied in every lifecycle with `HOLD_DESTRUCTIVE_PRIMITIVE_DENIED`, even when the operator is idle and the goal set authorizes computer use. The only close path is `SAVE_VERIFIED_CLOSE`, used by `ForgeReload.cmd` in every lifecycle (restart and autonomous play), and it closes only after a save is verified on disk; Alt+F4, process kill, and every listed hard-denied primitive stay refused.
 
 | Life cycle | Surfaces | What computer use may do inside the existing session |
 |---|---|---|
@@ -58,34 +59,30 @@ Before every activation, read the current screen and pass `ui` with `controlName
 - Prefer named visible affordances over blind keys: the town menu's `Leave` item to leave the town menu; the visible bottom-left ellipsis menu button to reach the game menu. Do not fumble Escape/Space sequences.
 - An enabled control does not override the close/exit hard-deny or the restart gate.
 
-## 2. Restart gate (application and mod)
+## 2. Save-verified close and restart (all lifecycles: restart and autonomous play)
 
-The TBG application and mod may restart the game and load the latest mods **only when all three preconditions are true**:
+The TBG application and mod may restart the game, reload the latest mods, and autonomously play the game **when the operator is idle, the game is on a safe screen, and a save is verified**. There is no human authorization file and no goal-set gate. No explicit chat request is needed: the close and reload happen by default under the interoperability contract.
 
-1. **operator-saved** — the operator has saved; the save is finished and flushed, with no save in progress.
-2. **operator-idle** — the operator is idle; no active human input or session is under way and an idle signal is confirmed.
-3. **goal-set-includes-restart** — restart with latest mods is in the active goal set (for example a build goal or workflow field `restartWithLatestMods: true`, or an explicit operator goal statement). Absent means false: the gate fails closed.
-
-| operator has saved | operator is idle | goal set includes restart | Decision |
+| operator idle >= 3000 ms | safe game screen | save verified | Decision |
 |---|---|---|---|
-| yes | yes | yes | yes | `ALLOW_RESTART_LOAD_LATEST_MODS` |
-| no | any | any | any | `HOLD_RESTART_NOT_AUTHORIZED` |
-| any | no | any | any | `HOLD_RELOAD_SAVE_REQUIRED` |
-| any | any | no | any | `HOLD_OPERATOR_NOT_IDLE` |
-| any | any | any | no | `HOLD_RESTART_NOT_AUTHORIZED` |
+| yes | yes | yes | `ALLOW_SAVE_VERIFIED_CLOSE` / `ALLOW_RESTART_LOAD_LATEST_MODS` |
+| no | any | any | `HOLD_OPERATOR_NOT_IDLE` |
+| any | no | any | `HOLD_OPERATOR_IN_PROGRESS` or `HOLD_GAME_CONTEXT_REQUIRED` |
+| any | any | no | `HOLD_RELOAD_SAVE_REQUIRED` |
 
-Columns: operator has saved, operator is idle, goal set includes restart, operator restart authorization is fresh. For `ForgeReload.cmd`, the `operator-saved` precondition is satisfied only by a fresh, non-AI-authored operator save verified on disk; an AI-authored `TBG_AI_AUTHORED_` save is never accepted for the close, and ForgeReload never creates one for that purpose. The operator restart authorization comes only from the human-only `Authorize-TbgRestart.cmd` and is single-use and short-lived. When the gate holds: do not close the game, do not restart it, do not reload mods by force; return `HOLD_RESTART_NOT_AUTHORIZED` with the unmet preconditions.
+- **operator idle** — 3000 ms of continuous operator input idle (`Get-TbgOperatorIdleMs`; the same signal as `operator-idle-interop`).
+- **safe screen** — not in battle, mission, dialogue, trade, crafting, or inventory. Status unknown waits and re-checks; it never guesses.
+- **save verified** — the operator has saved (a fresh operator save is stable on disk), or the mod auto-save fallback runs: `PrepareReloadCloseNow` saves as `TBG_AI_AUTHORED_Reload_<yyyyMMdd_HHmmss>`, verifies it, then calls `Utilities.QuitGame()`. If the running build has no auto-save command, ForgeReload falls back to the newest stable save on disk (operator save or `TBG_AI_AUTHORED_` save) and a clean window close.
+- `HOLD_RESTART_NOT_AUTHORIZED` is retired. `-GoalIncludesRestart` and `-OperatorSaved` are no longer gates; old callers may still pass them, but they change nothing.
 
-### Permitted restart sequence
+### Permitted close and reload sequence
 
-1. Confirm a fresh operator restart authorization exists (created by the operator with `Authorize-TbgRestart.cmd`), the operator is idle (3000 ms), and the goal set includes restart with latest mods; the close gate (`SAVE_VERIFIED_CLOSE`, entry `ForgeReload.cmd`) reads the authorization file itself and ignores any claim in the request payload.
-2. Confirm game status is a safe activity: if battle, mission, dialogue, trade, crafting, inventory, or unknown, yield (`HOLD_OPERATOR_IN_PROGRESS` / `HOLD_GAME_CONTEXT_REQUIRED`) and let the operator finish.
-3. Verify a fresh operator save (non-AI-authored) is stable on disk; if none exists, hold with `HOLD_RELOAD_SAVE_REQUIRED` and ask the operator to save in game. Never ask the mod to create an AI-authored save for the close.
-4. Close the window gracefully (`CloseMainWindow`) only after the save is verified stable; never Alt+F4, never `Stop-Process`, `taskkill`, or `FORCE_KILL`; if exit is unconfirmed, hold (`HOLD_CLOSE_NOT_CONFIRMED`).
-5. Consume the single-use operator restart authorization, then build and install the latest mods through `ForgeContinue.cmd` (which runs the build/install and CONTINUE launch); one game at a time.
-6. Relaunch through the registered entry point that matches the goal set (`ForgeContinue.cmd`; `Forge.cmd` or `RunCharacterBuildAttach.cmd` for other goals).
-7. Record the authorization, save verification, close gate decision, close method, unmet-precondition result if held, and the new launch intent.
-8. Soft `ForgeStop.cmd` still never closes the game; `ForgeStop.cmd force` remains human-only with interactive typed confirmation and 3000 ms idle.
+1. Confirm the operator is idle for 3000 ms and the game status is safe: if battle, mission, dialogue, trade, crafting, inventory, or unknown, yield (`HOLD_OPERATOR_IN_PROGRESS` / `HOLD_GAME_CONTEXT_REQUIRED`) and let the operator finish.
+2. Verify a save is stable on disk: a fresh operator save, or run the mod auto-save `PrepareReloadCloseNow` so it saves `TBG_AI_AUTHORED_Reload_*`, verifies it, and clean-quits with `Utilities.QuitGame()`.
+3. If the mod auto-save did not run, close the window gracefully (`CloseMainWindow`) only after the save is verified stable; never Alt+F4, never `Stop-Process`, `taskkill`, or `FORCE_KILL`; if exit is unconfirmed, hold (`HOLD_CLOSE_NOT_CONFIRMED`).
+4. Build and install the latest mods through `ForgeContinue.cmd` (which runs the build/install and CONTINUE launch); one game at a time.
+5. Record the save verification, close gate decision, close method, unmet-precondition result if held, and the new launch intent.
+6. Soft `ForgeStop.cmd` still never closes the game; `ForgeStop.cmd force` remains human-only with interactive typed confirmation and 3000 ms idle.
 
 ## 3. Interoperability enforcement (all lifecycles)
 
@@ -99,4 +96,4 @@ Every computer-use action in every life cycle above first passes the interoperab
 
 ## 4. Proof boundary
 
-This convention governs authority for computer use and restart; it grants no gameplay, save, or certification authority by itself. Preflight, watchdog, F7, and cert paths fail closed with `BLOCKED_GAME_RUNNING`; they never close the game. The only automated close is the registered `ForgeReload.cmd` save-verified close (`SAVE_VERIFIED_CLOSE`): it verifies a fresh operator save, or the mod saves as `TBG_AI_AUTHORED_*` and verifies it first, and closes cleanly only then; Alt+F4, process kill, and all other close/exit primitives remain hard-denied. Every save created by AI, scripts, or automation must use the prefix `TBG_AI_AUTHORED_`; human saves stay untouched. Validation is static plus truth tables over the three restart preconditions, in-progress game activity, and current-screen UI affordance state. The validator reads synthetic fixtures only; it does not read live status, start, stop, or restart any game.
+This convention governs authority for computer use and restart; it grants no gameplay, save, or certification authority by itself. Preflight, watchdog, F7, and cert paths fail closed with `BLOCKED_GAME_RUNNING`; they never close the game. The only automated close is the registered `ForgeReload.cmd` save-verified close (`SAVE_VERIFIED_CLOSE`) in any lifecycle: it requires 3000 ms operator idle and a safe screen, verifies a fresh operator save or the mod auto-save `TBG_AI_AUTHORED_Reload_*`, and closes cleanly only then; Alt+F4, process kill, and all other close/exit primitives remain hard-denied. Every save created by AI, scripts, or automation must use the prefix `TBG_AI_AUTHORED_`; human saves stay untouched. Validation is static plus truth tables over save verification, operator idle, safe activity, in-progress game activity, and current-screen UI affordance state. The validator reads synthetic fixtures only; it does not read live status, start, stop, or restart any game.

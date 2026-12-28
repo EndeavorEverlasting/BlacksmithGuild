@@ -72,6 +72,7 @@ namespace BlacksmithGuild.DevTools
                 AutoCharacterBuildService.ApplyAutoCharacterBuildCommand,
                 DevSaveService.SaveDevStartSaveNowCommand,
                 SaveIdentityReportService.ReportSaveIdentityNowCommand,
+                ReloadSaveService.PrepareReloadCloseNowCommand,
                 AutoCharacterBuildService.ShowAutoCharacterBuildProfilesCommand,
                 AutoCharacterBuildService.ShowAutoCharacterBuildProfileCommand,
                 AutoCharacterBuildService.SetAutoCharacterBuildForgeQuartermasterWarlordCommand,

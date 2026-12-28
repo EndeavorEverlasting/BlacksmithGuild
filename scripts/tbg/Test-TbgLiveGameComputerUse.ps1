@@ -1,5 +1,5 @@
 ﻿# Static validator for docs/conventions/live-game-computer-use.md and its contract,
-# plus a truth table over the four restart-gate preconditions (operator save, idle, goal, authorization).
+# plus a truth table over the save-verified close preconditions (save verified, 3000 ms idle, safe screen).
 # Read-only: no game, process, save, or network mutation.
 [CmdletBinding()]
 param(
@@ -30,10 +30,16 @@ function Require-Match([string]$Label, [AllowNull()][string]$Text, [string]$Patt
     if ($null -eq $Text) { return }
     if ($Text -match $Pattern) { Add-Pass $Label } else { Add-Failure "$Label missing $Pattern" }
 }
-function Get-RestartDecision([bool]$Saved, [bool]$Idle, [bool]$GoalIncludesRestart, [bool]$Authorized) {
-    if (-not ($GoalIncludesRestart -and $Authorized)) { return 'HOLD_RESTART_NOT_AUTHORIZED' }
-    if (-not $Saved) { return 'HOLD_RELOAD_SAVE_REQUIRED' }
+function Get-SaveCloseDecision([bool]$Saved, [bool]$Idle, [bool]$Safe) {
+    if (-not $Safe) { return 'HOLD_OPERATOR_IN_PROGRESS' }
     if (-not $Idle) { return 'HOLD_OPERATOR_NOT_IDLE' }
+    if (-not $Saved) { return 'HOLD_RELOAD_SAVE_REQUIRED' }
+    return 'ALLOW_SAVE_VERIFIED_CLOSE'
+}
+function Get-RestartDecision([bool]$Saved, [bool]$Idle, [bool]$Safe) {
+    if (-not $Safe) { return 'HOLD_OPERATOR_IN_PROGRESS' }
+    if (-not $Idle) { return 'HOLD_OPERATOR_NOT_IDLE' }
+    if (-not $Saved) { return 'HOLD_RELOAD_SAVE_REQUIRED' }
     return 'ALLOW_RESTART_LOAD_LATEST_MODS'
 }
 
@@ -52,10 +58,12 @@ $entryContractRaw = Get-Text '.tbg/workflows/execution-entry-points.contract.jso
 
 Require-Match 'doc governs computer use in an existing Bannerlord session' $doc 'computer use inside an existing Bannerlord session'
 Require-Match 'doc covers all life cycles' $doc 'all life cycles'
-Require-Match 'doc names the restart gate hold state' $doc 'HOLD_RESTART_NOT_AUTHORIZED'
-Require-Match 'doc names operator has saved' $doc 'operator has saved'
-Require-Match 'doc names operator is idle' $doc 'operator is idle'
-Require-Match 'doc names goal set includes restart' $doc 'goal set includes restart'
+Require-Match 'doc names the save-verified close hold states' $doc 'HOLD_OPERATOR_NOT_IDLE'
+Require-Match 'doc names the 3000 ms idle signal' $doc '3000 ms'
+Require-Match 'doc states no human authorization file and no goal-set gate' $doc 'no human authorization file and no goal-set gate'
+Require-Match 'doc names the mod auto-save fallback' $doc 'TBG_AI_AUTHORED_Reload_'
+Require-Match 'doc names PrepareReloadCloseNow' $doc 'PrepareReloadCloseNow'
+Require-Match 'doc names Utilities.QuitGame clean quit' $doc 'Utilities\.QuitGame'
 Require-Match 'doc names ForgeStop for permitted restart' $doc 'ForgeStop\.cmd'
 Require-Match 'doc keeps launcher checkbox authority' $doc 'LauncherData\.xml'
 Require-Match 'doc names its contract' $doc 'live-game-computer-use\.contract\.json'
@@ -70,11 +78,9 @@ Require-Match 'doc names UI disabled hold' $doc 'HOLD_UI_CONTROL_DISABLED'
 Require-Match 'doc names dialogue-option hold' $doc 'HOLD_OPERATOR_DIALOGUE_ACTION_DENIED'
 Require-Match 'doc names save-verified close primitive' $doc 'SAVE_VERIFIED_CLOSE'
 Require-Match 'doc names ForgeReload save-verified close entry' $doc 'ForgeReload\.cmd'
-Require-Match 'doc names human-only Authorize-TbgRestart' $doc 'Authorize-TbgRestart\.cmd'
-Require-Match 'doc states -GoalIncludesRestart never authorizes by itself' $doc 'never authorizes a restart or close by itself'
-Require-Match 'doc requires fresh operator restart authorization' $doc 'operator restart authorization'
-Require-Match 'doc forbids AI-authored save for close' $doc 'never creates or accepts an AI-authored save'
 Require-Match 'doc names operator save hold' $doc 'HOLD_RELOAD_SAVE_REQUIRED'
+if ($doc -match 'Authorize-TbgRestart') { Add-Failure 'doc still requires human restart authorization' } else { Add-Pass 'doc retires human restart authorization' }
+if ($doc -match 'goal set includes restart') { Add-Failure 'doc still has the goal-set restart gate' } else { Add-Pass 'doc drops the goal-set gate' }
 
 if ($contract) {
     if ($contract.schema -eq 'tbg.live-game-computer-use.contract.v1') { Add-Pass 'contract schema' } else { Add-Failure 'contract schema' }
@@ -89,11 +95,9 @@ if ($contract) {
     if (@($contract.computerUse.stillForbidden).Count -ge 3) { Add-Pass 'contract keeps forbidden actions' } else { Add-Failure 'contract keeps forbidden actions' }
     if ($contract.restartGate.requiresAll -eq $true) { Add-Pass 'restart gate requires all preconditions' } else { Add-Failure 'restart gate requires all preconditions' }
     $preconditionIds = @($contract.restartGate.preconditions | ForEach-Object { [string]$_.id })
-    if (($preconditionIds -join ',') -eq 'operator-restart-authorization,operator-saved,operator-idle,goal-set-includes-restart') { Add-Pass 'restart gate preconditions' } else { Add-Failure 'restart gate preconditions' }
-    if (@($contract.restartGate.forbiddenWhenHeld | Where-Object { $_ -match 'GoalIncludesRestart' }).Count -ge 1 -and @($contract.restartGate.forbiddenWhenHeld | Where-Object { $_ -match 'Authorize-TbgRestart\.cmd' }).Count -ge 1) { Add-Pass 'restart gate forbids self-declared flag and agent-written authorization' } else { Add-Failure 'restart gate forbids self-declared flag and agent-written authorization' }
-    if ([string]$contract.restartGate.holdState -eq 'HOLD_RESTART_NOT_AUTHORIZED') { Add-Pass 'restart gate hold state' } else { Add-Failure 'restart gate hold state' }
+    if (($preconditionIds -join ',') -eq 'operator-idle,safe-game-screen,save-verified') { Add-Pass 'restart gate preconditions' } else { Add-Failure "restart gate preconditions got $($preconditionIds -join ',')" }
+    if ($contract.restartGate.noHumanAuthorizationFile -eq $true -and $contract.restartGate.noGoalSetGate -eq $true) { Add-Pass 'restart gate drops human authorization and goal-set gate' } else { Add-Failure 'restart gate drops human authorization and goal-set gate' }
     if ([string]$contract.restartGate.allowedState -eq 'ALLOW_RESTART_LOAD_LATEST_MODS') { Add-Pass 'restart gate allowed state' } else { Add-Failure 'restart gate allowed state' }
-    if ($contract.restartGate.failClosedWhenGoalAbsent -eq $true) { Add-Pass 'restart gate fails closed when goal absent' } else { Add-Failure 'restart gate fails closed when goal absent' }
     if (@($contract.restartGate.forbiddenWhenHeld).Count -ge 3) { Add-Pass 'restart gate lists forbidden actions while held' } else { Add-Failure 'restart gate lists forbidden actions while held' }
     if ([string]$contract.crossReferences.executionEntryPoints -eq '.tbg/workflows/execution-entry-points.contract.json') { Add-Pass 'contract cross-references execution entry points' } else { Add-Failure 'contract cross-references execution entry points' }
     $forbiddenText = @($contract.computerUse.stillForbidden) -join ' '
@@ -109,41 +113,44 @@ if ($contract) {
     if ($null -ne $ui -and (@($ui.dialogueActionKinds) -contains 'DIALOGUE_OPTION') -and (@($ui.holdStates) -contains 'HOLD_OPERATOR_DIALOGUE_ACTION_DENIED') -and ([string]$ui.rule -match 'Leave') -and ([string]$ui.rule -match 'ellipsis')) { Add-Pass 'UI affordance policy forbids dialogue options and prefers named Leave/ellipsis controls' } else { Add-Failure 'UI affordance policy forbids dialogue options and prefers named Leave/ellipsis controls' }
     if ($null -ne $contract.interoperabilityEnforcement -and (@($contract.interoperabilityEnforcement.yieldStates) -contains 'YIELD_OPERATOR_IN_PROGRESS') -and (@($contract.interoperabilityEnforcement.holdStates) -contains 'HOLD_UI_CONTROL_DISABLED')) { Add-Pass 'interoperability enforcement lists new yields and holds' } else { Add-Failure 'interoperability enforcement lists new yields and holds' }
     $svc = $contract.saveVerifiedClose
-    if ($null -ne $svc -and [string]$svc.schema -eq 'tbg.live-game-save-verified-close-policy/v1' -and [string]$svc.primitive -eq 'SAVE_VERIFIED_CLOSE' -and (@($svc.entryPoints) -contains 'ForgeReload.cmd') -and [string]$svc.lifecycle -eq 'restart-reload') { Add-Pass 'save-verified close policy binds ForgeReload entry and primitive' } else { Add-Failure 'save-verified close policy binds ForgeReload entry and primitive' }
+    if ($null -ne $svc -and [string]$svc.schema -eq 'tbg.live-game-save-verified-close-policy/v2' -and [string]$svc.primitive -eq 'SAVE_VERIFIED_CLOSE' -and (@($svc.entryPoints) -contains 'ForgeReload.cmd') -and [string]$svc.lifecycles -eq 'all') { Add-Pass 'save-verified close policy binds ForgeReload entry, primitive, and all lifecycles' } else { Add-Failure 'save-verified close policy binds ForgeReload entry, primitive, and all lifecycles' }
     $svcPre = (@($svc.preconditions) -join ' ')
-    if ($null -ne $svc -and $svcPre -match 'idle' -and $svcPre -match 'fresh operator save' -and $svcPre -match 'operator restart authorization' -and $svcPre -match 'AI-authored save is never accepted' -and (@($svc.closeMethods) -match 'CloseMainWindow').Count -ge 1 -and [string]$svc.restartAuthorizationCommand -eq 'Authorize-TbgRestart.cmd') { Add-Pass 'save-verified close policy requires authorization, idle, fresh operator save, and clean window close' } else { Add-Failure 'save-verified close policy requires authorization, idle, fresh operator save, and clean window close' }
+    $svcClose = (@($svc.closeMethods) -join ' ')
+    if ($null -ne $svc -and $svcPre -match '3000 ms' -and $svcPre -match 'TBG_AI_AUTHORED_Reload_' -and $svcPre -match 'PrepareReloadCloseNow' -and $svc.requiresAuthorizationFile -eq $false -and $svc.goalSetGate -eq $false -and $svcClose -match 'Utilities\.QuitGame' -and $svcClose -match 'CloseMainWindow') { Add-Pass 'save-verified close policy requires idle, verified save, mod auto-save fallback, and clean close' } else { Add-Failure 'save-verified close policy requires idle, verified save, mod auto-save fallback, and clean close' }
     if ($contract.saveAuthorship.saveVerifiedCloseAllowed -eq $true -and $contract.saveAuthorship.saveVerifiedClosePrimitive -eq 'SAVE_VERIFIED_CLOSE' -and [string]$contract.saveAuthorship.saveVerifiedCloseEntry -eq 'ForgeReload.cmd' -and $contract.saveAuthorship.automatedGameTerminationAllowed -eq $false) { Add-Pass 'save authorship allows only save-verified close' } else { Add-Failure 'save authorship allows only save-verified close' }
 }
 
-for ($mask = 0; $mask -lt 16; $mask++) {
+for ($mask = 0; $mask -lt 8; $mask++) {
     $saved = (($mask -band 1) -ne 0)
     $idle = (($mask -band 2) -ne 0)
-    $goal = (($mask -band 4) -ne 0)
-    $authorized = (($mask -band 8) -ne 0)
-    $decision = Get-RestartDecision -Saved $saved -Idle $idle -GoalIncludesRestart $goal -Authorized $authorized
-    $expected = if (-not ($goal -and $authorized)) { 'HOLD_RESTART_NOT_AUTHORIZED' } elseif (-not $saved) { 'HOLD_RELOAD_SAVE_REQUIRED' } elseif (-not $idle) { 'HOLD_OPERATOR_NOT_IDLE' } else { 'ALLOW_RESTART_LOAD_LATEST_MODS' }
-    if ($decision -eq $expected) { Add-Pass "restart truth table saved=$saved idle=$idle goal=$goal authorized=$authorized -> $decision" }
-    else { Add-Failure "restart truth table saved=$saved idle=$idle goal=$goal authorized=$authorized expected $expected got $decision" }
+    $safe = (($mask -band 4) -ne 0)
+    $decision = Get-SaveCloseDecision -Saved $saved -Idle $idle -Safe $safe
+    $expected = if (-not $safe) { 'HOLD_OPERATOR_IN_PROGRESS' } elseif (-not $idle) { 'HOLD_OPERATOR_NOT_IDLE' } elseif (-not $saved) { 'HOLD_RELOAD_SAVE_REQUIRED' } else { 'ALLOW_SAVE_VERIFIED_CLOSE' }
+    if ($decision -eq $expected) { Add-Pass "save-verified close truth table saved=$saved idle=$idle safe=$safe -> $decision" }
+    else { Add-Failure "save-verified close truth table saved=$saved idle=$idle safe=$safe expected $expected got $decision" }
+    $restartDecision = Get-RestartDecision -Saved $saved -Idle $idle -Safe $safe
+    $expectedRestart = if (-not $safe) { 'HOLD_OPERATOR_IN_PROGRESS' } elseif (-not $idle) { 'HOLD_OPERATOR_NOT_IDLE' } elseif (-not $saved) { 'HOLD_RELOAD_SAVE_REQUIRED' } else { 'ALLOW_RESTART_LOAD_LATEST_MODS' }
+    if ($restartDecision -eq $expectedRestart) { Add-Pass "restart truth table saved=$saved idle=$idle safe=$safe -> $restartDecision" }
+    else { Add-Failure "restart truth table saved=$saved idle=$idle safe=$safe expected $expectedRestart got $restartDecision" }
 }
-$saved = $true; $idle = $true; $goal = $true
-$selfDeclared = Get-RestartDecision -Saved $saved -Idle $idle -GoalIncludesRestart $goal -Authorized $false
-if ($selfDeclared -eq 'HOLD_RESTART_NOT_AUTHORIZED') { Add-Pass 'regression: -GoalIncludesRestart alone never authorizes restart' } else { Add-Failure 'regression: -GoalIncludesRestart alone never authorizes restart' }
 
 Require-Match 'AGENTS points to live-game computer-use governance' $agents 'live-game-computer-use\.md'
 if ($null -eq $agents) { }
 elseif ($agents -match 'never drive the launcher or character creation by computer use') { Add-Failure 'AGENTS still bans computer use in a live game' }
 else { Add-Pass 'AGENTS allows governed computer use in a live game' }
-Require-Match 'AGENTS states the restart gate hold state' $agents 'HOLD_RESTART_NOT_AUTHORIZED'
+Require-Match 'AGENTS names save-verified close rule' $agents 'SAVE_VERIFIED_CLOSE'
+Require-Match 'AGENTS names the 3000 ms idle rule for restart and play' $agents '3000 ms'
+if ($null -ne $agents -and $agents -match 'Authorize-TbgRestart') { Add-Failure 'AGENTS still requires human restart authorization' } else { Add-Pass 'AGENTS retires human restart authorization' }
 Require-Match 'execution entry points doc points to live-game computer-use governance' $entryDoc 'live-game-computer-use\.md'
 if ($null -eq $entryContractRaw) { }
 elseif ($entryContractRaw -match '"driving the game UI with computer use"') { Add-Failure 'entry-point contract still bans all game UI computer use' }
 else { Add-Pass 'entry-point contract allows governed computer use' }
 Require-Match 'entry-point contract references the computer-use contract' $entryContractRaw 'live-game-computer-use\.contract\.json'
-Require-Match 'entry-point contract requires operator restart authorization' $entryContractRaw 'Authorize-TbgRestart\.cmd'
-Require-Match 'entry-point contract forbids AI-authored close save' $entryContractRaw 'non-AI-authored'
-Require-Match 'live-game contract binds human-only restart authorization command' $contractRaw 'Authorize-TbgRestart\.cmd'
-Require-Match 'live-game contract names operator restart authorization precondition' $contractRaw 'operator-restart-authorization'
-Require-Match 'AGENTS forbids agents writing restart authorization' (Get-Text 'AGENTS.md') 'must never create, edit, or delete its authorization file'
+Require-Match 'entry-point contract names the mod auto-save fallback' $entryContractRaw 'TBG_AI_AUTHORED_Reload_'
+if ($null -ne $entryContractRaw -and $entryContractRaw -match 'Authorize-TbgRestart') { Add-Failure 'entry-point contract still requires human restart authorization' } else { Add-Pass 'entry-point contract retires human restart authorization' }
+Require-Match 'live-game contract binds the 3000 ms idle threshold' $contractRaw '3000'
+Require-Match 'live-game contract names the mod auto-save fallback' $contractRaw 'TBG_AI_AUTHORED_Reload_'
+if ($null -ne $contractRaw -and $contractRaw -match 'Authorize-TbgRestart') { Add-Failure 'live-game contract still binds human restart authorization' } else { Add-Pass 'live-game contract retires human restart authorization' }
 
 $result = [ordered]@{
     schema     = 'tbg.live-game-computer-use.result.v1'

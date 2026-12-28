@@ -5,23 +5,24 @@
 #
 # If the game is running:
 #   1. waits for 3000 ms of operator input idle and checks the close gate
-#      (lifecycle restart-reload, primitive SAVE_VERIFIED_CLOSE, entry ForgeReload.cmd);
+#      (primitive SAVE_VERIFIED_CLOSE, entry ForgeReload.cmd, any lifecycle);
 #   2. yields with HOLD_OPERATOR_IN_PROGRESS while game status is battle, mission, dialogue,
 #      trade, crafting, inventory, or unknown;
-#   3. requires a fresh operator restart authorization created only by the human operator
-#      through Authorize-TbgRestart.cmd; -GoalIncludesRestart alone never authorizes a restart;
-#   4. verifies a fresh operator save on disk (non-AI-authored) and never asks the mod to
-#      create an AI-authored save for the close;
-#   5. closes the game window gracefully (WM_CLOSE) only after the save is verified stable;
-#      never Alt+F4 or a process kill;
-#   6. consumes the single-use authorization, checks the restart gate (primitive RELOAD_MODS),
-#      runs ForgeContinue.cmd (build Release, install, CONTINUE launch), verifies installed DLL
-#      == built DLL and fresh campaign-ready status;
+#   3. no human authorization file and no goal-set gate: -GoalIncludesRestart and
+#      -OperatorSaved are accepted legacy no-op switches;
+#   4. verifies a save on disk: a fresh operator save, or the mod auto-save fallback
+#      PrepareReloadCloseNow saves TBG_AI_AUTHORED_Reload_<time>, verifies it, and clean-quits
+#      via Utilities.QuitGame(); an older build falls back to the newest verified save on disk;
+#   5. otherwise closes the game window gracefully (WM_CLOSE) only after the save is verified
+#      stable; never Alt+F4 or a process kill;
+#   6. checks the restart gate (primitive RELOAD_MODS), runs ForgeContinue.cmd (build Release,
+#      install, CONTINUE launch), verifies installed DLL == built DLL and fresh campaign-ready
+#      status;
 #   7. writes a result artifact and a chained lifecycle provenance record.
 #
-# Usage (the operator first runs Authorize-TbgRestart.cmd and saves in the game):
-#   ForgeReload.cmd -OperatorSaved -GoalIncludesRestart
-#   ForgeReload.cmd -OperatorSaved -GoalIncludesRestart -DryRun
+# Usage (no flags needed):
+#   ForgeReload.cmd
+#   ForgeReload.cmd -DryRun
 
 [CmdletBinding()]
 param(
@@ -64,7 +65,7 @@ $result = [ordered]@{
     exitCode     = 0
     gate         = [ordered]@{ state = ''; allowed = $false; lifecycle = 'restart-reload'; primitive = 'RELOAD_MODS' }
     closeGate    = [ordered]@{ state = ''; allowed = $false; lifecycle = 'restart-reload'; primitive = 'SAVE_VERIFIED_CLOSE'; entryPoint = 'ForgeReload.cmd' }
-    restartAuthorization = [ordered]@{ required = $true; valid = $false; state = ''; id = ''; expiresAtUtc = $null; reason = ''; consumed = $false }
+    closePolicy  = [ordered]@{ requiresAuthorization = $false; idleThresholdMs = 3000; goalSetGate = $false; aiAuthoredSaveFallback = $true; saveVerified = $true }
     preflight    = [ordered]@{ gameRunning = $false; gameRunningAtStart = $false; launcherPid = $null; operatorIdleMs = $null; modSelected = $false; activity = '' }
     save         = [ordered]@{ verified = $false; saveName = ''; saveFileName = ''; saveBytes = 0; saveLastWriteUtc = $null; saveSha256 = ''; operatorSaveReused = $false; aiSaveCreated = $false; source = ''; thresholdUtc = $null; modArtifactPresent = $false; modAckResult = ''; closeMethod = ''; gameExited = $false }
     steps        = @()
@@ -209,27 +210,76 @@ function Get-NextInboxSequence {
     return $max + 1
 }
 
-function Get-FreshOperatorSaveFile {
+function Get-SaveFileInfo {
+    param([System.IO.FileInfo]$File, [bool]$Fresh)
+    return [pscustomobject]@{
+        path = $File.FullName
+        name = [IO.Path]::GetFileNameWithoutExtension($File.Name)
+        bytes = [long]$File.Length
+        lastWriteUtc = $File.LastWriteTimeUtc
+        sha256 = (Get-FileSha256Lower $File.FullName)
+        aiAuthored = ($File.Name -like 'TBG_AI_AUTHORED_*')
+        fresh = $Fresh
+    }
+}
+
+function Get-VerifiedSaveCandidate {
+    # Accepts a fresh operator save or a fresh TBG_AI_AUTHORED_ save (for example
+    # TBG_AI_AUTHORED_Reload_* from the mod auto-save fallback). If no save was written
+    # inside the fresh window, the newest stable save on disk is the fallback.
     param([datetime]$ThresholdUtc)
     $savesRoot = Join-Path (Get-BannerlordDocsRoot) 'Game Saves'
     if (-not (Test-Path -LiteralPath $savesRoot -PathType Container)) { return $null }
     try {
-        $candidate = @(Get-ChildItem -LiteralPath $savesRoot -Filter '*.sav' -File -Recurse -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -notlike 'TBG_AI_AUTHORED_*' } |
-            Where-Object { $_.LastWriteTimeUtc -ge $ThresholdUtc -and $_.LastWriteTimeUtc -le [datetime]::UtcNow.AddSeconds(60) -and $_.Length -gt 0 } |
-            Sort-Object LastWriteTimeUtc -Descending |
-            Select-Object -First 1)
-        if ($candidate.Count -eq 0) { return $null }
-        $file = $candidate[0]
-        return [pscustomobject]@{
-            path = $file.FullName
-            name = [IO.Path]::GetFileNameWithoutExtension($file.Name)
-            bytes = [long]$file.Length
-            lastWriteUtc = $file.LastWriteTimeUtc
-            sha256 = (Get-FileSha256Lower $file.FullName)
-        }
+        $all = @(Get-ChildItem -LiteralPath $savesRoot -Filter '*.sav' -File -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.Length -gt 0 -and $_.LastWriteTimeUtc -le [datetime]::UtcNow.AddSeconds(60) } |
+            Sort-Object LastWriteTimeUtc -Descending)
+        if ($all.Count -eq 0) { return $null }
+        $fresh = @($all | Where-Object { $_.LastWriteTimeUtc -ge $ThresholdUtc } | Select-Object -First 1)
+        if ($fresh.Count -gt 0) { return (Get-SaveFileInfo -File $fresh[0] -Fresh $true) }
+        return (Get-SaveFileInfo -File $all[0] -Fresh $false)
     }
     catch { return $null }
+}
+
+function Send-PrepareReloadCloseNow {
+    # Ask the mod to save TBG_AI_AUTHORED_Reload_<time>, verify it, and clean-quit via
+    # Utilities.QuitGame(). Older builds do not know this command; ForgeReload then falls
+    # back to the newest verified save on disk and a clean window close.
+    try {
+        $inboxPath = Join-Path $bannerlordRoot 'BlacksmithGuild_CommandInbox.json'
+        $sequence = Get-NextInboxSequence
+        $now = [datetime]::UtcNow.ToString('o')
+        $inbox = [ordered]@{
+            sequence = $sequence
+            command = 'PrepareReloadCloseNow'
+            source = 'forge-reload'
+            requestedUtc = $now
+        }
+        [IO.File]::WriteAllText($inboxPath, (($inbox | ConvertTo-Json -Depth 4) -replace "`r`n", "`n") + "`n", (New-Object System.Text.UTF8Encoding($false)))
+        $reloadSave = Join-Path $bannerlordRoot 'BlacksmithGuild_ReloadSave.json'
+        $deadline = (Get-Date).AddSeconds([Math]::Max(5, $ModAckTimeoutSec))
+        while ((Get-Date) -lt $deadline) {
+            if (Test-Path -LiteralPath $reloadSave -PathType Leaf) {
+                try {
+                    $artifact = Get-Content -LiteralPath $reloadSave -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
+                    if ((Get-Prop $artifact 'verified') -eq $true) { return [pscustomobject]@{ sent = $true; verified = $true; artifact = $artifact } }
+                }
+                catch { }
+            }
+            $ackPath = Join-Path $bannerlordRoot 'BlacksmithGuild_CommandAck.json'
+            if (Test-Path -LiteralPath $ackPath -PathType Leaf) {
+                try {
+                    $ack = Get-Content -LiteralPath $ackPath -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
+                    if ([int](Get-Prop $ack 'sequence') -eq $sequence) { return [pscustomobject]@{ sent = $true; verified = $false; artifact = $null; ack = [string](Get-Prop $ack 'result') } }
+                }
+                catch { }
+            }
+            Start-Sleep -Milliseconds 500
+        }
+        return [pscustomobject]@{ sent = $true; verified = $false; artifact = $null; ack = 'timeout' }
+    }
+    catch { return [pscustomobject]@{ sent = $false; verified = $false; artifact = $null; ack = $_.Exception.Message } }
 }
 
 function Get-LiveActivitySafe {
@@ -270,22 +320,12 @@ $gameRunning = [bool]$state.running
 $result.preflight.gameRunning = $gameRunning
 $result.preflight.gameRunningAtStart = $gameRunning
 $result.preflight.launcherPid = $launcherPid
-$savedVerified = [bool]$OperatorSaved
+$savedVerified = $false
 
-# Operator restart authorization is a fresh single-use artifact written only by the human
-# operator through Authorize-TbgRestart.cmd. -GoalIncludesRestart is only a claim that
-# restart is in the goal set; it does not authorize anything by itself.
-$restartAuth = Test-TbgOperatorRestartAuthorization -RepoRoot $repoRoot
-$result.restartAuthorization.valid = [bool]$restartAuth.valid
-$result.restartAuthorization.state = [string]$restartAuth.state
-$result.restartAuthorization.id = [string]$restartAuth.id
-$result.restartAuthorization.expiresAtUtc = $restartAuth.expiresAtUtc
-$result.restartAuthorization.reason = [string]$restartAuth.reason
-if (-not $GoalIncludesRestart -or -not $restartAuth.valid) {
-    Add-ReloadStep -Name 'restart-authorization' -Status 'HOLD' -Message ("goalIncludesRestart={0} authorized={1} reason={2}" -f [bool]$GoalIncludesRestart, [bool]$restartAuth.valid, $restartAuth.reason)
-    Complete-ForgeReload -Verdict 'HOLD_RESTART_NOT_AUTHORIZED' -ExitCode 2 -NextCommand 'Ask the operator to save in the game and run .\Authorize-TbgRestart.cmd, then run .\ForgeReload.cmd -OperatorSaved -GoalIncludesRestart'
-}
-Add-ReloadStep -Name 'restart-authorization' -Status 'PASS' -Message ("operator restart authorization id={0} expiresAtUtc={1}" -f $restartAuth.id, $restartAuth.expiresAtUtc)
+# Save-verified close rule (all lifecycles): 3000 ms operator input idle, a safe game
+# screen, and a verified save (fresh operator save or TBG_AI_AUTHORED_Reload_* mod
+# auto-save fallback). No human authorization file and no goal-set gate.
+$result.closeGate.state = 'PENDING'
 
 if ($gameRunning) {
     $thresholdUtc = [datetime]::UtcNow.AddSeconds(-[Math]::Max(0, $OperatorSaveGraceSec))
@@ -293,16 +333,15 @@ if ($gameRunning) {
         try { $thresholdUtc = [datetimeoffset]::Parse($OperatorSavedSinceUtc).UtcDateTime }
         catch {
             Add-ReloadStep -Name 'save-close' -Status 'HOLD' -Message ("invalid -OperatorSavedSinceUtc: {0}" -f $OperatorSavedSinceUtc)
-            Complete-ForgeReload -Verdict 'HOLD_INVALID_REQUEST' -ExitCode 1 -NextCommand '.\ForgeReload.cmd -OperatorSaved -GoalIncludesRestart'
+            Complete-ForgeReload -Verdict 'HOLD_INVALID_REQUEST' -ExitCode 1 -NextCommand '.\ForgeReload.cmd'
         }
     }
     $result.save.thresholdUtc = $thresholdUtc.ToString('o')
 
     if ($DryRun) {
-        Add-ReloadStep -Name 'planned-restart-authorization' -Status 'SKIPPED_DRY_RUN' -Message ("authorization id={0} would be consumed once the close proceeds" -f $restartAuth.id)
-        Add-ReloadStep -Name 'planned-save-verified-close' -Status 'SKIPPED_DRY_RUN' -Message 'verify a fresh operator save on disk (non-AI-authored), require 3000 ms operator idle and safe activity, then close the game window gracefully (WM_CLOSE)'
+        Add-ReloadStep -Name 'planned-save-verified-close' -Status 'SKIPPED_DRY_RUN' -Message 'require 3000 ms operator idle and safe activity, verify a fresh save or the TBG_AI_AUTHORED_Reload_* mod auto-save, then close cleanly (Utilities.QuitGame or WM_CLOSE)'
         Add-ReloadStep -Name 'planned-build-install-launch' -Status 'SKIPPED_DRY_RUN' -Message 'ForgeContinue.cmd (build Release + install + CONTINUE launch)'
-        Complete-ForgeReload -Verdict 'DRY_RUN_ALLOWED' -ExitCode 0 -NextCommand '.\ForgeReload.cmd -OperatorSaved -GoalIncludesRestart'
+        Complete-ForgeReload -Verdict 'DRY_RUN_ALLOWED' -ExitCode 0 -NextCommand '.\ForgeReload.cmd'
     }
 
     $closeIdleReady = $false
@@ -315,7 +354,7 @@ if ($gameRunning) {
     catch { $closeIdleDetail = $_.Exception.Message }
     if (-not $closeIdleReady) {
         Add-ReloadStep -Name 'save-close' -Status 'HOLD' -Message ("operator idle check failed: {0}" -f $closeIdleDetail)
-        Complete-ForgeReload -Verdict 'HOLD_OPERATOR_NOT_IDLE' -ExitCode 2 -NextCommand 'Stop using keyboard and mouse for 3 seconds, then run .\ForgeReload.cmd -OperatorSaved -GoalIncludesRestart'
+        Complete-ForgeReload -Verdict 'HOLD_OPERATOR_NOT_IDLE' -ExitCode 2 -NextCommand 'Stop using keyboard and mouse for 3 seconds, then run .\ForgeReload.cmd'
     }
 
     $safeCheck = Get-LiveActivitySafe
@@ -328,73 +367,110 @@ if ($gameRunning) {
     if (-not $safeCheck.safe) {
         $holdReason = if ($safeCheck.activity.observed -ne $true) { 'HOLD_GAME_CONTEXT_REQUIRED' } else { 'HOLD_OPERATOR_IN_PROGRESS' }
         Add-ReloadStep -Name 'save-close-activity' -Status 'HOLD' -Message ("{0}: activity={1} {2}" -f $holdReason, $safeCheck.activity.activity, $safeCheck.activity.reason)
-        Complete-ForgeReload -Verdict $holdReason -ExitCode 2 -NextCommand 'Finish the battle, dialogue, trade, or crafting, then run .\ForgeReload.cmd -OperatorSaved -GoalIncludesRestart'
+        Complete-ForgeReload -Verdict $holdReason -ExitCode 2 -NextCommand 'Finish the battle, dialogue, trade, or crafting, then run .\ForgeReload.cmd'
     }
     Add-ReloadStep -Name 'save-close-activity' -Status 'PASS' -Message ("activity={0} safe" -f $safeCheck.activity.activity)
 
-    # The operator must have saved in game. An AI-authored save is never accepted as the basis
-    # for closing, and ForgeReload never asks the mod to create one.
-    $saveFile = Get-FreshOperatorSaveFile -ThresholdUtc $thresholdUtc
-    if ($null -eq $saveFile) {
-        Add-ReloadStep -Name 'save-verified' -Status 'HOLD' -Message 'no fresh operator save on disk (AI-authored saves are not accepted)'
-        Complete-ForgeReload -Verdict 'HOLD_RELOAD_SAVE_REQUIRED' -ExitCode 2 -NextCommand 'Save the campaign in the game (Save menu), then run .\ForgeReload.cmd -OperatorSaved -GoalIncludesRestart'
-    }
-    Start-Sleep -Milliseconds 1200
-    $fiNow = Get-Item -LiteralPath $saveFile.path -ErrorAction SilentlyContinue
-    if ($null -eq $fiNow -or [long]$fiNow.Length -ne $saveFile.bytes -or $fiNow.LastWriteTimeUtc -ne $saveFile.lastWriteUtc) {
-        Add-ReloadStep -Name 'save-verified' -Status 'HOLD' -Message 'save file changed while verifying; re-run after the save finishes'
-        Complete-ForgeReload -Verdict 'HOLD_SAVE_NOT_VERIFIED' -ExitCode 2 -NextCommand 'Wait for the save to finish, then run .\ForgeReload.cmd -OperatorSaved -GoalIncludesRestart'
-    }
-    $result.save.saveName = $saveFile.name
-    $result.save.saveFileName = [IO.Path]::GetFileName($saveFile.path)
-    $result.save.saveBytes = [long]$saveFile.bytes
-    $result.save.saveLastWriteUtc = $saveFile.lastWriteUtc.ToString('o')
-    $result.save.saveSha256 = [string]$saveFile.sha256
-    $result.save.operatorSaveReused = $true
-    $result.save.aiSaveCreated = $false
-    $result.save.source = 'operator-save-on-disk'
-    $result.save.modAckResult = 'not_used'
-    $result.save.verified = $true
-    $savedVerified = $true
-    Add-ReloadStep -Name 'save-verified' -Status 'PASS' -Message ("operator save verified on disk: {0} bytes={1} lastWriteUtc={2}" -f $result.save.saveName, $result.save.saveBytes, $result.save.saveLastWriteUtc)
-
-    $reIdleReady = $false
-    try {
-        $null = Wait-TbgOperatorIdleForGameEffect -MinIdleMs 3000 -TimeoutMs ([Math]::Max(0, $IdleTimeoutSec * 1000)) -Purpose 'forge_reload_verified_close'
-        $reIdleReady = $true
-    }
-    catch { }
-    if (-not $reIdleReady) {
-        Complete-ForgeReload -Verdict 'HOLD_OPERATOR_NOT_IDLE' -ExitCode 2 -NextCommand 'Stop using keyboard and mouse for 3 seconds, then run .\ForgeReload.cmd -OperatorSaved -GoalIncludesRestart'
-    }
-    $safeBeforeClose = Get-LiveActivitySafe
-    if (-not $safeBeforeClose.safe) {
-        $holdReason = if ($safeBeforeClose.activity.observed -ne $true) { 'HOLD_GAME_CONTEXT_REQUIRED' } else { 'HOLD_OPERATOR_IN_PROGRESS' }
-        Complete-ForgeReload -Verdict $holdReason -ExitCode 2 -NextCommand 'Finish the battle, dialogue, trade, or crafting, then run .\ForgeReload.cmd -OperatorSaved -GoalIncludesRestart'
+    # A fresh save wins. If none is fresh, ask the mod to auto-save TBG_AI_AUTHORED_Reload_*
+    # and clean-quit (PrepareReloadCloseNow). Older builds cannot answer that command, so a
+    # verified save on disk (newest stable save, operator or TBG_AI_AUTHORED_) is the fallback.
+    $saveFile = Get-VerifiedSaveCandidate -ThresholdUtc $thresholdUtc
+    $modAutoSaveUsed = $false
+    if ($null -eq $saveFile -or -not $saveFile.fresh) {
+        Add-ReloadStep -Name 'mod-auto-save' -Status 'REQUESTED' -Message 'asking the mod to save TBG_AI_AUTHORED_Reload_* and clean-quit via Utilities.QuitGame'
+        $autoSave = Send-PrepareReloadCloseNow
+        $result.save.modAckResult = [string]$autoSave.ack
+        if ($autoSave.verified -eq $true) {
+            $artifact = $autoSave.artifact
+            $result.save.saveName = [string](Get-Prop $artifact 'saveName')
+            $result.save.saveFileName = [string](Get-Prop $artifact 'saveFileName')
+            $result.save.saveBytes = [long](Get-Prop $artifact 'saveBytes')
+            $result.save.saveLastWriteUtc = [string](Get-Prop $artifact 'saveLastWriteUtc')
+            $result.save.saveSha256 = [string](Get-Prop $artifact 'saveSha256')
+            $result.save.source = 'mod-auto-save'
+            $result.save.aiSaveCreated = $true
+            $result.save.operatorSaveReused = $false
+            $result.save.verified = $true
+            $result.save.closeMethod = 'mod_clean_quit_Utilities_QuitGame'
+            $modAutoSaveUsed = $true
+            $savedVerified = $true
+            $exited = Wait-GameExit -TimeoutSec $SaveCloseTimeoutSec
+            $result.save.gameExited = $exited
+            if (-not $exited) {
+                Complete-ForgeReload -Verdict 'HOLD_CLOSE_NOT_CONFIRMED' -ExitCode 2 -NextCommand 'Wait for the game to exit, then run .\ForgeReload.cmd'
+            }
+            $result.preflight.gameRunning = $false
+            Add-ReloadStep -Name 'save-verified' -Status 'PASS' -Message ("mod auto-save verified: {0} bytes={1}" -f $result.save.saveName, $result.save.saveBytes)
+            Add-ReloadStep -Name 'save-verified-close' -Status 'PASS' -Message $result.save.closeMethod
+        }
+        else {
+            Add-ReloadStep -Name 'mod-auto-save' -Status 'FALLBACK' -Message ("mod did not auto-save ({0}); using newest verified save on disk" -f $autoSave.ack)
+            $saveFile = Get-VerifiedSaveCandidate -ThresholdUtc $thresholdUtc
+        }
     }
 
-    # Single decision authority for the operator-approved close: fresh single-use operator
-    # authorization, operator save, 3000 ms idle, and safe game activity must all hold.
-    $approvedClose = Get-TbgOperatorApprovedCloseDecision -RepoRoot $repoRoot -GoalIncludesRestart ([bool]$GoalIncludesRestart) -OperatorSaved ([bool]$savedVerified) -OperatorIdle $reIdleReady -ActivitySafe ([bool]$safeBeforeClose.safe) -SaveVerified ([bool]$result.save.verified)
-    $result.closeGate.state = [string]$approvedClose.state
-    $result.closeGate.allowed = [bool]$approvedClose.allowed
-    if (-not $approvedClose.allowed) {
-        Add-ReloadStep -Name 'operator-approved-close' -Status 'HOLD' -Message ("{0}: {1}" -f $approvedClose.state, $approvedClose.reason)
-        Complete-ForgeReload -Verdict ([string]$approvedClose.state) -ExitCode ([int]$approvedClose.exitCode) -NextCommand 'Ask the operator to save in the game and run .\Authorize-TbgRestart.cmd, then run .\ForgeReload.cmd -OperatorSaved -GoalIncludesRestart'
-    }
-    Add-ReloadStep -Name 'operator-approved-close' -Status 'PASS' -Message ("{0}: {1}" -f $approvedClose.state, $approvedClose.reason)
-    $closeDetail = Stop-VerifiedGameWindow
-    Add-ReloadStep -Name 'save-verified-close-request' -Status 'SENT' -Message $closeDetail
-    $exited = Wait-GameExit -TimeoutSec $SaveCloseTimeoutSec
-    $result.save.gameExited = $exited
-    if ($exited) {
-        $result.save.closeMethod = 'verified_save_window_close_WM_CLOSE'
-        $result.preflight.gameRunning = $false
-        Add-ReloadStep -Name 'save-verified-close' -Status 'PASS' -Message $result.save.closeMethod
-    }
-    else {
-        Add-ReloadStep -Name 'save-verified-close' -Status 'HOLD' -Message 'window close did not exit the game; no kill was attempted'
-        Complete-ForgeReload -Verdict 'HOLD_CLOSE_NOT_CONFIRMED' -ExitCode 2 -NextCommand 'Close the game window yourself, then run .\ForgeReload.cmd -OperatorSaved -GoalIncludesRestart'
+    if (-not $modAutoSaveUsed) {
+        if ($null -eq $saveFile) {
+            Add-ReloadStep -Name 'save-verified' -Status 'HOLD' -Message 'no save file found on disk'
+            Complete-ForgeReload -Verdict 'HOLD_RELOAD_SAVE_REQUIRED' -ExitCode 2 -NextCommand 'Save the campaign in the game, then run .\ForgeReload.cmd'
+        }
+        Start-Sleep -Milliseconds 1200
+        $fiNow = Get-Item -LiteralPath $saveFile.path -ErrorAction SilentlyContinue
+        if ($null -eq $fiNow -or [long]$fiNow.Length -ne $saveFile.bytes -or $fiNow.LastWriteTimeUtc -ne $saveFile.lastWriteUtc) {
+            Add-ReloadStep -Name 'save-verified' -Status 'HOLD' -Message 'save file changed while verifying; re-run after the save finishes'
+            Complete-ForgeReload -Verdict 'HOLD_SAVE_NOT_VERIFIED' -ExitCode 2 -NextCommand 'Wait for the save to finish, then run .\ForgeReload.cmd'
+        }
+        $result.save.saveName = $saveFile.name
+        $result.save.saveFileName = [IO.Path]::GetFileName($saveFile.path)
+        $result.save.saveBytes = [long]$saveFile.bytes
+        $result.save.saveLastWriteUtc = $saveFile.lastWriteUtc.ToString('o')
+        $result.save.saveSha256 = [string]$saveFile.sha256
+        $result.save.operatorSaveReused = (-not [bool]$saveFile.aiAuthored)
+        $result.save.aiSaveCreated = [bool]$saveFile.aiAuthored
+        $result.save.source = if ($saveFile.aiAuthored) { 'ai-authored-save-on-disk' } else { 'operator-save-on-disk' }
+        $result.save.modAckResult = 'not_used'
+        $result.save.verified = $true
+        $savedVerified = $true
+        Add-ReloadStep -Name 'save-verified' -Status 'PASS' -Message ("save verified on disk: {0} source={1} bytes={2} lastWriteUtc={3}" -f $result.save.saveName, $result.save.source, $result.save.saveBytes, $result.save.saveLastWriteUtc)
+
+        $reIdleReady = $false
+        try {
+            $null = Wait-TbgOperatorIdleForGameEffect -MinIdleMs 3000 -TimeoutMs ([Math]::Max(0, $IdleTimeoutSec * 1000)) -Purpose 'forge_reload_verified_close'
+            $reIdleReady = $true
+        }
+        catch { }
+        if (-not $reIdleReady) {
+            Complete-ForgeReload -Verdict 'HOLD_OPERATOR_NOT_IDLE' -ExitCode 2 -NextCommand 'Stop using keyboard and mouse for 3 seconds, then run .\ForgeReload.cmd'
+        }
+        $safeBeforeClose = Get-LiveActivitySafe
+        if (-not $safeBeforeClose.safe) {
+            $holdReason = if ($safeBeforeClose.activity.observed -ne $true) { 'HOLD_GAME_CONTEXT_REQUIRED' } else { 'HOLD_OPERATOR_IN_PROGRESS' }
+            Complete-ForgeReload -Verdict $holdReason -ExitCode 2 -NextCommand 'Finish the battle, dialogue, trade, or crafting, then run .\ForgeReload.cmd'
+        }
+
+        # Single decision authority for the save-verified close: verified save, 3000 ms idle,
+        # and safe game activity. No authorization file and no goal-set gate.
+        $approvedClose = Get-TbgOperatorApprovedCloseDecision -RepoRoot $repoRoot -OperatorSaved ([bool]$savedVerified) -OperatorIdle $reIdleReady -ActivitySafe ([bool]$safeBeforeClose.safe) -SaveVerified ([bool]$result.save.verified)
+        $result.closeGate.state = [string]$approvedClose.state
+        $result.closeGate.allowed = [bool]$approvedClose.allowed
+        if (-not $approvedClose.allowed) {
+            Add-ReloadStep -Name 'save-verified-close-decision' -Status 'HOLD' -Message ("{0}: {1}" -f $approvedClose.state, $approvedClose.reason)
+            Complete-ForgeReload -Verdict ([string]$approvedClose.state) -ExitCode ([int]$approvedClose.exitCode) -NextCommand '.\ForgeReload.cmd'
+        }
+        Add-ReloadStep -Name 'save-verified-close-decision' -Status 'PASS' -Message ("{0}: {1}" -f $approvedClose.state, $approvedClose.reason)
+        $closeDetail = Stop-VerifiedGameWindow
+        Add-ReloadStep -Name 'save-verified-close-request' -Status 'SENT' -Message $closeDetail
+        $exited = Wait-GameExit -TimeoutSec $SaveCloseTimeoutSec
+        $result.save.gameExited = $exited
+        if ($exited) {
+            $result.save.closeMethod = 'verified_save_window_close_WM_CLOSE'
+            $result.preflight.gameRunning = $false
+            Add-ReloadStep -Name 'save-verified-close' -Status 'PASS' -Message $result.save.closeMethod
+        }
+        else {
+            Add-ReloadStep -Name 'save-verified-close' -Status 'HOLD' -Message 'window close did not exit the game; no kill was attempted'
+            Complete-ForgeReload -Verdict 'HOLD_CLOSE_NOT_CONFIRMED' -ExitCode 2 -NextCommand 'Wait for the game to exit, then run .\ForgeReload.cmd'
+        }
     }
 }
 
@@ -402,7 +478,7 @@ $modSelected = Test-RestartModSelected
 $result.preflight.modSelected = $modSelected
 if (-not $modSelected) {
     Add-ReloadStep -Name 'preflight' -Status 'HOLD' -Message 'BLOCKED_MOD_NOT_ENABLED'
-    Complete-ForgeReload -Verdict 'HOLD_MOD_NOT_ENABLED' -ExitCode 2 -NextCommand 'Enable The Blacksmith Guild once in the launcher Mods tab, then run .\ForgeReload.cmd -OperatorSaved -GoalIncludesRestart'
+    Complete-ForgeReload -Verdict 'HOLD_MOD_NOT_ENABLED' -ExitCode 2 -NextCommand 'Enable The Blacksmith Guild once in the launcher Mods tab, then run .\ForgeReload.cmd '
 }
 
 $idleReady = $false
@@ -419,7 +495,7 @@ catch {
 }
 if (-not $idleReady) {
     Add-ReloadStep -Name 'preflight' -Status 'HOLD' -Message ("operator idle check failed: {0}" -f $idleDetail)
-    Complete-ForgeReload -Verdict 'HOLD_OPERATOR_NOT_IDLE' -ExitCode 2 -NextCommand 'Stop using keyboard and mouse for 3 seconds, then run .\ForgeReload.cmd -OperatorSaved -GoalIncludesRestart'
+    Complete-ForgeReload -Verdict 'HOLD_OPERATOR_NOT_IDLE' -ExitCode 2 -NextCommand 'Stop using keyboard and mouse for 3 seconds, then run .\ForgeReload.cmd '
 }
 
 $gateRequest = ([ordered]@{
@@ -429,9 +505,8 @@ $gateRequest = ([ordered]@{
         entryPoint  = 'ForgeContinue.cmd'
         gameRunning = $false
         goalSet     = [ordered]@{
-            operatorSaved         = [bool]$savedVerified
-            operatorIdle          = [bool]$idleReady
-            restartWithLatestMods = [bool]$GoalIncludesRestart
+            operatorSaved = [bool]$savedVerified
+            operatorIdle  = [bool]$idleReady
         }
     } | ConvertTo-Json -Depth 6 | ConvertFrom-Json)
 $gateDecision = Get-TbgInteropGateDecision $gateRequest
@@ -440,23 +515,14 @@ $result.gate.allowed = [bool](Get-Prop $gateDecision 'allowed')
 
 if (-not $result.gate.allowed) {
     Add-ReloadStep -Name 'gate' -Status 'HOLD' -Message $result.gate.state
-    Complete-ForgeReload -Verdict $result.gate.state -ExitCode 2 -NextCommand '.\ForgeReload.cmd -OperatorSaved -GoalIncludesRestart'
+    Complete-ForgeReload -Verdict $result.gate.state -ExitCode 2 -NextCommand '.\ForgeReload.cmd'
 }
 Add-ReloadStep -Name 'gate' -Status 'PASS' -Message $result.gate.state
 
 if ($DryRun) {
     Add-ReloadStep -Name 'planned-build-install-launch' -Status 'SKIPPED_DRY_RUN' -Message 'ForgeContinue.cmd (build Release + install + CONTINUE launch)'
     Add-ReloadStep -Name 'planned-verify' -Status 'SKIPPED_DRY_RUN' -Message 'DLL hash equality + fresh campaign-ready status'
-    Complete-ForgeReload -Verdict 'DRY_RUN_ALLOWED' -ExitCode 0 -NextCommand '.\ForgeReload.cmd -OperatorSaved -GoalIncludesRestart'
-}
-
-if (-not $DryRun) {
-    $consumed = Invoke-TbgConsumeOperatorRestartAuthorization -Id ([string]$restartAuth.id)
-    $result.restartAuthorization.consumed = [bool]$consumed
-    Add-ReloadStep -Name 'restart-authorization-consume' -Status $(if ($consumed) { 'PASS' } else { 'HOLD' }) -Message ("single-use authorization id={0} consumed={1}" -f $restartAuth.id, $consumed)
-    if (-not $consumed) {
-        Complete-ForgeReload -Verdict 'HOLD_RESTART_NOT_AUTHORIZED' -ExitCode 2 -NextCommand 'Ask the operator to run .\Authorize-TbgRestart.cmd again, then run .\ForgeReload.cmd -OperatorSaved -GoalIncludesRestart'
-    }
+    Complete-ForgeReload -Verdict 'DRY_RUN_ALLOWED' -ExitCode 0 -NextCommand '.\ForgeReload.cmd'
 }
 
 # ---------- 2. Build + install + launch through the registered entry point ----------
@@ -599,5 +665,5 @@ if ($result.dll.hashesEqual -and $result.readiness.fresh) {
     Complete-ForgeReload -Verdict 'PASS' -ExitCode 0 -NextCommand 'Play and enter a town or advance a day, then run .\WorkshopEconomy.cmd -Mode ingest'
 }
 else {
-    Complete-ForgeReload -Verdict 'FAIL_RELOAD_READBACK' -ExitCode 1 -NextCommand 'Inspect artifacts/latest/forge-reload/forge-continue-output.txt and BlacksmithGuild_Launch.log, then run .\ForgeReload.cmd -OperatorSaved -GoalIncludesRestart again'
+    Complete-ForgeReload -Verdict 'FAIL_RELOAD_READBACK' -ExitCode 1 -NextCommand 'Inspect artifacts/latest/forge-reload/forge-continue-output.txt and BlacksmithGuild_Launch.log, then run .\ForgeReload.cmd  again'
 }

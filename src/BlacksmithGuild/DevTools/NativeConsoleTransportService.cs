@@ -53,6 +53,8 @@ namespace BlacksmithGuild.DevTools
         public const string TeleportToCommand = "tbg.teleport_to";
         public const string TeleportListCommand = "tbg.teleport_list";
         public const string TeleportBackCommand = "tbg.teleport_back";
+        public const string TeleportCursorCommand = "tbg.teleport_cursor";
+        public const string CursorTargetCommand = "tbg.cursor_target";
 
         private const int MaxCommandsPerRequest = 64;
         private const int MaxCommandLength = 512;
@@ -289,6 +291,28 @@ namespace BlacksmithGuild.DevTools
                 }
 
                 return TeleportService.TryTeleportBack(out detail);
+            }
+
+            if (string.Equals(name, TeleportCursorCommand, StringComparison.OrdinalIgnoreCase))
+            {
+                if (arguments != null && arguments.Exists(a => !string.IsNullOrWhiteSpace(a)))
+                {
+                    detail = $"Command '{name}' takes no arguments.";
+                    return false;
+                }
+
+                return TeleportService.TryTeleportToCursor(TeleportService.TeleportCursorSource, out detail);
+            }
+
+            if (string.Equals(name, CursorTargetCommand, StringComparison.OrdinalIgnoreCase))
+            {
+                if (arguments != null && arguments.Exists(a => !string.IsNullOrWhiteSpace(a)))
+                {
+                    detail = $"Command '{name}' takes no arguments.";
+                    return false;
+                }
+
+                return TeleportService.TryDescribeCursorTarget(out detail);
             }
 
             if (!string.Equals(name, SetClanRenownCommand, StringComparison.OrdinalIgnoreCase)

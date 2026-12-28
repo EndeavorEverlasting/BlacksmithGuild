@@ -54,6 +54,7 @@ Common skill choices:
 - `agent-skill-factoring` for edits to root rules, `.tbg/skills/**`, or prompt surfaces.
 - `harness-maturity` for E2E profiles, operation APIs, sprint capsules, or consumer handoffs.
 - `stale-pr-cherry-pick` for preserving selected value from stale PRs without blind merge, squash, or deletion.
+- `hideout-discovery` for finding and revealing hideouts during travel (teleport arrival counts while paused), hideout hotspots, and pinning only new hideouts without touching operator pins.
 
 Do not paste large stale handoffs into the prompt when the skill and workflow contract provide the lane rules.
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using TaleWorlds.Library;
 
@@ -76,6 +77,8 @@ namespace BlacksmithGuild.ClanIntel
             var sb = new StringBuilder();
             sb.AppendLine("{");
             AppendEnvelope(sb, report);
+            sb.AppendLine($"  \"aliveHeroCount\": {report.AliveHeroCount},");
+            sb.AppendLine($"  \"eligibleHeroCount\": {report.EligibleHeroCount},");
             sb.AppendLine("  \"candidates\": [");
             for (var i = 0; i < report.Candidates.Count; i++)
             {
@@ -272,17 +275,61 @@ namespace BlacksmithGuild.ClanIntel
             sb.AppendLine($"{indent}  \"category\": {NullableString(c.Category)},");
             sb.AppendLine($"{indent}  \"culture\": {NullableString(c.Culture)},");
             sb.AppendLine($"{indent}  \"clan\": {NullableString(c.Clan)},");
+            sb.AppendLine($"{indent}  \"faction\": {NullableString(c.Faction)},");
+            sb.AppendLine($"{indent}  \"settlement\": {NullableString(c.Settlement)},");
+            sb.AppendLine($"{indent}  \"location\": {NullableString(c.Location)},");
+            sb.AppendLine($"{indent}  \"age\": {NullableInt(c.Age)},");
+            sb.AppendLine($"{indent}  \"clanTier\": {NullableInt(c.ClanTier)},");
+            sb.AppendLine($"{indent}  \"clanRole\": {NullableString(c.ClanRole)},");
+            sb.AppendLine($"{indent}  \"relation\": {NullableInt(c.Relation)},");
+            sb.AppendLine($"{indent}  \"atWarWithPlayerFaction\": {NullableBool(c.AtWarWithPlayerFaction)},");
             sb.AppendLine($"{indent}  \"distance\": {NullableFloat(c.Distance)},");
             sb.AppendLine($"{indent}  \"routeSafety\": {NullableString(c.RouteSafety)},");
             sb.AppendLine($"{indent}  \"politicalValue\": {NullableString(c.PoliticalValue)},");
             sb.AppendLine($"{indent}  \"skillsValue\": {NullableString(c.SkillsValue)},");
             sb.AppendLine($"{indent}  \"courtshipAvailable\": {NullableBool(c.CourtshipAvailable)},");
             sb.AppendLine($"{indent}  \"recommendedAction\": {NullableString(c.RecommendedAction)},");
+            sb.AppendLine($"{indent}  \"traits\": {{");
+            AppendIntMap(sb, c.Traits, indent + "    ");
+            sb.AppendLine($"{indent}  }},");
+            sb.AppendLine($"{indent}  \"goodTraitCount\": {c.GoodTraitCount},");
+            sb.AppendLine($"{indent}  \"strengthenedTraitCount\": {c.StrengthenedTraitCount},");
+            sb.AppendLine($"{indent}  \"badTraitCount\": {c.BadTraitCount},");
+            sb.AppendLine($"{indent}  \"skills\": {{");
+            AppendIntMap(sb, c.Skills, indent + "    ");
+            sb.AppendLine($"{indent}  }},");
+            sb.AppendLine($"{indent}  \"skillTotal\": {c.SkillTotal},");
+            sb.AppendLine($"{indent}  \"skillMax\": {c.SkillMax},");
+            sb.AppendLine($"{indent}  \"skillTopCount\": {c.SkillTopCount},");
+            sb.AppendLine($"{indent}  \"skillAverage\": {c.SkillAverage:0.##},");
+            sb.AppendLine($"{indent}  \"topSkills\": {NullableString(c.TopSkills)},");
+            sb.AppendLine($"{indent}  \"clanRisk\": {NullableString(c.ClanRisk)},");
+            sb.AppendLine($"{indent}  \"clanRiskReasons\": [");
+            AppendStringList(sb, c.ClanRiskReasons, indent + "    ");
+            sb.AppendLine($"{indent}  ],");
+            sb.AppendLine($"{indent}  \"reasons\": [");
+            AppendStringList(sb, c.Reasons, indent + "    ");
+            sb.AppendLine($"{indent}  ],");
             sb.AppendLine($"{indent}  \"warnings\": [");
             AppendStringList(sb, c.Warnings, indent + "    ");
             sb.AppendLine($"{indent}  ],");
             sb.AppendLine($"{indent}  \"score\": {c.Score:0.##}");
             sb.Append($"{indent}}}");
+        }
+
+        private static void AppendIntMap(StringBuilder sb, Dictionary<string, int> values, string indent)
+        {
+            if (values == null || values.Count == 0)
+            {
+                return;
+            }
+
+            var keys = values.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToList();
+            for (var i = 0; i < keys.Count; i++)
+            {
+                sb.Append($"{indent}\"{Escape(keys[i])}\": {values[keys[i]]}");
+                sb.AppendLine(i < keys.Count - 1 ? "," : string.Empty);
+            }
         }
 
         private static void AppendStringList(StringBuilder sb, List<string> values, string indent)

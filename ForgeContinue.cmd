@@ -6,6 +6,7 @@ echo The Blacksmith Guild - Forge Continue
 echo.
 echo Build + install + launcher PLAY, then exact in-game dev-save CONTINUE until map.
 echo Watch mode: ForgeWatch.cmd or .\forge.ps1 -Watch
+echo Noninteractive: set FORGE_NO_PAUSE=1 (used by ForgeReload.cmd).
 echo.
 
 pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0forge.ps1" -Launch -LaunchIntent continue -LaunchManual
@@ -13,7 +14,7 @@ set FORGE_EXIT=%ERRORLEVEL%
 if %FORGE_EXIT% NEQ 0 (
     echo.
     echo Build failed. See messages above.
-    pause
+    if not defined FORGE_NO_PAUSE pause
     exit /b %FORGE_EXIT%
 )
 
@@ -22,11 +23,11 @@ set FORGE_EXIT=%ERRORLEVEL%
 if %FORGE_EXIT% NEQ 0 (
     echo.
     echo Frozen PLAY / exact in-game CONTINUE failed or needs operator action. See Launch.log.
-    pause
+    if not defined FORGE_NO_PAUSE pause
     exit /b %FORGE_EXIT%
 )
 
 echo.
 echo Log tails: see paths printed above (Forge.log + Phase1 Documents and Steam root + Launch.log).
 echo If install was blocked, close Bannerlord and run ForgeContinue.cmd again.
-pause
+if not defined FORGE_NO_PAUSE pause

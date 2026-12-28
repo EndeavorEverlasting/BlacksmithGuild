@@ -116,6 +116,8 @@ namespace BlacksmithGuild.DevTools
                 new HotkeyBinding("Ctrl+Alt+G", GuildLoopService.RunGuildLoopNowCommand, "Guild loop (market + forge + crew)"),
                 new HotkeyBinding("Ctrl+Alt+B", AutonomousGuildLoopService.AbortAutonomousGuildLoopNowCommand, "Abort all movement automation"),
                 new HotkeyBinding("Ctrl+Alt+S", CharacterProgressionTestScenarios.RichSmithingProgressionTestName, "Rich smithing progression"),
+                new HotkeyBinding("Ctrl+Alt+P", CharacterProgressionTestScenarios.GrantProgressionPointsCommand, "Apply points/skill grant file to main hero and companions"),
+                new HotkeyBinding("Ctrl+Alt+H", TrainerModelService.ApplyCommand, "Apply trainer config levers to main hero and companions"),
                 new HotkeyBinding("Ctrl+Alt+D", DevCommandRegistry.AdvanceOneDayCommand, "Daily tick (fallback)"),
                 new HotkeyBinding("Ctrl+Alt+7", DevCommandRegistry.ShowForgeStatusCommand, "Status (fallback)"),
                 new HotkeyBinding("Ctrl+Alt+8", DevCommandRegistry.ListScenariosCommand, "Commands (fallback)")

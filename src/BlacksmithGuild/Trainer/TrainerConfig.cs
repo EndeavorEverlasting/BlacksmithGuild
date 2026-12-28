@@ -21,7 +21,10 @@ namespace BlacksmithGuild.Trainer
         public int Gold { get; private set; }
         public int AddAttributePoints { get; private set; }
         public int AddFocusPoints { get; private set; }
+        public int RenownTarget { get; private set; } = -1;
+        public int ClanTier { get; private set; } = -1;
         public bool UnlockAllPerks { get; private set; }
+        public bool IncludeCompanions { get; private set; }
         public Dictionary<string, int> AttributeTargets { get; private set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, int> SkillTargets { get; private set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
@@ -48,7 +51,10 @@ namespace BlacksmithGuild.Trainer
                 config.Gold = Clamp(ReadInt(raw, "gold", 0), 0, 100000000);
                 config.AddAttributePoints = Clamp(ReadInt(raw, "addAttributePoints", 0), 0, 1000000);
                 config.AddFocusPoints = Clamp(ReadInt(raw, "addFocusPoints", 0), 0, 1000000);
+                config.RenownTarget = Clamp(ReadInt(raw, "renownTarget", -1), -1, 10000000);
+                config.ClanTier = Clamp(ReadInt(raw, "clanTier", -1), -1, 20);
                 config.UnlockAllPerks = ReadBool(raw, "unlockAllPerks", false);
+                config.IncludeCompanions = ReadBool(raw, "includeCompanions", false);
                 config.AttributeTargets = ReadMap(raw, "attributeTargets");
                 config.SkillTargets = ReadMap(raw, "skillTargets");
 

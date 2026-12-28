@@ -12,6 +12,7 @@ description: Own campaign readiness acceptance, route start, route-owned time, m
 - Verifying visible movement, checkpoints, arrival, town entry, buying, selling, or trade deltas.
 - Editing `src/BlacksmithGuild/MapTrade/**`.
 - Working on route-owned clocks, pause/focus effects, or legitimate gameplay-resource boundaries.
+- Travelling to reveal hideouts: also load `hideout-discovery` and follow `docs/conventions/hideout-discovery.md` (proximity reveal, hotspots, pin only new hideouts).
 
 ## Do not use when
 
@@ -35,6 +36,7 @@ description: Own campaign readiness acceptance, route start, route-owned time, m
 8. `docs/control/logs/open/autonomous-assist-session-target.md`
 9. current `src/BlacksmithGuild/MapTrade/**`
 10. the active route workflow, cert, and runtime evidence
+11. `docs/conventions/hideout-discovery.md` when the travel is a hideout hunt
 
 ## Campaign readiness acceptance
 

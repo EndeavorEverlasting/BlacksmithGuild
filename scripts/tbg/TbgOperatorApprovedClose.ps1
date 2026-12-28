@@ -1,12 +1,10 @@
-﻿# Operator-approved close library (restart-reload lifecycle).
-# A close is allowed only after the human operator saves in game and creates a fresh,
-# single-use restart authorization through Authorize-TbgRestart.cmd. The close itself is
-# always a graceful window close (CloseMainWindow / WM_CLOSE), never Alt+F4 or a kill.
+﻿# Save-verified close library (all lifecycles).
+# A close is allowed when the operator is idle for 3000 ms, the game is on a safe screen,
+# and a save is verified on disk (a fresh operator save or a TBG_AI_AUTHORED_ save such as
+# the mod auto-save TBG_AI_AUTHORED_Reload_*). There is no human authorization file and no
+# goal-set gate. The close itself is always clean: the mod's Utilities.QuitGame when the
+# mod auto-save path runs, or a graceful window close (WM_CLOSE). Never Alt+F4 or a kill.
 # ForgeReload.cmd owns the full save-verified close and reload flow and calls these helpers.
-
-if (-not (Get-Command Test-TbgOperatorRestartAuthorization -ErrorAction SilentlyContinue)) {
-    . (Join-Path $PSScriptRoot 'TbgRestartAuthorization.ps1')
-}
 
 function Get-TbgOperatorApprovedCloseDecision {
     param(
@@ -17,26 +15,18 @@ function Get-TbgOperatorApprovedCloseDecision {
         [bool]$ActivitySafe = $false,
         [bool]$SaveVerified = $false
     )
-    $auth = Test-TbgOperatorRestartAuthorization -RepoRoot $RepoRoot
     $decision = [ordered]@{
-        schema             = 'tbg.operator-approved-close.decision/v1'
-        state              = ''
-        allowed            = $false
-        exitCode           = 2
-        reason             = ''
-        authorizationValid = [bool]$auth.valid
-        authorizationState = [string]$auth.state
-        authorizationId    = [string]$auth.id
-        expiresAtUtc       = $auth.expiresAtUtc
+        schema      = 'tbg.save-verified-close.decision/v1'
+        state       = ''
+        allowed     = $false
+        exitCode    = 2
+        reason      = ''
+        requiresAuthFile = $false
+        idleThresholdMs  = 3000
     }
-    if (-not $GoalIncludesRestart) {
-        $decision.state = 'HOLD_RESTART_NOT_AUTHORIZED'
-        $decision.reason = 'goal set does not include restart with latest mods'
-        return [pscustomobject]$decision
-    }
-    if (-not $auth.valid) {
-        $decision.state = 'HOLD_RESTART_NOT_AUTHORIZED'
-        $decision.reason = [string]$auth.reason
+    if (-not $ActivitySafe) {
+        $decision.state = 'HOLD_OPERATOR_IN_PROGRESS'
+        $decision.reason = 'game activity is not safe for a close'
         return [pscustomobject]$decision
     }
     if (-not $OperatorIdle) {
@@ -46,18 +36,13 @@ function Get-TbgOperatorApprovedCloseDecision {
     }
     if (-not $OperatorSaved -or -not $SaveVerified) {
         $decision.state = 'HOLD_RELOAD_SAVE_REQUIRED'
-        $decision.reason = 'no fresh non-AI-authored operator save verified on disk'
-        return [pscustomobject]$decision
-    }
-    if (-not $ActivitySafe) {
-        $decision.state = 'HOLD_OPERATOR_IN_PROGRESS'
-        $decision.reason = 'game activity is not safe for a close'
+        $decision.reason = 'no verified save on disk (operator save or TBG_AI_AUTHORED_Reload_* auto-save)'
         return [pscustomobject]$decision
     }
     $decision.state = 'ALLOW_OPERATOR_APPROVED_CLOSE'
     $decision.allowed = $true
     $decision.exitCode = 0
-    $decision.reason = 'fresh operator restart authorization, operator save, idle, and safe activity verified'
+    $decision.reason = 'verified save, 3000 ms operator idle, and safe activity; no authorization file or goal gate needed'
     return [pscustomobject]$decision
 }
 

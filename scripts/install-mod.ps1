@@ -78,7 +78,23 @@ try {
     Invoke-ForgeStep -Name 'build' -Action {
         Write-Host '[1/3] Building Release...'
         Push-Location $RepoRoot
-        dotnet build src/BlacksmithGuild/BlacksmithGuild.csproj -c Release
+        $dotnetExe = 'dotnet'
+        $dotnetCandidates = @()
+        if ($env:TBG_DOTNET_EXE) { $dotnetCandidates += $env:TBG_DOTNET_EXE }
+        $dotnetCmd = Get-Command dotnet -ErrorAction SilentlyContinue
+        if ($dotnetCmd -and $dotnetCmd.Source) { $dotnetCandidates += $dotnetCmd.Source }
+        if ($env:DOTNET_ROOT) { $dotnetCandidates += (Join-Path $env:DOTNET_ROOT 'dotnet.exe') }
+        if ($env:USERPROFILE) { $dotnetCandidates += (Join-Path $env:USERPROFILE 'dotnet-sdk-8\dotnet.exe') }
+        foreach ($candidate in ($dotnetCandidates | Where-Object { $_ } | Select-Object -Unique)) {
+            if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
+            try {
+                $sdks = & $candidate --list-sdks 2>$null
+                if ($LASTEXITCODE -eq 0 -and $sdks) { $dotnetExe = $candidate; break }
+            }
+            catch { }
+        }
+        Write-Host "Using dotnet: $dotnetExe"
+        & $dotnetExe build src/BlacksmithGuild/BlacksmithGuild.csproj -c Release
         if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
         Pop-Location
 

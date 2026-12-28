@@ -7,7 +7,7 @@
   "lane": "launcher-lifecycle",
   "authority": "docs/conventions/live-game-computer-use.md",
   "validator": "scripts/tbg/Test-TbgLiveGameComputerUse.ps1",
-  "purpose": "Govern computer use inside an existing Bannerlord session across all life cycles, yield whenever the operator is in battle/mission or dialogue or another in-progress gameplay state, activate only visible enabled controls read from the current screen, and gate restart-with-latest-mods by the application and mod on operator saved, operator idle, and goal set including restart.",
+  "purpose": "Govern computer use inside an existing Bannerlord session across all life cycles, yield whenever the operator is in battle/mission or dialogue or another in-progress gameplay state, activate only visible enabled controls read from the current screen, and gate save-verified close, restart-with-latest-mods, and autonomous play across all life cycles on 3000 ms operator idle, a safe screen, and a verified save (fresh operator save or mod auto-save TBG_AI_AUTHORED_Reload_*). There is no human authorization file and no goal-set gate.",
   "computerUse": {
     "allowedInsideExistingSession": true,
     "scope": "inside an existing Bannerlord session (game or its launcher already open)",
@@ -98,61 +98,57 @@
     "saveVerifiedCloseAllowed": true,
     "saveVerifiedClosePrimitive": "SAVE_VERIFIED_CLOSE",
     "saveVerifiedCloseEntry": "ForgeReload.cmd",
-    "saveVerifiedCloseRule": "The only automated close is the registered ForgeReload.cmd lifecycle. It closes only after a fresh operator save (non-AI-authored) is verified on disk and a fresh single-use operator restart authorization exists from the human-only Authorize-TbgRestart.cmd command. ForgeReload never creates an AI-authored save to close. Alt+F4, process kill, Stop-Process, taskkill, and all hard-denied close primitives remain refused."
+    "saveVerifiedCloseRule": "The only automated close is the registered ForgeReload.cmd lifecycle, available in every lifecycle (restart and autonomous play). It closes only after 3000 ms of operator input idle, a safe screen, and a verified save on disk: a fresh operator save, or the mod auto-save PrepareReloadCloseNow saves TBG_AI_AUTHORED_Reload_<time>, verifies it, and clean-quits via Utilities.QuitGame(). There is no human authorization file and no goal-set gate; -GoalIncludesRestart changes nothing. Alt+F4, process kill, Stop-Process, taskkill, and all hard-denied close primitives remain refused."
   },
   "saveVerifiedClose": {
-    "schema": "tbg.live-game-save-verified-close-policy/v1",
+    "schema": "tbg.live-game-save-verified-close-policy/v2",
     "primitive": "SAVE_VERIFIED_CLOSE",
-    "lifecycle": "restart-reload",
+    "lifecycles": "all",
     "entryPoints": ["ForgeReload.cmd"],
     "policyFunction": "scripts/tbg/TbgInterop.ps1#Get-TbgHostEffectDecision",
-    "restartAuthorizationCommand": "Authorize-TbgRestart.cmd",
-    "restartAuthorizationScript": "scripts/tbg/Authorize-TbgRestart.ps1",
-    "restartAuthorizationFile": "%LOCALAPPDATA%\\TheBlacksmithGuild\\Home\\operator-restart-authorization.json",
+    "requiresAuthorizationFile": false,
+    "goalSetGate": false,
+    "idleThresholdMs": 3000,
     "preconditions": [
-      "fresh single-use operator restart authorization from human-only Authorize-TbgRestart.cmd (the agent flag -GoalIncludesRestart is only a claim and never authorizes a restart)",
       "operator idle for at least 3000 ms",
-      "goal set includes restart with latest mods",
       "game status is a safe activity (not battle, mission, dialogue, trade, crafting, inventory, or unknown)",
-      "fresh operator save (non-AI-authored) verified stable on disk before close; an AI-authored save is never accepted for closing"
+      "save verified stable on disk before close: a fresh operator save, or the mod auto-save PrepareReloadCloseNow saves TBG_AI_AUTHORED_Reload_<time> and verifies it before Utilities.QuitGame(); an older build falls back to the newest stable save on disk (operator or TBG_AI_AUTHORED_) and CloseMainWindow"
     ],
     "closeMethods": [
-      "verified-save window close: CloseMainWindow (WM_CLOSE) only after a fresh operator save is verified stable on disk and the operator restart authorization is present"
+      "mod clean quit: Utilities.QuitGame() after the mod saves and verifies TBG_AI_AUTHORED_Reload_<time>",
+      "verified-save window close: CloseMainWindow (WM_CLOSE) only after a verified save is stable on disk"
     ],
-    "forbidden": ["Alt+F4", "Stop-Process", "taskkill", "FORCE_KILL", "closing without a verified save", "closing without operator restart authorization", "agent self-declared -GoalIncludesRestart as restart authority", "agent creating or changing the operator restart authorization", "AI-authored save as the basis for closing", "closing during battle, mission, dialogue, trade, crafting, inventory, or unknown status"],
-    "rule": "Save-verified close is the single bounded exception to the close/exit hard-deny. ForgeReload.cmd requires a fresh operator restart authorization, checks the close gate, yields while the operator is in progress, verifies a fresh operator save on disk, and closes cleanly; if the game does not exit it holds with HOLD_CLOSE_NOT_CONFIRMED and never kills the process."
+    "forbidden": ["Alt+F4", "Stop-Process", "taskkill", "FORCE_KILL", "closing without a verified save", "closing while operator input is active", "closing during battle, mission, dialogue, trade, crafting, inventory, or unknown status"],
+    "rule": "Save-verified close is the single bounded exception to the close/exit hard-deny and applies to every lifecycle, restart and autonomous play alike. ForgeReload.cmd requires only 3000 ms operator idle, a safe screen, and a verified save; there is no human authorization file and no goal-set gate. If the game does not exit it holds with HOLD_CLOSE_NOT_CONFIRMED and never kills the process."
   },
   "restartGate": {
     "actor": "TBG application and mod",
-    "effect": "restart the game and load the latest mods",
+    "effect": "restart the game, reload the latest mods, and autonomously play the game",
     "requiresAll": true,
     "preconditions": [
-      { "id": "operator-restart-authorization", "description": "a fresh single-use operator restart authorization exists from the human-only Authorize-TbgRestart.cmd; the agent flag -GoalIncludesRestart and any agent-written file never authorize a restart" },
-      { "id": "operator-saved", "description": "operator has saved; save is finished and flushed, with no save in progress; ForgeReload accepts only a fresh operator save on disk and never an AI-authored save" },
-      { "id": "operator-idle", "description": "operator is idle; no active human input or session, idle signal confirmed" },
-      { "id": "goal-set-includes-restart", "description": "restart with latest mods is in the active goal set, confirmed by the operator" }
+      { "id": "operator-idle", "description": "operator input is idle for at least 3000 ms (the same signal as operator-idle-interop)" },
+      { "id": "safe-game-screen", "description": "game status is a safe activity; battle, mission, dialogue, trade, crafting, inventory, or unknown yields or holds" },
+      { "id": "save-verified", "description": "a fresh operator save is verified stable on disk, or the mod auto-save saves TBG_AI_AUTHORED_Reload_<time> and verifies it before a clean quit" }
     ],
     "allowedState": "ALLOW_RESTART_LOAD_LATEST_MODS",
-    "holdState": "HOLD_RESTART_NOT_AUTHORIZED",
-    "failClosedWhenGoalAbsent": true,
+    "holdStates": ["HOLD_OPERATOR_NOT_IDLE", "HOLD_OPERATOR_IN_PROGRESS", "HOLD_GAME_CONTEXT_REQUIRED", "HOLD_RELOAD_SAVE_REQUIRED"],
+    "noHumanAuthorizationFile": true,
+    "noGoalSetGate": true,
     "sequence": [
-      "confirm a fresh operator restart authorization exists (Authorize-TbgRestart.cmd, human-only); -GoalIncludesRestart alone never authorizes",
-      "confirm the operator has saved and is idle; ForgeReload verifies a fresh operator save (non-AI-authored) on disk",
-      "confirm the goal set includes restart with latest mods",
-      "verify the fresh operator save on disk is stable; never create or accept an AI-authored save for the close",
-      "close the game cleanly through ForgeReload.cmd (SAVE_VERIFIED_CLOSE) with a verified-save window close (WM_CLOSE); never Alt+F4 or a process kill; hold with HOLD_CLOSE_NOT_CONFIRMED if exit is unconfirmed",
-      "consume the single-use operator restart authorization before build and launch",
+      "confirm 3000 ms of operator input idle and a safe game screen",
+      "verify a save stable on disk: a fresh operator save, or ask the mod to run PrepareReloadCloseNow so it saves TBG_AI_AUTHORED_Reload_<time>, verifies it, and clean-quits via Utilities.QuitGame()",
+      "if the mod auto-save did not run, close the game cleanly through ForgeReload.cmd (SAVE_VERIFIED_CLOSE) with a verified-save window close (WM_CLOSE) after the newest verified save; never Alt+F4 or a process kill; hold with HOLD_CLOSE_NOT_CONFIRMED if exit is unconfirmed",
       "build and install the latest mods through ForgeContinue.cmd",
-      "relaunch through the registered entry point that matches the goal set, one game at a time",
+      "relaunch through the registered entry point that matches the work, one game at a time",
       "record the save verification, close gate decision, close method, stop audit line (ForgeStop), and new launch intent"
     ],
     "forbiddenWhenHeld": [
       "close the game",
       "restart the game",
       "reload mods by force",
-      "confirm an exit or restart from agent input",
-      "treat -GoalIncludesRestart as operator authorization",
-      "run Authorize-TbgRestart.cmd or create or edit the operator restart authorization file"
+      "close while the operator is active",
+      "close during battle, mission, dialogue, trade, crafting, inventory, or unknown status",
+      "close without a verified save"
     ]
   },
   "crossReferences": {

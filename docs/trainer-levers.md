@@ -15,7 +15,8 @@ TBG injects at native campaign entry points (console commands, campaign models, 
 | Perks | Vanilla perks have `RequiredSkillValue` up to 300; console does not auto-select perks | `-UnlockAllPerks -ViaInbox` sets every non-trash perk on the main hero via `HeroDeveloper.AddPerk`. |
 | Food | Settlements have finite food stocks; party consumption is fixed by native model | `campaign.set_food_of_settlement` refills a town/castle now; `FoodConsumptionMultiplier=0` reduces player main/clan party consumption to the game minimum (`-0.01/day`, effectively unlimited food). |
 | Party size / inventory | Native party size and inventory limits depend on skills, perks, troops, mounts, and pack animals | `PartySizeBonus` adds extra main-party member cap; `InventoryCapacityBonus` adds extra main-party carrying capacity. |
-| Gold / stats | Console has per-command caps and no direct attribute assignment | `Gold` grant (capped 100,000,000), `AddAttributePoints`, `AddFocusPoints`, and direct `AttributeTargets` up to `MaxAttribute` (default raised to the highest target). |
+| Gold / stats | Console has per-command caps and no direct attribute assignment | `Gold` grant (capped 100,000,000), `AddAttributePoints`, `AddFocusPoints`, and direct `AttributeTargets` up to `MaxAttribute` (default raised to the highest target). Add `-IncludeCompanions -ViaInbox` (or `includeCompanions: true`) to give the same points, attribute targets, skill targets and perks to every companion hero as well as the main hero. |
+| Clan renown / tier | Native console only adds renown (`campaign.add_renown_to_clan`); it cannot set an exact renown value or jump tiers | `-RenownTarget <N>` sets the player clan's exact renown (0..10,000,000, up or down). `-ClanTier <T>` sets the clan to tier `T` (0..6) by setting renown to that tier's required renown. The game's own `ClanTierModel` recalculates the tier. Both levers are opt-in; skip them to play normal mechanics. |
 
 No installed game file is edited. Model wrappers live in the loaded BlacksmithGuild mod; console commands are native Bannerlord developer commands.
 
@@ -44,6 +45,13 @@ Run on the **campaign map** with town/inventory screens closed. The helper start
 # Influence and renown
 .\Grant-TbgTrainer.cmd -Influence 1000 -Renown 1000
 
+# Jump the player clan to a tier, or set exact renown (instant, hidden backend)
+.\Grant-TbgTrainer.cmd -ClanTier 6
+.\Grant-TbgTrainer.cmd -RenownTarget 2400
+
+# Persist the clan tier lever in the trainer config (off again with -DisableTrainer -ViaInbox)
+.\Grant-TbgTrainer.cmd -ClanTier 4 -ViaInbox
+
 # Add a specific troop or item (native console syntax after the command name)
 .\Grant-TbgTrainer.cmd -AddTroops "aserai_faris | 1" -AddItem "noble_horse_southern | null | 1"
 
@@ -63,6 +71,8 @@ Native path command mapping:
 - `-UnlockCraftingPieces` → `campaign.unlock_all_crafting_pieces`
 - `-Influence` → `campaign.add_influence <N>`
 - `-Renown` → `campaign.add_renown_to_clan <N>`
+- `-RenownTarget` → `tbg.set_clan_renown <N>` (hidden TBG backend command; sets exact player-clan renown and recalculates tier; use `-ClanTier` or `-RenownTarget`, not both; hidden backend only, not `-ShowConsole`)
+- `-ClanTier` → `tbg.set_clan_tier <T>` (hidden TBG backend command; sets player-clan renown to `GetRequiredRenownForTier(T)` so the tier becomes `T`, 0..6)
 - `-AddTroops` → `campaign.add_troops <TroopId> | <Count>` (Soldier/Gangster occupation; optional third party name)
 - `-AddPrisoners` → `campaign.add_prisoner <TroopId> | <Count>` (bandit occupation; recruit in the Party screen; `add_troops` rejects Bandit)
 - `-AddItem` → `campaign.add_item_to_player_party <ItemId> | <ModifierId> | <Amount>`
@@ -93,6 +103,9 @@ Skill aliases are accepted (`Smithing` maps to `Crafting`, `Two-Handed` to `TwoH
 # Combined grant
 .\Grant-TbgTrainer.cmd -Gold 1000000 -AttributePoints 100 -FocusPoints 100 -SkillLevels Trade=400,Crafting=400 -UnlockAllPerks -MaxSkillLevel 400 -ViaInbox
 
+# Apply points, attribute/skill targets and perks to the main hero and every companion
+.\Grant-TbgTrainer.cmd -AttributePoints 5 -FocusPoints 5 -SkillLevels Crafting=200 -Attributes Endurance=10 -IncludeCompanions -ViaInbox
+
 # Inspect current trainer state (read-only)
 .\Grant-TbgTrainer.cmd -Status
 
@@ -118,11 +131,16 @@ Config fields (`BlacksmithGuild_Trainer.json`):
   "gold": 0,
   "addAttributePoints": 0,
   "addFocusPoints": 0,
+  "renownTarget": -1,
+  "clanTier": -1,
   "unlockAllPerks": false,
+  "includeCompanions": false,
   "attributeTargets": { "Vigor": 20, "Endurance": 20 },
   "skillTargets": { "Trade": 500, "Crafting": 500 }
 }
 ```
+
+**In-game hotkey:** put `BlacksmithGuild_Trainer.json` in the Bannerlord folder, load the campaign map, and press **Ctrl+Alt+H**. The game runs `ApplyTrainerLevers` itself with no external command. Add `"includeCompanions": true` to include every companion. Model levers (caps, learning rate, food, party/inventory) also load on campaign start when the config is `enabled: true`.
 
 Rules:
 
@@ -131,9 +149,11 @@ Rules:
 - `foodConsumptionMultiplier`: `0..1000`; applies to the main party and player-clan leader parties; `0` pins daily consumption to the game minimum (`-0.01/day`), not a divide-by-zero.
 - `partySizeBonus` (`0..100000`) and `inventoryCapacityBonus` (`0..10000000`) apply to the main party only.
 - `unlockAllPerks`: sets every non-trash perk on the main hero. Vanilla `AfterLoad` clears perks whose required skill is above the hero's skill, so combine it with skill targets of at least 300 if you want them to persist through save/load.
+- `includeCompanions`: when true, additive points, attribute targets, skill targets and `unlockAllPerks` also apply to every companion hero (living, non-prisoner party or clan heroes). Gold still goes to the main hero only. `-IncludeCompanions` requires `-ViaInbox`.
 - `attributeTargets` / `skillTargets`: direct targets; unknown names fail the command and report in `BlacksmithGuild_Phase1.log` / `BlacksmithGuild_Status.json` under test `ApplyTrainerLevers`.
 - Additive grants (`gold`, `addAttributePoints`, `addFocusPoints`) are reset to 0 unless passed in the current `-ViaInbox` call, so saving model config does not accidentally re-grant gold.
-- `-DisableTrainer -ViaInbox` sets `enabled:false`, clears targets/grants, and trainer wrappers return vanilla behavior on the next tick/command.
+- `renownTarget` (`0..10000000`) and `clanTier` (`0..20`, validated against the game's `MinClanTier`/`MaxClanTier`) set the player clan's renown or tier when `ApplyTrainerLevers` runs; `-1` (default) leaves the lever off. `-ClanTier` takes priority if both are set in the config. Use one, not both, on the command line.
+- `-DisableTrainer -ViaInbox` sets `enabled:false`, clears targets/grants (including `renownTarget` and `clanTier`), and trainer wrappers return vanilla behavior on the next tick/command.
 - Model changes require a mod reload with the build that contains `ApplyTrainerLevers`; until then, use the native console path above. Reload only when the operator's restart gate allows it.
 
 ---

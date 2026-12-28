@@ -393,6 +393,28 @@ namespace BlacksmithGuild.DevTools
 
                     break;
 
+                case "Ctrl+Alt+P":
+                    if (result == DevCommandResult.Success)
+                    {
+                        InGameNotice.Success(ModDisplay.CompactLine(hotkeyLabel, "Point/skill grant applied. Check the receipt."));
+                    }
+                    else
+                    {
+                        InGameNotice.Fail(ModDisplay.CompactLine(hotkeyLabel, "FAILED: point/skill grant. Check BlacksmithGuild_PointsGrant.json."));
+                    }
+                    break;
+
+                case "Ctrl+Alt+H":
+                    if (result == DevCommandResult.Success)
+                    {
+                        InGameNotice.Success(ModDisplay.CompactLine(hotkeyLabel, "Trainer levers applied. Check the receipt."));
+                    }
+                    else
+                    {
+                        InGameNotice.Fail(ModDisplay.CompactLine(hotkeyLabel, $"FAILED: trainer levers. Check BlacksmithGuild_Trainer.json."));
+                    }
+                    break;
+
                 default:
                     if (result == DevCommandResult.Success)
                     {
@@ -496,6 +518,11 @@ namespace BlacksmithGuild.DevTools
             if (commandName == DevSaveService.SaveDevStartSaveNowCommand)
             {
                 return DevSaveService.LastFailReason ?? "dev save failed";
+            }
+
+            if (commandName == ReloadSaveService.PrepareReloadCloseNowCommand)
+            {
+                return ReloadSaveService.LastFailReason ?? "reload save/close failed";
             }
 
             if (commandName == CampaignRuntimeGovernor.RunCampaignGovernorCycleNowCommand ||
@@ -789,6 +816,10 @@ namespace BlacksmithGuild.DevTools
                         : DevCommandResult.Failed;
                 case SaveIdentityReportService.ReportSaveIdentityNowCommand:
                     return SaveIdentityReportService.ReportNow(payload, commandName)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Blocked;
+                case ReloadSaveService.PrepareReloadCloseNowCommand:
+                    return ReloadSaveService.PrepareNow(payload, commandName)
                         ? DevCommandResult.Success
                         : DevCommandResult.Blocked;
                 case EngineToggleAuthority.ShowEngineToggleStateCommand:

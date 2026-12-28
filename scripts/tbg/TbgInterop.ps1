@@ -27,7 +27,6 @@ $script:TbgInteropHoldDispositions = @(
     'HOLD_UNKNOWN_CONTRACT_OR_CONTEXT', 'HOLD_SAVE_NOT_VERIFIED', 'HOLD_RELOAD_SAVE_REQUIRED', 'HOLD_CLOSE_NOT_CONFIRMED', 'HOLD_OPERATOR_IN_PROGRESS'
 )
 
-. (Join-Path $PSScriptRoot 'TbgRestartAuthorization.ps1')
 $script:TbgInteropRepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 
 $script:TbgInteropHardDeniedPrimitives = @(
@@ -401,31 +400,25 @@ function Get-TbgHostEffectDecision {
             $decision.state = 'ALLOW_LAUNCH_ENTRYPOINT'; $decision.allowed = $true; $decision.exitCode = 0; return $decision
         }
         'RESTART_GAME' {
-            # The goal flag alone never authorizes a restart. A fresh, single-use operator
-            # restart authorization artifact must exist, and the operator must have saved.
-            if (-not ($GoalIncludesRestart -and $OperatorRestartAuthorized)) {
-                $decision.state = 'HOLD_RESTART_NOT_AUTHORIZED'; return $decision
-            }
-            if (-not $OperatorSaved) { $decision.state = 'HOLD_RELOAD_SAVE_REQUIRED'; return $decision }
+            # No human authorization file and no goal-set gate: save-verified and 3000 ms idle
+            # are the whole rule. The operator saved (or the verified save exists) and is idle.
             if (-not $OperatorIdle) { $decision.state = 'HOLD_OPERATOR_NOT_IDLE'; return $decision }
+            if (-not $OperatorSaved) { $decision.state = 'HOLD_RELOAD_SAVE_REQUIRED'; return $decision }
             $restartEntries = @('ForgeStop.cmd') + $script:TbgInteropRegisteredLaunchEntries
             if ($restartEntries -notcontains $entry) { $decision.state = 'HOLD_RESTART_ENTRYPOINT_REQUIRED'; return $decision }
             $decision.state = 'ALLOW_RESTART_LOAD_LATEST_MODS'; $decision.allowed = $true; $decision.exitCode = 0; return $decision
         }
         'RELOAD_MODS' {
-            if (-not ($GoalIncludesRestart -and $OperatorRestartAuthorized)) { $decision.state = 'HOLD_RESTART_NOT_AUTHORIZED'; return $decision }
-            if (-not $OperatorSaved) { $decision.state = 'HOLD_RELOAD_SAVE_REQUIRED'; return $decision }
             if (-not $OperatorIdle) { $decision.state = 'HOLD_OPERATOR_NOT_IDLE'; return $decision }
+            if (-not $OperatorSaved) { $decision.state = 'HOLD_RELOAD_SAVE_REQUIRED'; return $decision }
             $decision.state = 'ALLOW_RESTART_LOAD_LATEST_MODS'; $decision.allowed = $true; $decision.exitCode = 0; return $decision
         }
         'SAVE_VERIFIED_CLOSE' {
-            # Single bounded exception to the close/exit hard-deny: the registered ForgeReload.cmd
-            # lifecycle may close the game only after a fresh operator save is verified on disk.
-            # The caller-supplied goal flag is not authority: a fresh operator restart
-            # authorization artifact (Authorize-TbgRestart.cmd, human-only) is required.
-            if ($Lifecycle -ne 'restart-reload') { $decision.state = 'HOLD_RESTART_ENTRYPOINT_REQUIRED'; return $decision }
-            if ($EntryPoint -ne 'ForgeReload.cmd') { $decision.state = 'HOLD_RESTART_ENTRYPOINT_REQUIRED'; return $decision }
-            if (-not ($GoalIncludesRestart -and $OperatorRestartAuthorized)) { $decision.state = 'HOLD_RESTART_NOT_AUTHORIZED'; return $decision }
+            # Single bounded exception to the close/exit hard-deny, available in every lifecycle
+            # (restart and autonomous play). The registered ForgeReload.cmd entry may close only
+            # after a verified save, with 3000 ms operator input idle and a safe game screen.
+            # No human authorization file and no goal-set gate are required.
+            if ($entry -ne 'ForgeReload.cmd') { $decision.state = 'HOLD_RESTART_ENTRYPOINT_REQUIRED'; return $decision }
             if (-not $OperatorIdle) { $decision.state = 'HOLD_OPERATOR_NOT_IDLE'; return $decision }
             if (-not $OperatorSaved) { $decision.state = 'HOLD_RELOAD_SAVE_REQUIRED'; return $decision }
             $decision.state = 'ALLOW_SAVE_VERIFIED_CLOSE'; $decision.allowed = $true; $decision.exitCode = 0; return $decision
@@ -708,18 +701,13 @@ function Get-TbgInteropGateDecision {
         $extra['consoleRoute'] = 'TBG_CONSOLE_TRANSPORT_CLOSED_AFTER_COMMAND'
     }
 
-    # Operator restart authorization is read from the operator-only artifact, never from
-    # the request payload. An agent cannot authorize a restart by setting goalSet fields.
-    $restartAuth = Test-TbgOperatorRestartAuthorization -RepoRoot $script:TbgInteropRepoRoot
-    $restartAuthorized = ($restartAuth.valid -eq $true)
-    $hostDecision = Get-TbgHostEffectDecision -Lifecycle $lifecycle -Primitive $primitive -OperatorSaved $saved -OperatorIdle $idle -GoalIncludesRestart $restartGoal -OperatorRestartAuthorized $restartAuthorized -EntryPoint $entryPoint -EmergencyAuthority $emergency -OperatorConfirmed $operatorConfirmed -GameRunning $gameRunning
+    # Restart and save-verified close are gated by save verification, 3000 ms operator idle,
+    # and safe game activity only. There is no human authorization file and no goal-set gate.
+    $hostDecision = Get-TbgHostEffectDecision -Lifecycle $lifecycle -Primitive $primitive -OperatorSaved $saved -OperatorIdle $idle -EntryPoint $entryPoint -EmergencyAuthority $emergency -OperatorConfirmed $operatorConfirmed -GameRunning $gameRunning
     if ($hostDecision.classified) {
         $reasons = @()
         if (-not $hostDecision.allowed) {
             $reasons += "primitive $primitive is gated by the host-effect boundary ($($hostDecision.state))"
-            if ($primitive -in @('RESTART_GAME', 'RELOAD_MODS', 'SAVE_VERIFIED_CLOSE') -and -not ($restartGoal -and $restartAuthorized)) {
-                $reasons += "operator restart authorization: $($restartAuth.reason)"
-            }
         }
         return (New-TbgInteropGateDecision $lifecycle $primitive $hostDecision.state $hostDecision.exitCode $hostDecision.allowed $reasons $extra)
     }

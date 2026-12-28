@@ -218,6 +218,7 @@ namespace BlacksmithGuild.DevTools
             var grantPath = Path.Combine(BasePath.Name, PointsGrantFileName);
             int attributePoints;
             int focusPoints;
+            bool includeCompanions;
             Dictionary<string, int> skillTargetValues;
             try
             {
@@ -231,6 +232,7 @@ namespace BlacksmithGuild.DevTools
                 var raw = File.ReadAllText(grantPath);
                 attributePoints = ReadJsonInt(raw, "addAttributePoints");
                 focusPoints = ReadJsonInt(raw, "addFocusPoints");
+                includeCompanions = ReadJsonBool(raw, "includeCompanions");
                 skillTargetValues = ReadJsonIntMap(raw, "skillTargets");
             }
             catch (Exception ex)
@@ -271,85 +273,126 @@ namespace BlacksmithGuild.DevTools
                 resolvedSkillTargets.Add(new KeyValuePair<SkillObject, int>(skill, entry.Value));
             }
 
+            var targets = HeroProgressionDevTools.GetProgressionTargets(includeCompanions);
             var receiptLines = new List<string>();
-            var before = CharacterProgressionSnapshot.Capture(hero);
-            before.Log("Points before");
-            if ((attributePoints > 0 || focusPoints > 0) && (!before.UnspentAttributeAvailable || !before.UnspentFocusAvailable))
-            {
-                DebugLogger.Test("FAIL — unspent point snapshot unavailable.");
-                ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", "Unspent point snapshot unavailable");
-                return DevCommandResult.Failed;
-            }
-
-            if (attributePoints > 0 && !HeroProgressionDevTools.AddUnspentAttributePoints(hero, attributePoints))
-            {
-                DebugLogger.Test("FAIL — could not add unspent attribute points.");
-                ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", "Attribute point grant failed");
-                return DevCommandResult.Failed;
-            }
-
-            if (focusPoints > 0 && !HeroProgressionDevTools.AddUnspentFocusPoints(hero, focusPoints))
-            {
-                DebugLogger.Test("FAIL — could not add unspent focus points.");
-                ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", "Focus point grant failed");
-                return DevCommandResult.Failed;
-            }
-
             var selectedProfile = AutoCharacterBuildProfileRegistry.GetSelectedProfile();
-            foreach (var target in resolvedSkillTargets)
+            foreach (var targetHero in targets)
             {
-                var skill = target.Key;
-                var targetLevel = target.Value;
-                var beforeLevel = hero.GetSkillValue(skill);
-                if (!HeroProgressionDevTools.SetSkillLevel(hero, skill, targetLevel))
+                var isMainHero = targetHero == hero;
+                var heroLabel = isMainHero ? "main hero" : SafeHeroLabel(targetHero);
+                var linePrefix = isMainHero ? string.Empty : $"[{heroLabel}] ";
+                if (targetHero?.HeroDeveloper == null)
                 {
-                    DebugLogger.Test($"FAIL — could not set skill {skill.StringId} to {targetLevel} (before={beforeLevel}, after={hero.GetSkillValue(skill)}).");
-                    ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", $"Skill target failed: {skill.StringId}");
+                    DebugLogger.Test($"FAIL — HeroDeveloper unavailable for {heroLabel}.");
+                    ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", $"HeroDeveloper unavailable: {heroLabel}");
                     return DevCommandResult.Failed;
                 }
 
-                var afterLevel = hero.GetSkillValue(skill);
-                DebugLogger.Test($"Skill {skill.StringId}: {beforeLevel} -> {afterLevel} (target {targetLevel}).");
-                receiptLines.Add($"Skill {skill.StringId}: {beforeLevel} -> {afterLevel} (target {targetLevel})");
-                if (!HeroProgressionDevTools.EnsurePreferredPerks(hero, skill, afterLevel, selectedProfile?.Id))
+                var before = CharacterProgressionSnapshot.Capture(targetHero);
+                before.Log($"Points before ({heroLabel})");
+                if ((attributePoints > 0 || focusPoints > 0) && (!before.UnspentAttributeAvailable || !before.UnspentFocusAvailable))
                 {
-                    DebugLogger.Test($"WARN — perk preference conflict or unavailable for {skill.StringId} up to {afterLevel}; no alternative was forced.");
+                    DebugLogger.Test($"FAIL — unspent point snapshot unavailable for {heroLabel}.");
+                    ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", $"Unspent point snapshot unavailable: {heroLabel}");
+                    return DevCommandResult.Failed;
                 }
-            }
 
-            var after = CharacterProgressionSnapshot.Capture(hero);
-            after.Log("Points after");
-            var expectedAttributes = Math.Min(
-                HeroProgressionDevTools.MaxUnspentPoints,
-                before.UnspentAttributePoints + attributePoints);
-            var expectedFocus = Math.Min(
-                HeroProgressionDevTools.MaxUnspentPoints,
-                before.UnspentFocusPoints + focusPoints);
-            if (attributePoints > 0 && after.UnspentAttributePoints != expectedAttributes)
-            {
-                DebugLogger.Test($"FAIL — unspent attribute points after={after.UnspentAttributePoints}, expected={expectedAttributes}.");
-                ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", "Attribute point total mismatch");
-                return DevCommandResult.Failed;
-            }
+                if (attributePoints > 0 && !HeroProgressionDevTools.AddUnspentAttributePoints(targetHero, attributePoints))
+                {
+                    DebugLogger.Test($"FAIL — could not add unspent attribute points for {heroLabel}.");
+                    ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", $"Attribute point grant failed: {heroLabel}");
+                    return DevCommandResult.Failed;
+                }
 
-            if (focusPoints > 0 && after.UnspentFocusPoints != expectedFocus)
-            {
-                DebugLogger.Test($"FAIL — unspent focus points after={after.UnspentFocusPoints}, expected={expectedFocus}.");
-                ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", "Focus point total mismatch");
-                return DevCommandResult.Failed;
+                if (focusPoints > 0 && !HeroProgressionDevTools.AddUnspentFocusPoints(targetHero, focusPoints))
+                {
+                    DebugLogger.Test($"FAIL — could not add unspent focus points for {heroLabel}.");
+                    ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", $"Focus point grant failed: {heroLabel}");
+                    return DevCommandResult.Failed;
+                }
+
+                var heroReceiptLines = new List<string>();
+                foreach (var target in resolvedSkillTargets)
+                {
+                    var skill = target.Key;
+                    var targetLevel = target.Value;
+                    var beforeLevel = targetHero.GetSkillValue(skill);
+                    if (!HeroProgressionDevTools.SetSkillLevel(targetHero, skill, targetLevel))
+                    {
+                        DebugLogger.Test($"FAIL — could not set skill {skill.StringId} to {targetLevel} for {heroLabel} (before={beforeLevel}, after={targetHero.GetSkillValue(skill)}).");
+                        ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", $"Skill target failed: {skill.StringId} ({heroLabel})");
+                        return DevCommandResult.Failed;
+                    }
+
+                    var afterLevel = targetHero.GetSkillValue(skill);
+                    DebugLogger.Test($"{linePrefix}Skill {skill.StringId}: {beforeLevel} -> {afterLevel} (target {targetLevel}).");
+                    heroReceiptLines.Add($"{linePrefix}Skill {skill.StringId}: {beforeLevel} -> {afterLevel} (target {targetLevel})");
+                    if (!HeroProgressionDevTools.EnsurePreferredPerks(targetHero, skill, afterLevel, selectedProfile?.Id))
+                    {
+                        DebugLogger.Test($"WARN — perk preference conflict or unavailable for {skill.StringId} up to {afterLevel} ({heroLabel}); no alternative was forced.");
+                    }
+                }
+
+                var after = CharacterProgressionSnapshot.Capture(targetHero);
+                after.Log($"Points after ({heroLabel})");
+                var expectedAttributes = Math.Min(
+                    HeroProgressionDevTools.MaxUnspentPoints,
+                    before.UnspentAttributePoints + attributePoints);
+                var expectedFocus = Math.Min(
+                    HeroProgressionDevTools.MaxUnspentPoints,
+                    before.UnspentFocusPoints + focusPoints);
+                if (attributePoints > 0 && after.UnspentAttributePoints != expectedAttributes)
+                {
+                    DebugLogger.Test($"FAIL — unspent attribute points after={after.UnspentAttributePoints}, expected={expectedAttributes} for {heroLabel}.");
+                    ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", $"Attribute point total mismatch: {heroLabel}");
+                    return DevCommandResult.Failed;
+                }
+
+                if (focusPoints > 0 && after.UnspentFocusPoints != expectedFocus)
+                {
+                    DebugLogger.Test($"FAIL — unspent focus points after={after.UnspentFocusPoints}, expected={expectedFocus} for {heroLabel}.");
+                    ForgeStatus.SetTest(GrantProgressionPointsCommand, "FAIL", $"Focus point total mismatch: {heroLabel}");
+                    return DevCommandResult.Failed;
+                }
+
+                if (attributePoints > 0 || focusPoints > 0)
+                {
+                    receiptLines.Insert(0, $"{linePrefix}Points: attributes {before.UnspentAttributePoints} -> {after.UnspentAttributePoints} (+{attributePoints}), focus {before.UnspentFocusPoints} -> {after.UnspentFocusPoints} (+{focusPoints})");
+                }
+
+                receiptLines.InsertRange(0, heroReceiptLines);
             }
 
             DebugLogger.Test(
                 $"PASS — added attribute +{attributePoints}, focus +{focusPoints}, set {resolvedSkillTargets.Count} skill target(s) " +
+                $"on {targets.Count} hero(es) (companions={includeCompanions}) " +
                 $"(cap {HeroProgressionDevTools.MaxUnspentPoints:N0} per point pool, skill levels {HeroProgressionDevTools.MinSkillLevel}..{HeroProgressionDevTools.MaxSkillLevel}).");
-            if (attributePoints > 0 || focusPoints > 0)
-            {
-                receiptLines.Insert(0, $"Points: attributes {before.UnspentAttributePoints} -> {after.UnspentAttributePoints} (+{attributePoints}), focus {before.UnspentFocusPoints} -> {after.UnspentFocusPoints} (+{focusPoints})");
-            }
 
             NativeConsoleReceipt.EmitCert("PROGRESSION GRANT", GrantProgressionPointsCommand, receiptLines, passed: true);
             ForgeStatus.SetTest(GrantProgressionPointsCommand, "PASS");
             return DevCommandResult.Success;
+        }
+
+        private static string SafeHeroLabel(Hero hero)
+        {
+            try
+            {
+                var name = hero?.Name?.ToString();
+                return string.IsNullOrWhiteSpace(name) ? "companion" : name;
+            }
+            catch
+            {
+                return "companion";
+            }
+        }
+
+        private static bool ReadJsonBool(string raw, string name)
+        {
+            var match = Regex.Match(
+                raw ?? string.Empty,
+                "\"" + Regex.Escape(name) + "\"\\s*:\\s*(true|false)",
+                RegexOptions.IgnoreCase);
+            return match.Success && string.Equals(match.Groups[1].Value, "true", StringComparison.OrdinalIgnoreCase);
         }
 
         private static Dictionary<string, int> ReadJsonIntMap(string raw, string name)

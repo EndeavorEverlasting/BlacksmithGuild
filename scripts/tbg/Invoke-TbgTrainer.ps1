@@ -5,6 +5,8 @@ param(
     [int]$Gold = 0,
     [int]$Influence = 0,
     [int]$Renown = 0,
+    [int]$RenownTarget = -1,
+    [int]$ClanTier = -1,
     [int]$AttributePoints = 0,
     [int]$FocusPoints = 0,
     [int]$AllSkills = 0,
@@ -26,6 +28,7 @@ param(
     [int]$MaxAttribute = 0,
     [int]$MaxFocusPerSkill = 0,
     [switch]$DisableTrainer,
+    [switch]$IncludeCompanions,
     [switch]$ViaInbox,
     [switch]$Status,
     [switch]$ShowConsole,
@@ -165,6 +168,11 @@ function Assert-TbgNativeConsoleSurface {
 Assert-Range $Gold 0 100000000 'Gold'
 Assert-Range $Influence 0 1000000 'Influence'
 Assert-Range $Renown 0 1000000 'Renown'
+if ($PSBoundParameters.ContainsKey('RenownTarget')) { Assert-Range $RenownTarget 0 10000000 'RenownTarget' }
+if ($PSBoundParameters.ContainsKey('ClanTier')) { Assert-Range $ClanTier 0 20 'ClanTier' }
+if ($PSBoundParameters.ContainsKey('RenownTarget') -and $PSBoundParameters.ContainsKey('ClanTier')) {
+    throw 'Use -RenownTarget or -ClanTier, not both in the same call.'
+}
 Assert-Range $AttributePoints 0 1000000 'AttributePoints'
 Assert-Range $FocusPoints 0 1000000 'FocusPoints'
 Assert-Range $AllSkills 0 1000 'AllSkills'
@@ -178,7 +186,7 @@ if ($PSBoundParameters.ContainsKey('FoodConsumptionMultiplier')) { Assert-Range 
 
 $modelParamNames = @(
     'UnlockAllPerks', 'MaxSkillLevel', 'LearningRateMultiplier', 'FoodConsumptionMultiplier',
-    'PartySizeBonus', 'InventoryCapacityBonus', 'MaxAttribute', 'MaxFocusPerSkill', 'Attributes', 'DisableTrainer'
+    'PartySizeBonus', 'InventoryCapacityBonus', 'MaxAttribute', 'MaxFocusPerSkill', 'Attributes', 'DisableTrainer', 'IncludeCompanions'
 )
 $hasModelParams = $false
 foreach ($name in $modelParamNames) {
@@ -259,17 +267,21 @@ foreach ($entry in $AddPrisoners) {
     }
 }
 
-$nativeActionPresent = ($Gold -gt 0) -or ($Influence -gt 0) -or ($Renown -gt 0) -or
+$hasRenownTarget = $PSBoundParameters.ContainsKey('RenownTarget')
+$hasClanTier = $PSBoundParameters.ContainsKey('ClanTier')
+$hasClanTierLever = $hasRenownTarget -or $hasClanTier
+
+$nativeActionPresent = ($Gold -gt 0) -or ($Influence -gt 0) -or ($Renown -gt 0) -or $hasClanTierLever -or
     ($AttributePoints -gt 0) -or ($FocusPoints -gt 0) -or ($skillTargets.Count -gt 0) -or
     ($settlementFoodEntries.Count -gt 0) -or ($AddItem.Count -gt 0) -or ($AddTroops.Count -gt 0) -or ($AddPrisoners.Count -gt 0) -or
     $HealParty -or $CraftingMaterials -or $UnlockCraftingPieces
 
 $leverBound = $false
 foreach ($name in @(
-    'Gold', 'Influence', 'Renown', 'AttributePoints', 'FocusPoints', 'AllSkills', 'SkillLevels',
+    'Gold', 'Influence', 'Renown', 'RenownTarget', 'ClanTier', 'AttributePoints', 'FocusPoints', 'AllSkills', 'SkillLevels',
     'Attributes', 'SettlementFood', 'AddItem', 'AddTroops', 'AddPrisoners', 'HealParty', 'CraftingMaterials', 'UnlockCraftingPieces',
     'UnlockAllPerks', 'MaxSkillLevel', 'LearningRateMultiplier', 'FoodConsumptionMultiplier',
-    'PartySizeBonus', 'InventoryCapacityBonus', 'MaxAttribute', 'MaxFocusPerSkill', 'DisableTrainer'
+    'PartySizeBonus', 'InventoryCapacityBonus', 'MaxAttribute', 'MaxFocusPerSkill', 'DisableTrainer', 'IncludeCompanions'
 )) {
     if ($PSBoundParameters.ContainsKey($name)) { $leverBound = $true; break }
 }
@@ -291,7 +303,10 @@ if (-not $ViaInbox) {
         throw '-ShowConsole only applies to the native console path; -Status does not send commands.'
     }
     if ($hasModelParams) {
-        throw 'Model/stat/perk levers require -ViaInbox (BlacksmithGuild_Trainer.json + ApplyTrainerLevers). The native console path only handles gold, unspent points, skills up to 300, settlement food, healing, crafting materials/pieces, influence, and renown.'
+        throw 'Model/stat/perk levers require -ViaInbox (BlacksmithGuild_Trainer.json + ApplyTrainerLevers). The native console path only handles gold, unspent points, skills up to 300, settlement food, healing, crafting materials/pieces, influence, renown, clan renown target, and clan tier.'
+    }
+    if ($ShowConsole -and $hasClanTierLever) {
+        throw '-RenownTarget and -ClanTier run through the hidden TBG console backend only; do not combine them with -ShowConsole.'
     }
     if (-not $nativeActionPresent) {
         throw 'Specify a trainer lever. Examples: -AllSkills 250, -SkillLevels Trade=300, -Gold 1000000, -SettlementFood town_A1=5000, -HealParty, or use -ViaInbox for model levers. See Grant-TbgTrainer.cmd -DryRun for examples.'
@@ -323,6 +338,8 @@ if (-not $ViaInbox) {
     if ($UnlockCraftingPieces) { $commands.Add('campaign.unlock_all_crafting_pieces') }
     if ($Influence -gt 0) { $commands.Add("campaign.add_influence $Influence") }
     if ($Renown -gt 0) { $commands.Add("campaign.add_renown_to_clan $Renown") }
+    if ($hasRenownTarget) { $commands.Add("tbg.set_clan_renown $RenownTarget") }
+    if ($hasClanTier) { $commands.Add("tbg.set_clan_tier $ClanTier") }
 
     if ($DryRun) {
         Write-Host 'DryRun: native commands for the hidden TBG console backend, nothing sent (add -ShowConsole to force the visible RGL console):'
@@ -360,10 +377,10 @@ if (-not $leverBound) {
 }
 if ($DisableTrainer) {
     foreach ($name in @(
-        'Gold', 'Influence', 'Renown', 'AttributePoints', 'FocusPoints', 'AllSkills', 'SkillLevels',
+        'Gold', 'Influence', 'Renown', 'RenownTarget', 'ClanTier', 'AttributePoints', 'FocusPoints', 'AllSkills', 'SkillLevels',
         'Attributes', 'SettlementFood', 'AddItem', 'AddTroops', 'AddPrisoners', 'HealParty', 'CraftingMaterials', 'UnlockCraftingPieces',
         'UnlockAllPerks', 'MaxSkillLevel', 'LearningRateMultiplier', 'FoodConsumptionMultiplier',
-        'PartySizeBonus', 'InventoryCapacityBonus', 'MaxAttribute', 'MaxFocusPerSkill'
+        'PartySizeBonus', 'InventoryCapacityBonus', 'MaxAttribute', 'MaxFocusPerSkill', 'IncludeCompanions'
     )) {
         if ($PSBoundParameters.ContainsKey($name)) {
             throw '-DisableTrainer must be used alone (with -ViaInbox and optional -DryRun).'
@@ -383,7 +400,10 @@ $config = [ordered]@{
     gold = 0
     addAttributePoints = 0
     addFocusPoints = 0
+    renownTarget = -1
+    clanTier = -1
     unlockAllPerks = $false
+    includeCompanions = $false
     attributeTargets = [ordered]@{}
     skillTargets = [ordered]@{}
 }
@@ -419,7 +439,10 @@ if ($DisableTrainer) {
     $config.gold = 0
     $config.addAttributePoints = 0
     $config.addFocusPoints = 0
+    $config.renownTarget = -1
+    $config.clanTier = -1
     $config.unlockAllPerks = $false
+    $config.includeCompanions = $false
     $config.attributeTargets = [ordered]@{}
     $config.skillTargets = [ordered]@{}
 }
@@ -435,9 +458,12 @@ else {
 
     # One-shot additive grants are reset unless explicitly requested in this call.
     if ($PSBoundParameters.ContainsKey('Gold')) { $config.gold = $Gold } else { $config.gold = 0 }
+    if ($PSBoundParameters.ContainsKey('RenownTarget')) { $config.renownTarget = $RenownTarget; $config.clanTier = -1 }
+    elseif ($PSBoundParameters.ContainsKey('ClanTier')) { $config.clanTier = $ClanTier; $config.renownTarget = -1 }
     if ($PSBoundParameters.ContainsKey('AttributePoints')) { $config.addAttributePoints = $AttributePoints } else { $config.addAttributePoints = 0 }
     if ($PSBoundParameters.ContainsKey('FocusPoints')) { $config.addFocusPoints = $FocusPoints } else { $config.addFocusPoints = 0 }
     if ($PSBoundParameters.ContainsKey('UnlockAllPerks')) { $config.unlockAllPerks = [bool]$UnlockAllPerks } else { $config.unlockAllPerks = $false }
+    if ($PSBoundParameters.ContainsKey('IncludeCompanions')) { $config.includeCompanions = [bool]$IncludeCompanions } else { $config.includeCompanions = $false }
 
     foreach ($attribute in $attributeTargets.Keys) {
         $config.attributeTargets[$attribute] = $attributeTargets[$attribute]

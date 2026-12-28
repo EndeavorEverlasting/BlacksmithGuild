@@ -4,6 +4,8 @@ param(
     [Parameter(Position = 0)][string]$To = '',
     [switch]$List,
     [switch]$Back,
+    [switch]$Cursor,
+    [switch]$ProbeCursor,
     [switch]$SkipSaveBackup,
     [switch]$DryRun
 )
@@ -19,6 +21,7 @@ $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $bannerlordRoot = Get-BannerlordRootFromRepo -RepoRoot $repoRoot
 $resultFileName = 'BlacksmithGuild_TeleportResult.json'
 $listFileName = 'BlacksmithGuild_Settlements.json'
+$cursorTargetFileName = 'BlacksmithGuild_CursorTarget.json'
 
 function Get-TbgTeleportStatus {
     $statusPath = Find-NewestExistingPath -Candidates (Get-StatusJsonCandidates -BannerlordRoot $bannerlordRoot) `
@@ -162,11 +165,49 @@ function Show-TbgTeleportResult {
     }
 }
 
-if ($List -and $Back) {
-    throw 'Use -List or -Back, not both.'
+function Show-TbgCursorTarget {
+    $cursorPath = Get-TbgTeleportArtifactPath -FileName $cursorTargetFileName
+    if (-not $cursorPath -or -not (Test-Path -LiteralPath $cursorPath)) {
+        Write-Host "Cursor target report not found: $cursorTargetFileName" -ForegroundColor Yellow
+        return
+    }
+    try {
+        $report = Get-Content -LiteralPath $cursorPath -Raw | ConvertFrom-Json
+        $color = if ([string]$report.status -eq 'Ok') { 'Green' } else { 'Yellow' }
+        Write-Host ("Cursor target: status={0} kind={1} traversable={2} target={3} ({4})" -f $report.status, $report.kind, $report.traversable, $report.targetName, $report.targetId) -ForegroundColor $color
+        Write-Host ("  detail: {0}" -f $report.detail)
+        Write-Host "Report: $cursorPath" -ForegroundColor Cyan
+    }
+    catch {
+        Write-Host "Could not read cursor target report: $($_.Exception.Message)" -ForegroundColor Yellow
+    }
+}
+
+$modeCount = 0
+foreach ($flag in @($List, $Back, $Cursor, $ProbeCursor)) { if ($flag) { $modeCount++ } }
+if ($modeCount -gt 1) {
+    throw 'Use only one of -List, -Back, -Cursor, or -ProbeCursor.'
+}
+if ($ProbeCursor -and -not [string]::IsNullOrWhiteSpace($To)) {
+    throw 'Use -ProbeCursor alone; it takes no target.'
 }
 
 Assert-TbgTeleportSurface
+
+if ($ProbeCursor) {
+    if ($DryRun) {
+        Write-Host 'DryRun: would run tbg.cursor_target through the hidden TBG console backend (read-only; nothing sent).'
+        return
+    }
+    $null = Wait-TbgOperatorIdleForGameEffect -Purpose 'cursor_target'
+    $null = Send-TbgNativeConsoleBackend -Commands @('tbg.cursor_target') -Source 'Invoke-TbgTeleport.ps1' -BannerlordRoot $bannerlordRoot -RepoRoot $repoRoot
+    Show-TbgCursorTarget
+    return
+}
+
+if ($Cursor -and -not [string]::IsNullOrWhiteSpace($To)) {
+    throw 'Use -Cursor alone or -To alone, not both.'
+}
 
 if ($List) {
     if ($DryRun) {
@@ -185,6 +226,21 @@ if ($List) {
         Write-Host ("  {0,-12} {1,-34} {2}" -f $entry.type, $entry.name, $entry.id)
     }
     Write-Host "Report: $listPath" -ForegroundColor Cyan
+    return
+}
+
+if ($Cursor) {
+    if ($DryRun) {
+        Write-Host 'DryRun: would send hidden TBG console command: tbg.teleport_cursor (nothing sent).'
+        return
+    }
+    Backup-TbgSavesBeforeTeleport
+    $null = Wait-TbgOperatorIdleForGameEffect -Purpose 'teleport_cursor'
+    $null = Send-TbgNativeConsoleBackend -Commands @('tbg.teleport_cursor') -Source 'Invoke-TbgTeleport.ps1' -BannerlordRoot $bannerlordRoot -RepoRoot $repoRoot
+    Show-TbgTeleportResult
+    Write-Host 'Save impact: yes - moved the player party on the campaign map.'
+    Write-Host 'Quick-save and autosave will store the new position. To undo before saving, run Teleport-Tbg.cmd -Back.'
+    Write-Host 'Save in game to keep the new position.'
     return
 }
 

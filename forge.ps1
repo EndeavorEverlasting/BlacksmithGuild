@@ -93,6 +93,13 @@ if ($Command -or $Certify -or $CertifyProgression) {
         Invoke-ForgeProgressionCertification -BannerlordRoot $bannerlordRoot -TimeoutSec $TimeoutSec
         return
     }
+    if ($Command) {
+        switch ($Command.Trim().ToLowerInvariant()) {
+            'suitors' { $Command = 'AnalyzeMarriageCandidates' }
+            'tbg suitors' { $Command = 'AnalyzeMarriageCandidates' }
+            'tbg.suitors' { $Command = 'AnalyzeMarriageCandidates' }
+        }
+    }
     try {
         Send-ForgeCommand -CommandName $Command -BannerlordRoot $bannerlordRoot -Wait:$Wait `
             -CommandId $CommandId -RunId $RunId -CorrelationId $CorrelationId `

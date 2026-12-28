@@ -63,14 +63,14 @@ Require-Match 'doc requires the mod to be loaded' $doc 'BLOCKED_MOD_NOT_ENABLED'
 Require-Match 'doc requires one game at a time' $doc 'BLOCKED_GAME_RUNNING'
 Require-Match 'doc forbids manual tedium' $doc 'No manual tedium'
 Require-Match 'doc points to live-game computer-use governance' $doc 'live-game-computer-use\.md'
-Require-Match 'doc states the restart gate hold state' $doc 'HOLD_RESTART_NOT_AUTHORIZED'
-Require-Match 'doc states the saved idle goal-set restart gate' $doc 'operator has saved[\s\S]*operator is idle[\s\S]*goal set includes restart'
+Require-Match 'doc states the save-verified close hold states' $doc 'HOLD_OPERATOR_NOT_IDLE'
+Require-Match 'doc states the idle safe verified-save rule' $doc 'when the operator is idle for 3000 ms, the game is on a safe screen, and a save is verified'
 Require-Match 'doc allows governed computer use inside an existing game' $doc 'computer use inside an existing game'
 Require-Match 'doc names save-verified close through ForgeReload' $doc 'SAVE_VERIFIED_CLOSE'
-Require-Match 'doc names human-only Authorize-TbgRestart' $doc 'Authorize-TbgRestart\.cmd'
-Require-Match 'doc states -GoalIncludesRestart never authorizes by itself' $doc 'never authorizes a restart or close'
-Require-Match 'doc forbids agents writing the restart authorization file' $doc 'must never create, edit, or delete'
-Require-Match 'doc forbids AI-authored save for close' $doc 'never creates or accepts an AI-authored save'
+Require-Match 'doc names no human authorization file and no goal-set gate' $doc 'no human authorization file and no goal-set gate'
+Require-Match 'doc names the mod auto-save fallback' $doc 'TBG_AI_AUTHORED_Reload_'
+if ($null -ne $doc -and $doc -match 'Authorize-TbgRestart') { Add-Failure 'doc still requires human restart authorization' } else { Add-Pass 'doc retires human restart authorization' }
+if ($null -ne $doc -and $doc -match 'goal set includes restart') { Add-Failure 'doc still has the goal-set restart gate' } else { Add-Pass 'doc drops the goal-set gate' }
 
 if ($contract) {
     if ($contract.schema -eq 'tbg.execution-entry-points.contract.v1') { Add-Pass 'contract schema' } else { Add-Failure 'contract schema' }
@@ -89,17 +89,17 @@ if ($contract) {
     )
     if (@($contract.forbiddenScope) -contains 'driving the game UI with computer use') { Add-Failure 'contract allows governed computer use in a live game' }
     else { Add-Pass 'contract allows governed computer use in a live game' }
-    if ($contract.restartGate.requiresAll -eq $true -and [string]$contract.restartGate.holdState -eq 'HOLD_RESTART_NOT_AUTHORIZED') { Add-Pass 'contract restart gate requires all preconditions' }
-    else { Add-Failure 'contract restart gate requires all preconditions' }
+    if ($contract.restartGate.requiresAll -eq $true -and $contract.restartGate.noGoalSetGate -eq $true -and $contract.restartGate.noHumanAuthorizationFile -eq $true) { Add-Pass 'contract restart gate requires idle, safe screen, and verified save with no goal or auth gate' }
+    else { Add-Failure 'contract restart gate requires idle, safe screen, and verified save with no goal or auth gate' }
     if ($null -ne $contract.saveVerifiedClose -and [string]$contract.saveVerifiedClose.primitive -eq 'SAVE_VERIFIED_CLOSE' -and [string]$contract.saveVerifiedClose.entryPoint -eq 'ForgeReload.cmd') { Add-Pass 'contract binds save-verified close to ForgeReload' }
     else { Add-Failure 'contract binds save-verified close to ForgeReload' }
-    if ($null -ne $contract.saveVerifiedClose -and [string]$contract.saveVerifiedClose.rule -match 'Authorize-TbgRestart\.cmd' -and [string]$contract.saveVerifiedClose.rule -match 'non-AI-authored') { Add-Pass 'contract save-verified close requires operator authorization and operator save' }
-    else { Add-Failure 'contract save-verified close requires operator authorization and operator save' }
-    Require-Values 'contract restart gate preconditions' @($contract.restartGate.preconditions) @('operator has saved', 'operator is idle', 'goal set includes restart', 'fresh operator restart authorization from human-only Authorize-TbgRestart.cmd; -GoalIncludesRestart alone never authorizes')
+    if ($null -ne $contract.saveVerifiedClose -and [string]$contract.saveVerifiedClose.rule -match '3000 ms' -and [string]$contract.saveVerifiedClose.rule -match 'TBG_AI_AUTHORED_Reload_' -and [string]$contract.saveVerifiedClose.rule -match 'no human authorization file') { Add-Pass 'contract save-verified close requires idle and verified save' }
+    else { Add-Failure 'contract save-verified close requires idle and verified save' }
+    Require-Values 'contract restart gate preconditions' @($contract.restartGate.preconditions) @('operator input is idle for 3000 ms', 'game status is a safe activity', 'a save is verified on disk (fresh operator save or mod auto-save TBG_AI_AUTHORED_Reload_*)')
 }
 
 Require-Match 'AGENTS points to live-game computer-use governance' $agents 'live-game-computer-use\.md'
-Require-Match 'AGENTS states the restart gate hold state' $agents 'HOLD_RESTART_NOT_AUTHORIZED'
+Require-Match 'AGENTS states the 3000 ms idle verified-save rule' $agents 'operator is idle for 3000 ms'
 if ($null -eq $agents) { }
 elseif ($agents -match 'never drive the launcher or character creation by computer use') { Add-Failure 'AGENTS no longer bans computer use in a live game' }
 else { Add-Pass 'AGENTS no longer bans computer use in a live game' }
@@ -117,10 +117,16 @@ if ($reloadScript) {
 }
 if ($closeLib) {
     Require-Match 'close library defines operator-approved close decision' $closeLib 'function Get-TbgOperatorApprovedCloseDecision'
-    Require-Match 'close library reads restart authorization' $closeLib 'Test-TbgOperatorRestartAuthorization'
+    Require-Match 'close library requires verified save and 3000 ms idle' $closeLib 'verified save, 3000 ms operator idle, and safe activity'
     Require-Match 'close library defines graceful window close' $closeLib 'function Close-TbgOperatorApprovedGameWindow'
     Require-Match 'close library uses CloseMainWindow' $closeLib 'CloseMainWindow'
+    if ($closeLib -match 'Test-TbgOperatorRestartAuthorization|Authorize-TbgRestart') { Add-Failure 'close library still reads human restart authorization' } else { Add-Pass 'close library reads no human restart authorization' }
     if ($closeLib -match 'Stop-Process|taskkill') { Add-Failure 'close library contains a force kill' } else { Add-Pass 'close library has no force kill' }
+}
+if ($reloadScript) {
+    Require-Match 'reload script asks the mod to auto-save before clean quit' $reloadScript 'PrepareReloadCloseNow'
+    Require-Match 'reload script accepts the mod auto-save fallback' $reloadScript 'TBG_AI_AUTHORED_Reload_'
+    if ($reloadScript -match 'Test-TbgOperatorRestartAuthorization|Authorize-TbgRestart') { Add-Failure 'reload script still requires human restart authorization' } else { Add-Pass 'reload script requires no human restart authorization' }
 }
 
 Require-Match 'AGENTS points to execution entry points' $agents 'execution-entry-points\.md'

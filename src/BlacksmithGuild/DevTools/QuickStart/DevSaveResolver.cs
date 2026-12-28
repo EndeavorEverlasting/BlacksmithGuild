@@ -44,7 +44,8 @@ namespace BlacksmithGuild.DevTools.QuickStart
                         info != null
                         && !string.IsNullOrEmpty(info.Name)
                         && IsDisposableSaveName(info.Name))
-                    .OrderByDescending(info => IsAiAuthoredSaveName(info.Name))
+                    .OrderByDescending(info => GetSaveWriteTimeUtc(info.Name))
+                    .ThenByDescending(info => IsAiAuthoredSaveName(info.Name))
                     .ThenByDescending(info => info.Name, StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
@@ -52,7 +53,8 @@ namespace BlacksmithGuild.DevTools.QuickStart
                 {
                     var names = MBSaveLoad.GetSaveFileNames()
                         ?.Where(IsDisposableSaveName)
-                        .OrderByDescending(name => IsAiAuthoredSaveName(name))
+                        .OrderByDescending(name => GetSaveWriteTimeUtc(name))
+                        .ThenByDescending(name => IsAiAuthoredSaveName(name))
                         .ThenByDescending(name => name, StringComparer.OrdinalIgnoreCase)
                         .ToList();
 
@@ -87,7 +89,18 @@ namespace BlacksmithGuild.DevTools.QuickStart
                         && IsDisposableSaveName(info.Name))
                     .ToList();
                 var aiCandidates = allCandidates.Where(info => IsAiAuthoredSaveName(info.Name)).ToList();
-                var candidates = aiCandidates.Count > 0 ? aiCandidates : allCandidates;
+                if (aiCandidates.Count > 0)
+                {
+                    // Continue always resumes the newest AI-authored save (by write time, then name).
+                    // Human saves are never candidates; legacy DevStart saves are used only when no AI-authored save exists.
+                    saveInfo = aiCandidates
+                        .OrderByDescending(info => GetSaveWriteTimeUtc(info.Name))
+                        .ThenByDescending(info => info.Name, StringComparer.OrdinalIgnoreCase)
+                        .FirstOrDefault();
+                    return saveInfo != null;
+                }
+
+                var candidates = allCandidates;
 
                 if (candidates.Count > 1)
                 {
@@ -109,9 +122,17 @@ namespace BlacksmithGuild.DevTools.QuickStart
                 var aiNames = allNames == null
                     ? null
                     : allNames.Where(IsAiAuthoredSaveName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                var names = aiNames != null && aiNames.Count > 0
-                    ? aiNames
-                    : allNames?.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (aiNames != null && aiNames.Count > 0)
+                {
+                    var newestName = aiNames
+                        .OrderByDescending(name => GetSaveWriteTimeUtc(name))
+                        .ThenByDescending(name => name, StringComparer.OrdinalIgnoreCase)
+                        .FirstOrDefault();
+                    saveInfo = string.IsNullOrWhiteSpace(newestName) ? null : MBSaveLoad.GetSaveFileWithName(newestName);
+                    return saveInfo != null;
+                }
+
+                var names = allNames?.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
                 if (names == null || names.Count != 1)
                 {
@@ -138,9 +159,49 @@ namespace BlacksmithGuild.DevTools.QuickStart
         public static bool IsDisposableSaveName(string saveName)
         {
             return !string.IsNullOrWhiteSpace(saveName)
-                && (saveName.StartsWith(DevSavePrefix, StringComparison.OrdinalIgnoreCase)
+                && (IsAiAuthoredSaveName(saveName)
+                    || saveName.StartsWith(DevSavePrefix, StringComparison.OrdinalIgnoreCase)
                     || saveName.StartsWith(LegacyDevSavePrefix, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(saveName, LegacyDevSaveName, StringComparison.OrdinalIgnoreCase));
+        }
+
+        public static DateTime GetSaveWriteTimeUtc(string saveName)
+        {
+            try
+            {
+                var normalized = (saveName ?? string.Empty).Trim();
+                if (normalized.Length == 0)
+                {
+                    return DateTime.MinValue;
+                }
+
+                if (normalized.EndsWith(".sav", StringComparison.OrdinalIgnoreCase))
+                {
+                    normalized = normalized.Substring(0, normalized.Length - 4);
+                }
+
+                var root = System.IO.Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                    "Mount and Blade II Bannerlord",
+                    "Game Saves");
+                var direct = System.IO.Path.Combine(root, normalized + ".sav");
+                if (System.IO.File.Exists(direct))
+                {
+                    return System.IO.File.GetLastWriteTimeUtc(direct);
+                }
+
+                var baseName = System.IO.Path.GetFileName(normalized);
+                var native = System.IO.Path.Combine(root, "Native", baseName + ".sav");
+                if (System.IO.File.Exists(native))
+                {
+                    return System.IO.File.GetLastWriteTimeUtc(native);
+                }
+            }
+            catch
+            {
+            }
+
+            return DateTime.MinValue;
         }
     }
 }

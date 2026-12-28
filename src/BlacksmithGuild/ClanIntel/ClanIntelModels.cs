@@ -102,18 +102,41 @@ namespace BlacksmithGuild.ClanIntel
         public string Category { get; set; }
         public string Culture { get; set; }
         public string Clan { get; set; }
+        public string Faction { get; set; }
+        public string Settlement { get; set; }
+        public string Location { get; set; }
+        public int? Age { get; set; }
+        public int? ClanTier { get; set; }
+        public string ClanRole { get; set; }
+        public int? Relation { get; set; }
+        public bool? AtWarWithPlayerFaction { get; set; }
         public float? Distance { get; set; }
         public string RouteSafety { get; set; }
         public string PoliticalValue { get; set; }
         public string SkillsValue { get; set; }
         public bool? CourtshipAvailable { get; set; }
         public string RecommendedAction { get; set; }
+        public List<string> Reasons { get; set; } = new List<string>();
         public List<string> Warnings { get; set; } = new List<string>();
+        public Dictionary<string, int> Traits { get; set; } = new Dictionary<string, int>();
+        public int GoodTraitCount { get; set; }
+        public int StrengthenedTraitCount { get; set; }
+        public int BadTraitCount { get; set; }
+        public Dictionary<string, int> Skills { get; set; } = new Dictionary<string, int>();
+        public int SkillTotal { get; set; }
+        public int SkillMax { get; set; }
+        public int SkillTopCount { get; set; }
+        public float SkillAverage { get; set; }
+        public string TopSkills { get; set; }
+        public string ClanRisk { get; set; }
+        public List<string> ClanRiskReasons { get; set; } = new List<string>();
         public float Score { get; set; }
     }
 
     public sealed class MarriageCandidatesReport : ClanIntelEnvelope
     {
+        public int AliveHeroCount { get; set; }
+        public int EligibleHeroCount { get; set; }
         public List<MarriageCandidateEntry> Candidates { get; set; } = new List<MarriageCandidateEntry>();
         public MarriageCandidateEntry TopCandidate { get; set; }
     }
