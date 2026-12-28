@@ -117,6 +117,17 @@
       <label for="preferredSettlement">Preferred settlement id</label>
       <input id="preferredSettlement" type="text" maxlength="80" placeholder="town_A1">
       <div class="actions"><button class="gold" onclick="saveSettings()">Save settings</button></div>
+
+      <div class="rule" style="margin-top:16px">========== game screen ==========</div>
+      <label for="gameScreen">Screen for Bannerlord</label>
+      <select id="gameScreen"><option value="">Loading screens…</option></select>
+      <p class="muted small" id="gameScreenHint">Pick the screen by position and name. Windows screen numbers can differ from the game's monitor numbers.</p>
+      <div class="actions">
+        <button id="applyGameScreenBtn" class="gold" onclick="applyGameScreen(false)">Set Bannerlord screen</button>
+        <button id="previewGameScreenBtn" class="ghost" onclick="applyGameScreen(true)">Preview only</button>
+        <button class="ghost" onclick="loadState()">Refresh screens</button>
+      </div>
+      <pre class="output" id="gameScreenOutput">Waiting for an action.</pre>
     </section>
 
     <section class="card" style="margin-top:18px">
@@ -189,6 +200,17 @@
           <input id="trainerFood" type="text" placeholder="town_A1=5000">
         </div>
       </div>
+      <div class="row3">
+        <div>
+          <label for="clanTier">Set clan tier (-1 = off)</label>
+          <input id="clanTier" type="number" min="-1" max="20" step="1" value="-1">
+        </div>
+        <div>
+          <label for="renownTarget">Set clan renown to (-1 = off)</label>
+          <input id="renownTarget" type="number" min="-1" max="10000000" step="1" value="-1">
+        </div>
+      </div>
+      <p class="muted small">Clan tier and renown are opt-in: leave both at -1 to play normal Bannerlord mechanics. Enter a tier (0..6) to jump to it, or a renown target to set the exact renown. Use one, not both.</p>
       <label class="checkline"><input id="healParty" type="checkbox"> Heal party</label>
       <label class="checkline"><input id="craftingPieces" type="checkbox"> Add crafting materials + unlock all crafting pieces</label>
       <div class="actions">
@@ -249,6 +271,7 @@ function renderState() {
   $('defaultSkillTargets').value = s.defaultSkillTargets || '';
   $('defaultGoldTarget').value = s.defaultGoldTarget || 0;
   $('preferredSettlement').value = s.preferredSettlement || '';
+  renderGameScreen(s);
   if (!$('pointsSkills').value) $('pointsSkills').value = s.defaultSkillTargets || '';
   if (!$('trainerSkills').value) $('trainerSkills').value = s.defaultSkillTargets || '';
   if (!Number($('goldTarget').value)) $('goldTarget').value = s.defaultGoldTarget || 0;
@@ -298,6 +321,45 @@ async function loadState() {
   renderState();
 }
 
+function renderGameScreen(s) {
+  const d = state.display || {};
+  const screens = d.screens || [];
+  const cur = d.currentTarget || {};
+  const cfg = d.engineConfig || {};
+  const select = $('gameScreen');
+  const wanted = s.preferredGameScreen && screens.some(x => x.deviceName === s.preferredGameScreen)
+    ? s.preferredGameScreen
+    : (cur.deviceName || (screens[0] && screens[0].deviceName) || '');
+  select.innerHTML = screens.length
+    ? screens.map(x => {
+        const text = x.positionLabel + ' — ' + x.model + ' — ' + x.width + 'x' + x.height + ' — game adapter ' + x.adapterIndex + ' monitor ' + x.monitorIndex + (x.primary ? ' — Windows main screen' : '');
+        return '<option value="' + esc(x.deviceName) + '"' + (x.deviceName === wanted ? ' selected' : '') + '>' + esc(text) + '</option>';
+      }).join('')
+    : '<option value="">No active screens found</option>';
+  const running = !!d.gameRunning;
+  let hint = '';
+  if (d.configExists === false) {
+    hint = 'Bannerlord engine_config.txt was not found at ' + (d.configPath || 'unknown') + '. Start Bannerlord once and exit normally to create it.';
+  } else if (cur.deviceName) {
+    hint = 'Bannerlord now uses adapter ' + cfg.graphicsAdapter + ', monitor ' + cfg.selectedMonitor + ' (' + cur.label + '). Windows screen numbers can differ from the game monitor numbers. Pick by position and name.';
+  } else {
+    hint = 'Bannerlord now uses adapter ' + cfg.graphicsAdapter + ', monitor ' + cfg.selectedMonitor + ', which does not match an active screen. Pick a screen from the list.';
+  }
+  if (running) hint += ' Bannerlord is running. Close the game before you set a new screen.';
+  $('gameScreenHint').textContent = hint;
+  $('applyGameScreenBtn').disabled = running || !screens.length;
+  $('previewGameScreenBtn').disabled = running || !screens.length;
+}
+
+async function applyGameScreen(dryRun) {
+  const deviceName = $('gameScreen').value;
+  if (!deviceName) { $('gameScreenOutput').textContent = 'Select a screen first.'; return; }
+  $('gameScreenOutput').textContent = dryRun ? 'Checking…' : 'Setting game screen…';
+  const result = await api('/api/display/apply', 'POST', { deviceName, dryRun });
+  showOutput('gameScreenOutput', result);
+  if (!dryRun && result.ok) await loadState();
+}
+
 async function saveProfile() {
   const body = { displayName: $('profileName').value, archetype: $('profileArchetype').value, culture: $('profileCulture').value };
   const result = await api('/api/profile', 'POST', body);
@@ -336,6 +398,8 @@ async function sendTrainer(dryRun) {
   $('trainerOutput').textContent = 'Sending…';
   const body = {
     gold: num('goldGrant'),
+    renownTarget: num('renownTarget'),
+    clanTier: num('clanTier'),
     attributePoints: num('trainerAttr'),
     focusPoints: num('trainerFocus'),
     skillLevels: $('trainerSkills').value,

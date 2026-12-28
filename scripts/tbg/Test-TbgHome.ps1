@@ -27,8 +27,9 @@ function Assert-Throws([string]$Label, [scriptblock]$Action, [string]$Pattern = 
 }
 
 $tempHome = Join-Path ([IO.Path]::GetTempPath()) ('tbg-home-test-' + [guid]::NewGuid().ToString('N'))
-$previousHome = $env:TBG_HOME_DIR
-$serverProcess = $null
+    $previousHome = $env:TBG_HOME_DIR
+    $previousEngineConfigPath = $env:TBG_ENGINE_CONFIG_PATH
+    $serverProcess = $null
 $resultDir = Join-Path $repoRoot 'artifacts/latest/tbg-home'
 $resultPath = Join-Path $resultDir 'tbg-home-native-console.result.json'
 $testServerPort = Get-Random -Minimum 18700 -Maximum 19700
@@ -37,6 +38,7 @@ try {
     New-Item -ItemType Directory -Force -Path $tempHome | Out-Null
     $env:TBG_HOME_DIR = $tempHome
     . $storePath
+    . (Join-Path $repoRoot 'scripts/tbg/TbgDisplaySettings.ps1')
 
     $paths = Initialize-TbgHomeStore
     Assert-True 'home root uses TBG_HOME_DIR override' ($paths.root -eq $tempHome) $paths.root
@@ -56,8 +58,13 @@ try {
         defaultSkillTargets = 'Steward=25,Trade=300'
         defaultGoldTarget = 1056046
         preferredSettlement = 'town_A1'
+        preferredGameScreen = '\\.\DISPLAY2'
     }
     Assert-True 'settings save skill defaults' ($settings.defaultSkillTargets -eq 'Steward=25,Trade=300') $settings.defaultSkillTargets
+    Assert-True 'settings save preferred game screen' ($settings.preferredGameScreen -eq '\\.\DISPLAY2') $settings.preferredGameScreen
+    $settings2 = Save-TbgHomeSettings -Body @{ keepGameFocused = $false }
+    Assert-True 'settings keep preferred game screen when other settings save' ($settings2.preferredGameScreen -eq '\\.\DISPLAY2') $settings2.preferredGameScreen
+    Assert-Throws 'unsafe game screen value is rejected' { Save-TbgHomeSettings -Body @{ preferredGameScreen = 'not-a-screen' } } 'preferredGameScreen must be'
     Assert-True 'settings save gold target' ($settings.defaultGoldTarget -eq 1056046) ([string]$settings.defaultGoldTarget)
     Assert-True 'settings do not expose a pinned RGL console receipt option' ($null -eq $settings.PSObject.Properties['pinNativeConsoleReceipt']) ''
     Assert-Throws 'invalid skill default is rejected' { Save-TbgHomeSettings -Body @{ defaultSkillTargets = 'Steward=zero' } } 'Invalid defaultSkillTargets'
@@ -73,6 +80,36 @@ try {
     $state = Get-TbgHomeState
     Assert-True 'state exposes profile, settings, receipts, live' ($state.schema -eq 'tbg.home.state.v1' -and $state.profile.displayName -eq 'Bazaar Quartermaster' -and $state.settings.defaultGoldTarget -eq 1056046 -and $state.receipts.Count -eq 2 -and $null -ne $state.live) ''
 
+    # Display bridge: fixtures mirror the operator layout (left primary, middle target, right 720p TV).
+    $fixtureTopology = @'
+{"adapters":[{"index":0,"name":"Test GPU","outputs":[
+  {"index":0,"deviceName":"\\\\.\\DISPLAY51","x":0,"y":0,"width":1920,"height":1080,"attached":true,"rotation":1,"monitorId":"","monitorDescription":"Left Monitor"},
+  {"index":1,"deviceName":"\\\\.\\DISPLAY1","x":3840,"y":0,"width":1280,"height":720,"attached":true,"rotation":1,"monitorId":"","monitorDescription":"Small TV"},
+  {"index":2,"deviceName":"\\\\.\\DISPLAY2","x":1920,"y":0,"width":1920,"height":1080,"attached":true,"rotation":1,"monitorId":"","monitorDescription":"Middle Monitor"}
+]}]}
+'@
+    $fixtureTopo = Get-TbgDisplayTopology -TopologyJson $fixtureTopology
+    $tempEngineConfig = Join-Path $tempHome 'engine_config.txt'
+    $engineText = "graphics_adapter = 0`r`ncheat_mode = 1`r`ndisplay_width = 1920`r`ndisplay_height = 1080`r`ndisplay_mode = 1`r`nselected_monitor = 0`r`n"
+    [IO.File]::WriteAllText($tempEngineConfig, $engineText, (New-Object System.Text.UTF8Encoding($false)))
+    $displayState = Get-TbgDisplayState -ConfigPath $tempEngineConfig -Topology $fixtureTopo
+    Assert-True 'display bridge lists three active screens in spatial order' ($displayState.screens.Count -eq 3 -and $displayState.screens[0].positionLabel -eq 'Left' -and $displayState.screens[1].positionLabel -eq 'Middle' -and $displayState.screens[2].positionLabel -eq 'Right') ''
+    Assert-True 'display bridge keeps Bannerlord adapter/monitor order separate from position' ($displayState.screens[1].deviceName -eq '\\.\DISPLAY2' -and $displayState.screens[1].monitorIndex -eq 2 -and $displayState.screens[2].monitorIndex -eq 1) ''
+    Assert-True 'display bridge detects Windows main screen at origin' ($displayState.screens[0].primary -eq $true -and $displayState.screens[1].primary -eq $false) ''
+    Assert-True 'display bridge maps current engine config to monitor 0 (left)' ($displayState.currentTarget.deviceName -eq '\\.\DISPLAY51' -and $displayState.engineConfig.selectedMonitor -eq 0) ''
+    Assert-Throws 'display bridge refuses to write while Bannerlord is running' { Set-TbgEngineDisplayTarget -DeviceName '\\.\DISPLAY2' -ConfigPath $tempEngineConfig -Topology $fixtureTopo -GameRunning $true } 'Bannerlord is running'
+    $dry = Set-TbgEngineDisplayTarget -DeviceName '\\.\DISPLAY2' -ConfigPath $tempEngineConfig -Topology $fixtureTopo -DryRun
+    Assert-True 'display bridge dry run plans the middle screen without writing' ($dry.ok -eq $true -and $dry.dryRun -eq $true -and $dry.applied -eq $false -and (($dry.changes | Where-Object { $_.key -eq 'selected_monitor' }).to -eq '2') -and ((Get-TbgEngineDisplayConfig -ConfigPath $tempEngineConfig).values.selectedMonitor -eq 0)) ''
+    $applyMiddle = Set-TbgEngineDisplayTarget -DeviceName '\\.\DISPLAY2' -ConfigPath $tempEngineConfig -Topology $fixtureTopo
+    $afterMiddle = Get-TbgEngineDisplayConfig -ConfigPath $tempEngineConfig
+    Assert-True 'display bridge writes selected_monitor for the chosen screen' ($applyMiddle.applied -eq $true -and $afterMiddle.values.selectedMonitor -eq 2 -and $afterMiddle.values.graphicsAdapter -eq 0 -and $afterMiddle.values.displayWidth -eq 1920 -and $afterMiddle.values.displayHeight -eq 1080) ''
+    Assert-True 'display bridge keeps other engine_config lines and makes a backup' ((Get-Content -LiteralPath $tempEngineConfig -Raw) -match 'cheat_mode = 1' -and (Test-Path -LiteralPath ($tempEngineConfig + '.tbg-backup') -PathType Leaf)) ''
+    $applyTv = Set-TbgEngineDisplayTarget -DeviceName '\\.\DISPLAY1' -ConfigPath $tempEngineConfig -Topology $fixtureTopo
+    $afterTv = Get-TbgEngineDisplayConfig -ConfigPath $tempEngineConfig
+    Assert-True 'display bridge writes resolution and monitor for a 720p screen' ($applyTv.applied -eq $true -and $afterTv.values.selectedMonitor -eq 1 -and $afterTv.values.displayWidth -eq 1280 -and $afterTv.values.displayHeight -eq 720) ''
+    Assert-Throws 'display bridge rejects unknown screens' { Set-TbgEngineDisplayTarget -DeviceName '\\.\DISPLAY99' -ConfigPath $tempEngineConfig -Topology $fixtureTopo } 'was not found'
+    Assert-True 'display module enumerates real DXGI adapters and outputs' ((Get-Content -LiteralPath (Join-Path $repoRoot 'scripts/tbg/TbgDisplaySettings.ps1') -Raw) -match 'CreateDXGIFactory1' -and (Get-Content -LiteralPath (Join-Path $repoRoot 'scripts/tbg/TbgDisplaySettings.ps1') -Raw) -match 'selected_monitor') ''
+
     $html = Get-Content -LiteralPath $htmlPath -Raw
     Assert-True 'home page uses native report header palette' ($html -match '--header:\s*#ffd959') ''
     Assert-True 'home page uses native report footer palette' ($html -match '--footer:\s*#8cf28c') ''
@@ -82,6 +119,8 @@ try {
     $serverText = Get-Content -LiteralPath $serverPath -Raw
     Assert-True 'server listens only on 127.0.0.1' ($serverText -match 'http://127\.0\.0\.1:\$Port/' -and $serverText -notmatch '0\.0\.0\.0') ''
     Assert-True 'server exposes profile/settings/live endpoints' ($serverText -match '/api/profile' -and $serverText -match '/api/settings' -and $serverText -match '/api/live/points' -and $serverText -match '/api/live/trainer' -and $serverText -match '/api/live/gold-target') ''
+    Assert-True 'server exposes display bridge endpoints' ($serverText -match '/api/display/apply' -and $serverText -match "'/api/display'" -and $serverText -match 'TbgDisplaySettings\.ps1' -and $serverText -match 'Set-TbgEngineDisplayTarget') ''
+    Assert-True 'home page has a game screen selector with plain position/name guidance' ($html -match 'Screen for Bannerlord' -and $html -match 'gameScreen' -and $html -match 'applyGameScreen' -and $html -match 'Windows screen numbers can differ') ''
     Assert-True 'server routes live actions through existing wrappers' ($serverText -match 'Invoke-TbgHeroPoints\.ps1' -and $serverText -match 'Invoke-TbgTrainer\.ps1') ''
     Assert-True 'server records local receipts' ($serverText -match 'Add-TbgHomeReceipt') ''
 
@@ -109,6 +148,9 @@ try {
     Assert-True 'launcher wrapper exists' (Test-Path -LiteralPath (Join-Path $repoRoot 'TbgHome.cmd') -PathType Leaf) ''
 
     # Start the real local server against the temporary home and verify endpoints with dry-run actions.
+    $serverEngineConfig = Join-Path $tempHome 'server-engine_config.txt'
+    [IO.File]::WriteAllText($serverEngineConfig, "graphics_adapter = 0`r`ndisplay_width = 1920`r`ndisplay_height = 1080`r`ndisplay_mode = 1`r`nselected_monitor = 2`r`n", (New-Object System.Text.UTF8Encoding($false)))
+    $env:TBG_ENGINE_CONFIG_PATH = $serverEngineConfig
     $pwshPath = (Get-Command pwsh -ErrorAction Stop).Source
     $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $serverPath, '-Serve', '-Port', [string]$testServerPort, '-NoBrowser')
     $serverProcess = Start-Process -FilePath $pwshPath -ArgumentList $arguments -PassThru -WindowStyle Hidden
@@ -126,8 +168,13 @@ try {
     if ($ready) {
         $apiState = Invoke-RestMethod -Uri "$baseUrl/api/state" -TimeoutSec 5 -ErrorAction Stop
         Assert-True 'API state returns saved profile' ($apiState.profile.displayName -eq 'Bazaar Quartermaster') ''
-        $saved = Invoke-RestMethod -Uri "$baseUrl/api/settings" -Method Post -ContentType 'application/json' -Body (@{ keepGameFocused = $true; writeInGameReceipt = $true; defaultSkillTargets = 'Steward=25'; defaultGoldTarget = 0; preferredSettlement = 'town_A1' } | ConvertTo-Json) -TimeoutSec 5 -ErrorAction Stop
-        Assert-True 'API settings save works' ($saved.ok -eq $true -and $saved.settings.preferredSettlement -eq 'town_A1') ''
+        $saved = Invoke-RestMethod -Uri "$baseUrl/api/settings" -Method Post -ContentType 'application/json' -Body (@{ keepGameFocused = $true; writeInGameReceipt = $true; defaultSkillTargets = 'Steward=25'; defaultGoldTarget = 0; preferredSettlement = 'town_A1'; preferredGameScreen = '\\.\DISPLAY2' } | ConvertTo-Json) -TimeoutSec 5 -ErrorAction Stop
+        Assert-True 'API settings save works' ($saved.ok -eq $true -and $saved.settings.preferredSettlement -eq 'town_A1' -and $saved.settings.preferredGameScreen -eq '\\.\DISPLAY2') ''
+        $apiDisplay = Invoke-RestMethod -Uri "$baseUrl/api/display" -TimeoutSec 5 -ErrorAction Stop
+        Assert-True 'API display state maps engine config to active screens' ($apiDisplay.schema -eq 'tbg.home.display.v1' -and @($apiDisplay.screens).Count -ge 1 -and $null -ne $apiDisplay.engineConfig -and $apiDisplay.configPath -eq $serverEngineConfig) "screens=$(@($apiDisplay.screens).Count) path=$($apiDisplay.configPath)"
+        Assert-True 'API state includes display bridge' ($apiState.display.schema -eq 'tbg.home.display.v1' -and @($apiState.display.screens).Count -ge 1) ''
+        $apiDisplayDry = Invoke-RestMethod -Uri "$baseUrl/api/display/apply" -Method Post -ContentType 'application/json' -Body (@{ deviceName = [string]@($apiDisplay.screens)[0].deviceName; dryRun = $true } | ConvertTo-Json) -TimeoutSec 10 -ErrorAction Stop
+        Assert-True 'API display apply preview works without writing' ($apiDisplayDry.ok -eq $true -and $apiDisplayDry.dryRun -eq $true -and $apiDisplayDry.applied -eq $false -and $null -ne $apiDisplayDry.display) ''
         $pointsDry = Invoke-RestMethod -Uri "$baseUrl/api/live/points" -Method Post -ContentType 'application/json' -Body (@{ attributePoints = 10; focusPoints = 5; skillLevels = 'Steward=25'; mode = 'native'; dryRun = $true } | ConvertTo-Json) -TimeoutSec 20 -ErrorAction Stop
         Assert-True 'API points dry-run exits pass' ($pointsDry.ok -eq $true -and $pointsDry.dryRun -eq $true) ($pointsDry.output | Out-String)
         Assert-True 'API points dry-run prints native commands' (([string]$pointsDry.output) -match 'campaign\.add_attribute_points_to_hero 10' -and ([string]$pointsDry.output) -match 'campaign\.set_skill_player Steward \| 25') ([string]$pointsDry.output)
@@ -186,6 +233,8 @@ finally {
     catch { }
     if ($null -eq $previousHome) { Remove-Item Env:TBG_HOME_DIR -ErrorAction SilentlyContinue }
     else { $env:TBG_HOME_DIR = $previousHome }
+    if ($null -eq $previousEngineConfigPath) { Remove-Item Env:TBG_ENGINE_CONFIG_PATH -ErrorAction SilentlyContinue }
+    else { $env:TBG_ENGINE_CONFIG_PATH = $previousEngineConfigPath }
     Start-Sleep -Milliseconds 250
     try { Remove-Item -LiteralPath $tempHome -Recurse -Force -ErrorAction SilentlyContinue } catch { }
 }

@@ -204,7 +204,7 @@ Achievements are disabled with unofficial modules. Console commands can corrupt 
 | **Ctrl+Alt+C** | `AddSmithingFocus` |
 | **Ctrl+Alt+L/D/F** | Legacy list / day / fast-forward |
 | **Ctrl+Alt+B** | `AbortAutonomousGuildLoopNow` — stop all movement automation |
-| **Alt+LeftClick** / **Ctrl+LeftClick** | Teleport the main party to the town, castle, or village under the cursor (plain campaign map only) |
+| **Alt+LeftClick** / **Ctrl+LeftClick** | Teleport the main party anywhere on the campaign map: hero party under the cursor wins, then the nearest town/castle/village within range, then the map point under the cursor (plain campaign map only) |
 
 ### File inbox (alt-tab OK)
 
@@ -235,6 +235,12 @@ Inbox path: `<Bannerlord install>\BlacksmithGuild_CommandInbox.json`
 `TbgHome.cmd` opens the external TBG home at `http://127.0.0.1:8738/` (local only). It keeps your **local profile and settings outside the native game** under `%LOCALAPPDATA%\TheBlacksmithGuild\Home` (`profile.json`, `settings.json`, `receipts.jsonl`; override with `TBG_HOME_DIR`). The page shows the live status/snapshot, edits profile/settings, and sends the same hero-progression and trainer live actions through the wrappers above.
 
 The app is the TBG console start surface for live mutations and never leaves an RGL overlay over the game. Default live actions use the hidden TBG mod backend and open no RGL console; only explicit `-ShowConsole` forces the visible RGL console, which closes after every command. Inbox actions (`-ViaInbox`) emit a colored in-game receipt using the report artwork in `ReportColors` / `ReportFormatter` / `ModDisplay` (gold cert header, colored lines, green footer). Local receipts are appended as `AGENT_ATTESTED` history; a dry run never touches the game. Stop the local server with `TbgHome.cmd stop`.
+
+### 4.1 Choose the Bannerlord screen in TBG Home
+
+The Settings card has a **Screen for Bannerlord** list. It shows active screens by position and monitor name (Left, Middle, Right, model, resolution). Windows screen numbers can differ from Bannerlord's own adapter and monitor numbers. Pick the screen by position and name.
+
+The list reads display adapters and outputs in the same order that Bannerlord uses for `graphics_adapter` and `selected_monitor`. **Set Bannerlord screen** updates `Documents\Mount and Blade II Bannerlord\Configs\engine_config.txt`: `graphics_adapter`, `selected_monitor`, `display_width`, and `display_height`. It keeps all other lines and makes one backup at `engine_config.txt.tbg-backup`. It refuses to write while Bannerlord is running. **Preview only** shows the planned change without a write. The chosen screen is stored as `preferredGameScreen` in the TBG Home `settings.json`. Restart Bannerlord after the change. This is a local config write only; it does not prove the live screen until you launch the game.
 
 Details and proof boundary: [handoff/tbg-home-native-console-bridge.md](handoff/tbg-home-native-console-bridge.md).
 

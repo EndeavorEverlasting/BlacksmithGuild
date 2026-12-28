@@ -103,6 +103,7 @@ function Get-TbgHomeSettingsDefaults {
         defaultSkillTargets       = 'Steward=25'
         defaultGoldTarget         = 0
         preferredSettlement       = ''
+        preferredGameScreen       = ''
         updatedUtc                = [DateTime]::UtcNow.ToString('o')
     }
 }
@@ -219,6 +220,8 @@ function Save-TbgHomeSettings {
     if ($goldTarget -lt 0 -or $goldTarget -gt 100000000) { throw 'defaultGoldTarget must be 0..100000000.' }
     $settlement = ([string](Get-TbgObjectProperty $Body 'preferredSettlement' (Get-TbgObjectProperty $existing 'preferredSettlement' ''))).Trim()
     if ($settlement -notmatch '^[A-Za-z0-9_.-]{0,80}$') { throw 'preferredSettlement must be a settlement id (0..80 safe characters).' }
+    $gameScreen = ([string](Get-TbgObjectProperty $Body 'preferredGameScreen' (Get-TbgObjectProperty $existing 'preferredGameScreen' ''))).Trim()
+    if ($gameScreen -notmatch '^(\\\\.\\DISPLAY\d+)?$') { throw 'preferredGameScreen must be empty or a Windows display device such as \\\\.\\DISPLAY2.' }
 
     $settings = [ordered]@{
         schema                  = $script:TbgHomeSettingsSchema
@@ -227,6 +230,7 @@ function Save-TbgHomeSettings {
         defaultSkillTargets     = $skillTargets
         defaultGoldTarget       = $goldTarget
         preferredSettlement     = $settlement
+        preferredGameScreen     = $gameScreen
         updatedUtc              = [DateTime]::UtcNow.ToString('o')
     }
     Write-TbgHomeJsonFile -Path $paths.settings -Value $settings

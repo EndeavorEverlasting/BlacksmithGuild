@@ -12,6 +12,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'TbgHomeStore.ps1')
+. (Join-Path $PSScriptRoot 'TbgDisplaySettings.ps1')
 . (Join-Path $RepoRoot 'scripts\bannerlord-paths.ps1')
 
 $homePaths = Initialize-TbgHomeStore
@@ -24,6 +25,27 @@ function Write-TbgHomeLog {
         [System.IO.File]::AppendAllText($homePaths.serverLog, $line + "`n", (New-Object System.Text.UTF8Encoding($false)))
     }
     catch { }
+}
+
+function Test-TbgHomeGameRunning {
+    $running = $false
+    try {
+        $root = Get-TbgBannerlordRootSafe
+        if (-not [string]::IsNullOrWhiteSpace($root)) {
+            $det = Get-BannerlordProcessDetection -BannerlordRoot $root -CacheSec 0
+            if ([bool]$det.gameProcessRunning -or [int]$det.launcherProcessPid -gt 0) { $running = $true }
+        }
+    }
+    catch { }
+    return $running
+}
+
+function Get-TbgHomeDisplayState {
+    $preferred = ''
+    $paths = Initialize-TbgHomeStore
+    $settings = Read-TbgHomeJsonFile -Path $paths.settings
+    if ($null -ne $settings) { $preferred = [string](Get-TbgObjectProperty $settings 'preferredGameScreen' '') }
+    return Get-TbgDisplayState -PreferredDeviceName $preferred -GameRunning (Test-TbgHomeGameRunning)
 }
 
 function Get-TbgHomePowerShellPath {
@@ -187,6 +209,8 @@ function Invoke-TbgHomeTrainerRequest {
     $gold = [int](Get-TbgHomeProperty $Body 'gold' 0)
     $influence = [int](Get-TbgHomeProperty $Body 'influence' 0)
     $renown = [int](Get-TbgHomeProperty $Body 'renown' 0)
+    $renownTarget = [int](Get-TbgHomeProperty $Body 'renownTarget' -1)
+    $clanTier = [int](Get-TbgHomeProperty $Body 'clanTier' -1)
     $attributePoints = [int](Get-TbgHomeProperty $Body 'attributePoints' 0)
     $focusPoints = [int](Get-TbgHomeProperty $Body 'focusPoints' 0)
     $skillLevels = [string](Get-TbgHomeProperty $Body 'skillLevels' '')
@@ -199,9 +223,12 @@ function Invoke-TbgHomeTrainerRequest {
     if ($gold -lt 0 -or $gold -gt 100000000) { throw 'gold must be 0..100000000.' }
     if ($influence -lt 0 -or $influence -gt 1000000) { throw 'influence must be 0..1000000.' }
     if ($renown -lt 0 -or $renown -gt 1000000) { throw 'renown must be 0..1000000.' }
+    if ($renownTarget -ne -1 -and ($renownTarget -lt 0 -or $renownTarget -gt 10000000)) { throw 'renownTarget must be 0..10000000 (or -1 to leave unset).' }
+    if ($clanTier -ne -1 -and ($clanTier -lt 0 -or $clanTier -gt 20)) { throw 'clanTier must be 0..20 (or -1 to leave unset).' }
+    if ($renownTarget -ge 0 -and $clanTier -ge 0) { throw 'Specify renownTarget or clanTier, not both.' }
     if ($attributePoints -lt 0 -or $attributePoints -gt 1000000) { throw 'attributePoints must be 0..1000000.' }
     if ($focusPoints -lt 0 -or $focusPoints -gt 1000000) { throw 'focusPoints must be 0..1000000.' }
-    $hasLever = ($gold -gt 0) -or ($influence -gt 0) -or ($renown -gt 0) -or ($attributePoints -gt 0) -or ($focusPoints -gt 0) -or
+    $hasLever = ($gold -gt 0) -or ($influence -gt 0) -or ($renown -gt 0) -or ($renownTarget -ge 0) -or ($clanTier -ge 0) -or ($attributePoints -gt 0) -or ($focusPoints -gt 0) -or
         (-not [string]::IsNullOrWhiteSpace($skillLevels)) -or (-not [string]::IsNullOrWhiteSpace($settlementFood)) -or
         $healParty -or $craftingMaterials -or $unlockCraftingPieces
     if (-not $hasLever) { throw 'Specify at least one trainer lever.' }
@@ -210,6 +237,8 @@ function Invoke-TbgHomeTrainerRequest {
     if ($gold -gt 0) { $arguments.Add('-Gold'); $arguments.Add([string]$gold) }
     if ($influence -gt 0) { $arguments.Add('-Influence'); $arguments.Add([string]$influence) }
     if ($renown -gt 0) { $arguments.Add('-Renown'); $arguments.Add([string]$renown) }
+    if ($renownTarget -ge 0) { $arguments.Add('-RenownTarget'); $arguments.Add([string]$renownTarget) }
+    if ($clanTier -ge 0) { $arguments.Add('-ClanTier'); $arguments.Add([string]$clanTier) }
     if ($attributePoints -gt 0) { $arguments.Add('-AttributePoints'); $arguments.Add([string]$attributePoints) }
     if ($focusPoints -gt 0) { $arguments.Add('-FocusPoints'); $arguments.Add([string]$focusPoints) }
     if (-not [string]::IsNullOrWhiteSpace($skillLevels)) { $arguments.Add('-SkillLevels'); $arguments.Add($skillLevels.Trim()) }
@@ -222,7 +251,7 @@ function Invoke-TbgHomeTrainerRequest {
         foreach ($arg in (Resolve-TbgHomeFocusArgs -Settings $Settings)) { $arguments.Add($arg) }
     }
 
-    $summary = "trainer native gold+$gold influence+$influence renown+$renown attr+$attributePoints focus+$focusPoints skills=$skillLevels food=$settlementFood"
+    $summary = "trainer native gold+$gold influence+$influence renown+$renown renownTarget=$renownTarget clanTier=$clanTier attr+$attributePoints focus+$focusPoints skills=$skillLevels food=$settlementFood"
     return Invoke-TbgHomeLiveAction -Action 'trainer-grant' -ScriptPath (Join-Path $RepoRoot 'scripts/tbg/Invoke-TbgTrainer.ps1') -Arguments ([string[]]$arguments.ToArray()) -DryRun $dryRun -Summary $summary
 }
 
@@ -331,7 +360,14 @@ try {
                 continue
             }
             if ($method -eq 'GET' -and $path -eq '/api/state') {
-                Send-TbgHomeJson -Context $context -StatusCode 200 -Payload (Get-TbgHomeState -BannerlordRoot (Get-TbgBannerlordRootSafe))
+                $state = Get-TbgHomeState -BannerlordRoot (Get-TbgBannerlordRootSafe)
+                try { $state.display = Get-TbgHomeDisplayState }
+                catch { $state.display = [ordered]@{ schema = 'tbg.home.display.v1'; error = $_.Exception.Message; screens = @(); gameRunning = (Test-TbgHomeGameRunning) } }
+                Send-TbgHomeJson -Context $context -StatusCode 200 -Payload $state
+                continue
+            }
+            if ($method -eq 'GET' -and $path -eq '/api/display') {
+                Send-TbgHomeJson -Context $context -StatusCode 200 -Payload (Get-TbgHomeDisplayState)
                 continue
             }
 
@@ -350,6 +386,34 @@ try {
                 '/api/settings' {
                     $settings = Save-TbgHomeSettings -Body $body
                     Send-TbgHomeJson -Context $context -StatusCode 200 -Payload ([ordered]@{ ok = $true; settings = $settings })
+                }
+                '/api/display/apply' {
+                    $deviceName = [string](Get-TbgHomeProperty $body 'deviceName' '')
+                    $adapterIndex = [int](Get-TbgHomeProperty $body 'adapterIndex' -1)
+                    $monitorIndex = [int](Get-TbgHomeProperty $body 'monitorIndex' -1)
+                    $dryRun = ConvertTo-TbgBool (Get-TbgHomeProperty $body 'dryRun' $false) $false
+                    $running = Test-TbgHomeGameRunning
+                    $applyArgs = @{
+                        ConfigPath  = (Get-TbgEngineConfigPath)
+                        GameRunning = $running
+                        DryRun      = $dryRun
+                    }
+                    if (-not [string]::IsNullOrWhiteSpace($deviceName)) { $applyArgs.DeviceName = $deviceName }
+                    else { $applyArgs.AdapterIndex = $adapterIndex; $applyArgs.MonitorIndex = $monitorIndex }
+                    $result = Set-TbgEngineDisplayTarget @applyArgs
+                    if (-not $dryRun -and $result.applied) {
+                        $null = Save-TbgHomeSettings -Body @{ preferredGameScreen = [string]$result.target.deviceName }
+                        $result.receipt = Add-TbgHomeReceipt -Action 'game-screen' -Status 'PASS' -Summary ("Bannerlord screen set to {0} ({1})" -f $result.target.label, $result.target.bannerlordRef) -Detail @{
+                            deviceName = [string]$result.target.deviceName
+                            adapterIndex = [int]$result.target.adapterIndex
+                            monitorIndex = [int]$result.target.monitorIndex
+                            configPath = [string]$result.configPath
+                            changes = @($result.changes)
+                        }
+                    }
+                    $result.display = Get-TbgHomeDisplayState
+                    Write-TbgHomeLog ("game-screen dryRun={0} applied={1} device={2}" -f $dryRun, $result.applied, [string]$result.target.deviceName)
+                    Send-TbgHomeJson -Context $context -StatusCode 200 -Payload $result
                 }
                 '/api/live/points' {
                     $result = Invoke-TbgHomePointsRequest -Body $body -Settings $state.settings
