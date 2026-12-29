@@ -1,0 +1,102 @@
+{
+  "schema": "tbg.hideout-convergence-dispatch/v1",
+  "note": "Repo-owned replacement because Outputs/prompt-parallel-dispatch/manifest.json contract harness/contracts/prompt-parallel-dispatch.v1.json and scripts/prompt_parallel_dispatch.py are absent in this repository.",
+  "repo": "EndeavorEverlasting/BlacksmithGuild",
+  "branch": "main",
+  "headAtPlan": "ec04eacd22a79a67e93f3c6f241b5d3ab1884678",
+  "runtimePartition": {
+    "hosts": ["LOCAL_AGENT_RUNTIME", "OPERATOR_OR_PHYSICAL_RUNTIME"],
+    "providers": ["local-shell", "native-subagent"]
+  },
+  "lanes": [
+    {
+      "lane_id": "pr168-review",
+      "mission": "Read-only review of open PR #168 against current main; identify merge blockers and recommended review comment.",
+      "dependencies": [],
+      "owned_mutation_surfaces": [],
+      "forbidden_surfaces": ["PR #168 branch writes", "main writes", "merge"],
+      "posture": "read-only",
+      "execution_environment": "LOCAL_AGENT_RUNTIME",
+      "provider_access": "native-subagent",
+      "required_capabilities": ["git", "gh", "source review"],
+      "typed_evidence_inputs": [
+        {"type": "commit", "owner": "repo", "ref": "ec04eacd22a79a67e93f3c6f241b5d3ab1884678", "freshness": "current", "proof_ceiling": "source"},
+        {"type": "pull-request", "owner": "github", "ref": "EndeavorEverlasting/BlacksmithGuild#168", "freshness": "current", "proof_ceiling": "review"}
+      ],
+      "adapter": "native_subagent",
+      "launch_action": "spawn_agents/freebuff-projects-subagent read-only pr168-review",
+      "expected_artifact": "review findings returned in chat and posted PR comment",
+      "validation": ["git merge-tree HEAD 5bac746860", "gh pr view 168"],
+      "convergence_owner": "implementation-completion",
+      "status": "DISPATCHED_COMPLETED_READ_ONLY"
+    },
+    {
+      "lane_id": "village-opportunity-design",
+      "mission": "Read-only design checklist for tbg.hideout_opportunities using evidenced Settlement/Hero patterns.",
+      "dependencies": [],
+      "owned_mutation_surfaces": [],
+      "forbidden_surfaces": ["source writes", "game input"],
+      "posture": "read-only",
+      "execution_environment": "LOCAL_AGENT_RUNTIME",
+      "provider_access": "native-subagent",
+      "required_capabilities": ["source inspection"],
+      "typed_evidence_inputs": [
+        {"type": "handoff", "owner": "repo", "ref": "docs/handoff/village-hideout-opportunity-discovery.md", "freshness": "current", "proof_ceiling": "contract"},
+        {"type": "issue", "owner": "github", "ref": "EndeavorEverlasting/BlacksmithGuild#180", "freshness": "current", "proof_ceiling": "plan"}
+      ],
+      "adapter": "native_subagent",
+      "launch_action": "spawn_agents/freebuff-projects-subagent read-only opportunity-design",
+      "expected_artifact": "implementation checklist and collision warnings",
+      "validation": ["source inspection"],
+      "convergence_owner": "P07",
+      "status": "DISPATCHED_COMPLETED_READ_ONLY"
+    },
+    {
+      "lane_id": "village-opportunity-slice",
+      "mission": "Implement read-only tbg.hideout_opportunities service, command, wrapper, receipt, contract/skill updates, and fixture validator.",
+      "dependencies": ["village-opportunity-design"],
+      "owned_mutation_surfaces": [
+        "src/BlacksmithGuild/DevTools/HideoutOpportunityService.cs",
+        "minimal hook in src/BlacksmithGuild/DevTools/NativeConsoleTransportService.cs",
+        "Hideout-Opportunities.cmd",
+        "read-only wrapper and interop contract entries",
+        "docs/conventions/hideout-discovery.md and .tbg/workflows/hideout-discovery.contract.json",
+        ".tbg/skills/hideout-discovery/SKILL.md"
+      ],
+      "forbidden_surfaces": ["HideoutPinService pin semantics", "unpin paths", "party movement", "quest/notable mutation"],
+      "posture": "write-single-owner",
+      "execution_environment": "LOCAL_AGENT_RUNTIME",
+      "provider_access": "local-shell",
+      "required_capabilities": ["dotnet build", "pwsh validators", "git"],
+      "typed_evidence_inputs": [
+        {"type": "handoff", "owner": "repo", "ref": "docs/handoff/village-hideout-opportunity-discovery.md", "freshness": "current", "proof_ceiling": "contract"}
+      ],
+      "adapter": "P07 writer lane",
+      "launch_action": "route as next P07 sprint from issue #180",
+      "expected_artifact": "BlacksmithGuild_HideoutOpportunities.json contract and fixture validator",
+      "validation": ["dotnet build -c Debug", "Test-TbgInteropEnforcement.ps1", "verify-clickable-command-surface.ps1", "Test-TbgSkillRouting.ps1"],
+      "convergence_owner": "P07",
+      "status": "READY_FOR_P07"
+    },
+    {
+      "lane_id": "live-pin-reload",
+      "mission": "Install latest DLL through save-verified reload and verify tbg.pin_hideout, Pin-Hideout.cmd, and nameplate click fix live.",
+      "dependencies": ["running game saved or closed", "operator idle 3000 ms", "safe screen", "status campaignReady=true"],
+      "owned_mutation_surfaces": [],
+      "forbidden_surfaces": ["Alt+F4", "process kill", "raw launch", "unpin"],
+      "posture": "runtime-observation",
+      "execution_environment": "OPERATOR_OR_PHYSICAL_RUNTIME",
+      "provider_access": "registered-entry-points",
+      "required_capabilities": ["ForgeReload.cmd", "Pin-Hideout.cmd", "ComputerUse-Tbg.cmd"],
+      "typed_evidence_inputs": [
+        {"type": "status", "owner": "game-mod", "ref": "BlacksmithGuild_Status.json", "freshness": "13:09 local", "proof_ceiling": "runtime-blocked"}
+      ],
+      "adapter": "ForgeReload.cmd",
+      "launch_action": "run ForgeReload.cmd only when gate inputs pass",
+      "expected_artifact": "artifacts/latest/forge-reload/forge-reload.result.json and live BlacksmithGuild_HideoutPin.json",
+      "validation": ["live gate decision", "DLL hash match", "pin receipt status Ok or AlreadyPinned"],
+      "convergence_owner": "P07",
+      "status": "BLOCKED_RUNNING_GAME_OLD_DLL"
+    }
+  ]
+}
