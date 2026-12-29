@@ -149,8 +149,8 @@ if ($ViaInbox -and $ShowConsole) {
     throw '-ShowConsole only applies to the native console path; -ViaInbox uses the hidden mod inbox.'
 }
 
-if ($IncludeCompanions -and -not $ViaInbox) {
-    throw '-IncludeCompanions targets every companion hero, so it requires -ViaInbox (BlacksmithGuild_PointsGrant.json + GrantProgressionPoints). Native console commands only affect the main hero.'
+if ($IncludeCompanions -and -not $ViaInbox -and $skillTargets.Count -gt 0) {
+    throw '-IncludeCompanions on the native console path grants attribute and focus points only. Use -ViaInbox with -IncludeCompanions to also apply skill levels to every companion.'
 }
 
 if ($ViaInbox) {
@@ -196,11 +196,16 @@ foreach ($skill in $skillTargets.Keys) {
 
 $commands = New-Object System.Collections.Generic.List[string]
 $commands.Add('config.cheat_mode 1')
-if ($AttributePoints -gt 0) {
-    $commands.Add("campaign.add_attribute_points_to_hero $AttributePoints")
+if ($IncludeCompanions) {
+    $commands.Add("tbg.grant_party_points $AttributePoints $FocusPoints")
 }
-if ($FocusPoints -gt 0) {
-    $commands.Add("campaign.add_focus_points_to_hero $FocusPoints")
+else {
+    if ($AttributePoints -gt 0) {
+        $commands.Add("campaign.add_attribute_points_to_hero $AttributePoints")
+    }
+    if ($FocusPoints -gt 0) {
+        $commands.Add("campaign.add_focus_points_to_hero $FocusPoints")
+    }
 }
 foreach ($skill in $skillTargets.Keys) {
     $commands.Add("campaign.set_skill_player $skill | $($skillTargets[$skill])")
@@ -224,11 +229,11 @@ if ($ShowConsole) {
         throw $errorText
     }
 
-    Write-Host "Sent TBG console transport commands to Bannerlord: attribute +$AttributePoints, focus +$FocusPoints, skill targets $($skillTargets.Count)." -ForegroundColor Green
+    Write-Host "Sent TBG console transport commands to Bannerlord: attribute +$AttributePoints, focus +$FocusPoints, skill targets $($skillTargets.Count), companions=$([bool]$IncludeCompanions)." -ForegroundColor Green
     Write-Host 'Explicit -ShowConsole: the RGL console overlay was closed after the command. Receipts stay on the TBG console and in-game feed; the game stays open on its normal screen.' -ForegroundColor Cyan
     exit 0
 }
 
 $result = Send-TbgNativeConsoleBackend -Commands ([string[]]$commands.ToArray()) -Source 'Invoke-TbgHeroPoints.ps1' -BannerlordRoot $bannerlordRoot -RepoRoot $repoRoot
-Write-Host "Sent $($result.executedCount) command(s) through the hidden TBG console backend: attribute +$AttributePoints, focus +$FocusPoints, skill targets $($skillTargets.Count)." -ForegroundColor Green
+Write-Host "Sent $($result.executedCount) command(s) through the hidden TBG console backend: attribute +$AttributePoints, focus +$FocusPoints, skill targets $($skillTargets.Count), companions=$([bool]$IncludeCompanions)." -ForegroundColor Green
 Write-Host 'No RGL console overlay opened; focus was not stolen. Receipts stay on the TBG console and in-game feed; the game stays open on its normal screen.' -ForegroundColor Cyan

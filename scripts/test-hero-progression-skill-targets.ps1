@@ -41,6 +41,17 @@ try {
     Assert-True 'native combined includes focus grant' ($combined.Output -match 'campaign\.add_focus_points_to_hero 50') ''
     Assert-True 'native combined includes both skill commands' (([regex]::Matches($combined.Output, 'campaign\.set_skill_player ')).Count -eq 2) ''
 
+    $companions = Invoke-HeroScript @('-AttributePoints', '30', '-FocusPoints', '30', '-IncludeCompanions', '-DryRun')
+    Assert-True 'native companion points dry-run exits 0' ($companions.ExitCode -eq 0) "exit=$($companions.ExitCode) $($companions.Output)"
+    Assert-True 'native companion points use tbg.grant_party_points' ($companions.Output -match 'tbg\.grant_party_points 30 30') $companions.Output
+    Assert-True 'native companion points do not also send main-only attribute command' ($companions.Output -notmatch 'campaign\.add_attribute_points_to_hero') $companions.Output
+
+    $companionSkillsNative = Invoke-HeroScript @('-SkillLevels', 'Steward=25', '-IncludeCompanions', '-DryRun')
+    Assert-True 'native companion skill levels are rejected without ViaInbox' ($companionSkillsNative.ExitCode -ne 0 -and $companionSkillsNative.Output -match '-ViaInbox') "exit=$($companionSkillsNative.ExitCode) $($companionSkillsNative.Output)"
+
+    $companionSkillsInbox = Invoke-HeroScript @('-AttributePoints', '30', '-FocusPoints', '30', '-SkillLevels', 'Steward=25', '-IncludeCompanions', '-ViaInbox', '-DryRun')
+    Assert-True 'inbox companion skills dry-run exits 0' ($companionSkillsInbox.ExitCode -eq 0) "exit=$($companionSkillsInbox.ExitCode) $($companionSkillsInbox.Output)"
+
     $inbox = Invoke-HeroScript @('-AttributePoints', '25', '-FocusPoints', '10', '-SkillLevels', 'Steward=500,Trade=300', '-ViaInbox', '-DryRun')
     Assert-True 'inbox dry-run exits 0' ($inbox.ExitCode -eq 0) "exit=$($inbox.ExitCode) $($inbox.Output)"
     Assert-True 'inbox payload includes skillTargets map' ($inbox.Output -match '"skillTargets"\s*:\s*\{') $inbox.Output
@@ -75,6 +86,12 @@ try {
     Assert-True 'GrantProgressionPoints validates skill range' ($scenarioText -match 'Invalid skill level' -and $scenarioText -match 'MinSkillLevel') ''
     Assert-True 'trainer uses shared skill setter' ($trainerText -match 'HeroProgressionDevTools\.SetSkillLevel') ''
     $trainerWrapperText = Get-Content -LiteralPath (Join-Path $repoRoot 'scripts/tbg/Invoke-TbgTrainer.ps1') -Raw
+    $grantServiceText = Get-Content -LiteralPath (Join-Path $repoRoot 'src/BlacksmithGuild/DevTools/PartyPointGrantService.cs') -Raw
+    Assert-True 'party point grant service is a native console command' ($grantServiceText -match 'CommandLineArgumentFunction' -and $grantServiceText -match 'tbg\.grant_party_points') ''
+    Assert-True 'party point grant default is 30' ($grantServiceText -match 'DefaultPoints = 30') ''
+    Assert-True 'party point grant reuses companion targets' ($grantServiceText -match 'GetPartyProgressionTargets') ''
+    Assert-True 'progression helper resolves clan companions directly' ($progressionText -match 'Clan\.PlayerClan\?\.Companions') ''
+    Assert-True 'hidden backend dispatches party point grant' ((Get-Content -LiteralPath (Join-Path $repoRoot 'src/BlacksmithGuild/DevTools/NativeConsoleTransportService.cs') -Raw) -match 'GrantPartyPointsCommand') ''
     Assert-True 'hero wrapper accepts SkillLevels and AllSkills' ($wrapperText -match '\$SkillLevels' -and $wrapperText -match '\$AllSkills') ''
     Assert-True 'hero wrapper accepts Character screen console path' ($wrapperText -match 'Assert-TbgNativeConsoleSurface' -and $wrapperText -match 'CharacterDeveloperState') ''
     Assert-True 'hero wrapper waits for operator idle before native console input' ($wrapperText -match 'Wait-TbgOperatorIdleForGameEffect' -and $wrapperText -match 'TbgSessionGuard\.ps1') ''

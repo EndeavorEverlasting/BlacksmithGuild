@@ -49,6 +49,42 @@ namespace BlacksmithGuild.DevTools
 
             try
             {
+                var clanCompanions = mainHero.Clan?.Companions;
+                if (clanCompanions != null)
+                {
+                    foreach (var hero in clanCompanions)
+                    {
+                        if (IsCompanionEligible(hero, mainHero) && seen.Add(hero))
+                        {
+                            companions.Add(hero);
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            try
+            {
+                var playerClanCompanions = Clan.PlayerClan?.Companions;
+                if (playerClanCompanions != null)
+                {
+                    foreach (var hero in playerClanCompanions)
+                    {
+                        if (IsCompanionEligible(hero, mainHero) && seen.Add(hero))
+                        {
+                            companions.Add(hero);
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            try
+            {
                 var aliveHeroes = Hero.AllAliveHeroes;
                 if (aliveHeroes != null)
                 {
@@ -72,6 +108,11 @@ namespace BlacksmithGuild.DevTools
             }
 
             return companions;
+        }
+
+        public static List<Hero> GetPartyProgressionTargets()
+        {
+            return GetProgressionTargets(true);
         }
 
         public static List<Hero> GetProgressionTargets(bool includeCompanions)

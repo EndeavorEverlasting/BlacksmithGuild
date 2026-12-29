@@ -130,6 +130,7 @@ Most `[TBG TEST]` detail is **file-only** (`showInGame: false`). Use `Blacksmith
 | `campaign.add_skill_xp_to_hero Crafting 10000` | Sanity-check smithing XP (verify syntax on your game version) |
 | `campaign.add_attribute_points_to_hero <N>` | Add N unspent attribute points to the main hero |
 | `campaign.add_focus_points_to_hero <N>` | Add N unspent focus points to the main hero |
+| `tbg.grant_party_points [amount]` / `tbg.grant_party_points <attributePoints> <focusPoints>` | Add unspent attribute/focus points to the main hero and every companion hero (no arguments = +30/+30) |
 | `campaign.add_gold_to_hero <N>` | Add gold to the main hero (cap 100,000,000) |
 | `campaign.set_skill_player <Skill> \| <Level>` | Set a main-hero skill level (native console range 1..300) |
 | `campaign.set_food_of_settlement <SettlementId> \| <Value>` | Set food stocks on a town or castle |
@@ -143,6 +144,7 @@ Use the checked-in wrapper for the native console path (no reload needed; run on
 
 ```powershell
 .\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100
+.\Grant-TbgHeroPoints.cmd -AttributePoints 30 -FocusPoints 30 -IncludeCompanions
 .\Grant-TbgHeroPoints.cmd -SkillLevels Steward=25,Trade=300
 .\Grant-TbgHeroPoints.cmd -AllSkills 250
 ```
@@ -155,7 +157,15 @@ The repository-native path uses TBG dev command `GrantProgressionPoints` (no hot
 { "addAttributePoints": 100, "addFocusPoints": 100, "skillTargets": { "Steward": 25, "Trade": 300 }, "includeCompanions": false }
 ```
 
-Add `-IncludeCompanions` (inbox only) to also give the same unspent attribute/focus points and skill levels to every companion hero (living, non-prisoner party or clan heroes). The native console path only changes the main hero, so `-IncludeCompanions` requires `-ViaInbox`.
+**Native console (direct, no wrapper, no reload):** open the Bannerlord console (Alt + `) and type:
+
+```text
+tbg.grant_party_points
+```
+
+With no arguments it adds +30 attribute points and +30 focus points to the main hero and every companion hero. Use `tbg.grant_party_points 50` for +50/+50, or `tbg.grant_party_points 10 20` for +10 attribute and +20 focus. It validates every target before writing, verifies every after total, and writes `BlacksmithGuild_PartyPointGrant.json`. The command is in the mod DLL, so the running game must load a build that includes it.
+
+Add `-IncludeCompanions` to also give the same unspent attribute/focus points to every companion hero (living, non-prisoner party or clan heroes). On the default hidden console path the wrapper sends `tbg.grant_party_points <attributePoints> <focusPoints>` for point grants. Skill targets on companions still require `-ViaInbox` (`GrantProgressionPoints`).
 
 ```powershell
 .\Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100 -SkillLevels Steward=25,Trade=300 -ViaInbox
