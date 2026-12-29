@@ -84,15 +84,11 @@ namespace BlacksmithGuild.Forge
             try
             {
                 var type = item.ItemType;
+                // Native smelting throws a null reference for ammo, shields, bows and
+                // crossbows in this build. Only buy and smelt melee weapons that smelt proven.
                 return type == ItemObject.ItemTypeEnum.OneHandedWeapon
                     || type == ItemObject.ItemTypeEnum.TwoHandedWeapon
-                    || type == ItemObject.ItemTypeEnum.Polearm
-                    || type == ItemObject.ItemTypeEnum.Thrown
-                    || type == ItemObject.ItemTypeEnum.Bow
-                    || type == ItemObject.ItemTypeEnum.Crossbow
-                    || type == ItemObject.ItemTypeEnum.Shield
-                    || type == ItemObject.ItemTypeEnum.Arrows
-                    || type == ItemObject.ItemTypeEnum.Bolts;
+                    || type == ItemObject.ItemTypeEnum.Polearm;
             }
             catch
             {

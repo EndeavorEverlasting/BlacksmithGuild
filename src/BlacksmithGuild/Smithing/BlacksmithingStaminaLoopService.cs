@@ -108,6 +108,8 @@ namespace BlacksmithGuild.Smithing
         private static DateTime _travelStartedUtc;
         private static DateTime _lastTravelAttemptUtc = DateTime.MinValue;
         private static int _travelAttempts;
+        private static bool _travelByTeleport;
+        private static readonly List<TravelRecord> _travels = new List<TravelRecord>();
 
         public static string LastFailReason { get; private set; }
 
@@ -508,10 +510,43 @@ namespace BlacksmithGuild.Smithing
                 return false;
             }
 
-            if (!AutoTravelService.TryStartTravelToSettlement(target, LoopCommand, out detail, null))
+            // Leave the current settlement menu first when the loop is inside a town, so the
+            // teleport surface and the party position are clean before the move.
+            var party = MobileParty.MainParty;
+            if (party != null && party.CurrentSettlement != null)
             {
-                detail = "travel to " + SafeSettlementName(target) + " failed: " + (detail ?? AutoTravelService.LastFailReason ?? "unknown");
-                return false;
+                GameSessionState.Refresh();
+                var steps = new List<AssistiveTravelStep>();
+                if (!SettlementLeaveHelper.TryLeaveTown(steps, out _, out var left, out var leaveReason)
+                    || !left)
+                {
+                    if (GameSessionState.IsMapMenuOpen)
+                    {
+                        detail = "cannot leave " + SafeSettlementName(party.CurrentSettlement) + " before travel: " + (leaveReason ?? "leave failed");
+                        return false;
+                    }
+                }
+
+                try
+                {
+                    GameSessionState.Refresh();
+                }
+                catch
+                {
+                }
+            }
+
+            // The operator teleport system moves the party to the target gate at once so loop
+            // travel does not spend game time. Auto travel is the fallback when teleport blocks.
+            string teleportDetail = null;
+            var teleported = false;
+            try
+            {
+                teleported = TeleportService.TryTeleportTo(target.StringId, out teleportDetail);
+            }
+            catch (Exception ex)
+            {
+                teleportDetail = ex.Message;
             }
 
             _travelTarget = target;
@@ -519,6 +554,40 @@ namespace BlacksmithGuild.Smithing
             _travelStartedUtc = now;
             _lastTravelAttemptUtc = now;
             _travelAttempts++;
+
+            if (teleported)
+            {
+                _travelByTeleport = true;
+                detail = "teleport to " + _targetSettlementName + ": " + (teleportDetail ?? "ok");
+                _travels.Add(new TravelRecord
+                {
+                    AtUtc = now.ToString("o"),
+                    Target = _targetSettlementName,
+                    Method = "teleport",
+                    Detail = detail
+                });
+                DebugLogger.Test("[TBG LOOP] travel teleport to " + _targetSettlementName + " detail=" + detail, showInGame: false);
+                return true;
+            }
+
+            DebugLogger.Test(
+                "[TBG LOOP] travel teleport to " + _targetSettlementName + " failed: " + (teleportDetail ?? "blocked") + "; falling back to auto travel",
+                showInGame: false);
+
+            if (!AutoTravelService.TryStartTravelToSettlement(target, LoopCommand, out detail, null))
+            {
+                detail = "travel to " + SafeSettlementName(target) + " failed: teleport=" + (teleportDetail ?? "blocked") + "; auto=" + (detail ?? AutoTravelService.LastFailReason ?? "unknown");
+                return false;
+            }
+
+            _travelByTeleport = false;
+            _travels.Add(new TravelRecord
+            {
+                AtUtc = now.ToString("o"),
+                Target = _targetSettlementName,
+                Method = "auto_travel",
+                Detail = detail
+            });
             CampaignClockResumeHelper.EnsureClockRunning(LoopCommand);
             try
             {
@@ -537,6 +606,12 @@ namespace BlacksmithGuild.Smithing
             if (party == null)
             {
                 FinishLoop("Blocked", "main party unavailable");
+                return;
+            }
+
+            if (_travelByTeleport)
+            {
+                TickLoopTeleportArrival(party, now);
                 return;
             }
 
@@ -609,6 +684,60 @@ namespace BlacksmithGuild.Smithing
             }
         }
 
+        private static void TickLoopTeleportArrival(MobileParty party, DateTime now)
+        {
+            if (party == null)
+            {
+                FinishLoop("Blocked", "main party unavailable");
+                return;
+            }
+
+            if (party.CurrentSettlement != null)
+            {
+                _travelByTeleport = false;
+                _phase = LoopPhase.Resolve;
+                _detail = "arrived at " + SafeSettlementName(party.CurrentSettlement) + " by teleport";
+                WriteLoopReport();
+                return;
+            }
+
+            if (_travelTarget == null)
+            {
+                _travelByTeleport = false;
+                _phase = LoopPhase.Resolve;
+                return;
+            }
+
+            if ((now - _travelStartedUtc).TotalSeconds > LoopTravelMaxRealSeconds)
+            {
+                FinishLoop("Blocked", "teleport arrival at " + _targetSettlementName + " timed out");
+                return;
+            }
+
+            // Teleport lands the party at the settlement gate without a walk encounter.
+            // Issue the native move-to-settlement from the gate so the vanilla map encounter
+            // enters town and opens the town menu; never set CurrentSettlement directly.
+            if ((now - _lastTravelAttemptUtc).TotalMilliseconds < 500)
+            {
+                return;
+            }
+
+            _lastTravelAttemptUtc = now;
+            _travelAttempts++;
+            if (!AutoTravelService.TryStartTravelToSettlement(_travelTarget, LoopCommand, out var detail, null))
+            {
+                _detail = "teleport gate entry retry " + _travelAttempts + ": " + (detail ?? "auto travel failed");
+                WriteLoopReport();
+                DebugLogger.Test("[TBG LOOP] teleport gate entry failed: " + (detail ?? "auto travel failed"), showInGame: false);
+                return;
+            }
+
+            _travelByTeleport = false;
+            _detail = "entered " + _targetSettlementName + " gate after teleport";
+            WriteLoopReport();
+            DebugLogger.Test("[TBG LOOP] teleport arrival: issued gate entry at " + _targetSettlementName, showInGame: false);
+        }
+
         private static bool IsExecutableStep(BlacksmithingStep step)
         {
             return step != null
@@ -640,16 +769,17 @@ namespace BlacksmithGuild.Smithing
                 return;
             }
 
-            if (canAct && !hasStep)
-            {
-                TryStartResupply(state, policy, now);
-                return;
-            }
-
+            // Only resupply when no executable work exists even with every smith at full
+            // stamina. If stamina alone blocks the remaining smelt steps, wait instead.
             var fullState = CloneStateWithFullStamina(state);
             var fullPlan = BlacksmithingAlgorithm.Plan(fullState, executableOnly: true);
             if (!fullPlan.Steps.Any(IsExecutableStep))
             {
+                DebugLogger.Test(
+                    "[TBG LOOP] decide resupply: smeltables=" + state.SmeltOptions.Count
+                    + " planSteps=" + plan.Steps.Count + " fullSteps=" + fullPlan.Steps.Count
+                    + " canAct=" + canAct + " hasStep=" + hasStep,
+                    showInGame: false);
                 TryStartResupply(state, policy, now);
                 return;
             }
@@ -1254,6 +1384,8 @@ namespace BlacksmithGuild.Smithing
             _travelStartedUtc = default(DateTime);
             _lastTravelAttemptUtc = DateTime.MinValue;
             _travelAttempts = 0;
+            _travelByTeleport = false;
+            _travels.Clear();
         }
 
         private static bool StaminaChanged(List<HeroSample> heroes)
@@ -1752,6 +1884,7 @@ namespace BlacksmithGuild.Smithing
         {
             try
             {
+                BlacksmithItemAuthorshipService.WriteReport("blacksmith-loop");
                 var now = DateTime.UtcNow;
                 var hoursNow = ReadCampaignHours();
                 var sb = new StringBuilder();
@@ -1774,7 +1907,16 @@ namespace BlacksmithGuild.Smithing
                 sb.AppendLine("  \"lastRun\": " + J(_lastRunDetail) + ",");
                 sb.AppendLine("  \"policy\": {");
                 sb.AppendLine("    \"staminaLock\": " + _waitLockThreshold + ",");
-                sb.AppendLine("    \"restartRule\": \"spend every usable point of stamina down to the stamina lock; wait in the town wait menu (fast-forward) until the earliest smith reaches 100% stamina; stop the wait at once when a companion returns from a mission with usable stamina; when no smeltable work remains, travel to the next town and buy the most expensive affordable weapons to smelt\"");
+                sb.AppendLine("    \"travelMode\": \"teleport first (TeleportService.TryTeleportTo), auto travel fallback\",");
+                sb.AppendLine("    \"restartRule\": \"spend every usable point of stamina down to the stamina lock; wait in the town wait menu (fast-forward) until the earliest smith reaches 100% stamina; stop the wait at once when a companion returns from a mission with usable stamina; when no smeltable work remains, travel by teleport to the next town and buy the most expensive affordable weapons to smelt\"");
+                sb.AppendLine("  },");
+                sb.AppendLine("  \"authorship\": {");
+                sb.AppendLine("    \"report\": \"" + BlacksmithItemAuthorshipService.ReportFileName + "\",");
+                sb.AppendLine("    \"ledger\": \"" + BlacksmithItemAuthorshipService.LedgerFileName + "\",");
+                sb.AppendLine("    \"titleRule\": " + J(BlacksmithItemAuthorshipService.TitleRule) + ",");
+                sb.AppendLine("    \"patchApplied\": " + B(BlacksmithItemAuthorshipPatches.IsApplied) + ",");
+                sb.AppendLine("    \"authoredItems\": " + BlacksmithItemAuthorshipService.LastReportedItemCount + ",");
+                sb.AppendLine("    \"heroCount\": " + BlacksmithItemAuthorshipService.LastReportedHeroCount);
                 sb.AppendLine("  },");
                 sb.AppendLine("  \"theory\": {");
                 sb.AppendLine("    \"hourlyRecovery\": \"5 + round(craftingSkill * 0.025) plus perk bonus when the Stamina recovery perk is owned\",");
@@ -1825,6 +1967,14 @@ namespace BlacksmithGuild.Smithing
 
                     sb.AppendLine("      ]");
                     sb.AppendLine(i < _resupplies.Count - 1 ? "    }," : "    }");
+                }
+
+                sb.AppendLine("  ],");
+                sb.AppendLine("  \"travels\": [");
+                for (var i = 0; i < _travels.Count; i++)
+                {
+                    var travel = _travels[i];
+                    sb.AppendLine("    { \"atUtc\": " + J(travel.AtUtc) + ", \"target\": " + J(travel.Target) + ", \"method\": " + J(travel.Method) + ", \"detail\": " + J(travel.Detail) + " }" + (i < _travels.Count - 1 ? "," : string.Empty));
                 }
 
                 sb.AppendLine("  ]");
@@ -1951,6 +2101,14 @@ namespace BlacksmithGuild.Smithing
             public string AtUtc { get; set; }
             public int Executed { get; set; }
             public bool Ok { get; set; }
+            public string Detail { get; set; }
+        }
+
+        private sealed class TravelRecord
+        {
+            public string AtUtc { get; set; }
+            public string Target { get; set; }
+            public string Method { get; set; }
             public string Detail { get; set; }
         }
     }

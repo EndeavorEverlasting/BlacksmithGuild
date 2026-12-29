@@ -50,6 +50,7 @@ namespace BlacksmithGuild
             AutoCharacterCreationPatches.TryApply();
             ModuleMismatchAutoConfirmService.TryApply();
             CompanionSmithingQueuePatches.TryApply();
+            BlacksmithItemAuthorshipPatches.TryApply();
             GuildLog.Info("module loaded.", showInGame: false);
         }
 

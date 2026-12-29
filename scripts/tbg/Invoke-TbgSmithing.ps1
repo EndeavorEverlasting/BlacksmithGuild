@@ -26,6 +26,7 @@ function Write-Usage {
         '  Smithing.cmd plan      Plan blacksmithing steps (PlanBlacksmithingNow, read-only)',
         '  Smithing.cmd run       Run one bounded smithing pass (RunBlacksmithingNow)',
         '  Smithing.cmd measure   Measure stamina recovery in town (MeasureStaminaRegenNow)',
+        '  Smithing.cmd authorship Read item authorship and hero quality of work (BlacksmithGuild_BlacksmithItemAuthorship.json)',
         '',
         'Loop rules (enforced in code):',
         '  - Spend every usable point of stamina down to the stamina lock before waiting.',
@@ -34,6 +35,11 @@ function Write-Usage {
         '  - Smelt the most expensive weapons first to unlock the most parts and materials.',
         '  - When no smeltable weapons remain, travel to the next town and buy the most',
         '    expensive affordable weapons (gold floor respected) and smelt them.',
+        '  - Loop travel uses the operator teleport system first (TeleportService.TryTeleportTo)',
+        '    so moving to a new city does not spend game time; auto travel is the fallback.',
+        '  - Every smithed weapon title ends with " forged by <Hero Name>".',
+        '  - Each hero''s quality of work is logged over time in',
+        '    BlacksmithGuild_BlacksmithItemAuthorshipLog.jsonl and summarized in the authorship report.',
         '  - All game-session effects pass Invoke-InteropGate.cmd first.',
         '',
         'Options: -NoWait (do not wait for command ACK), -TimeoutSec <n> (default 60)'
@@ -93,6 +99,15 @@ function Show-SmithingStatus {
         exit 1
     }
     $report = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json -ErrorAction Stop
+    function Get-ReportValue([object]$Obj, [string]$Name) {
+        if ($null -eq $Obj) { return $null }
+        $property = $Obj.PSObject.Properties[$Name]
+        if ($null -eq $property) { return $null }
+        return $property.Value
+    }
+    $resupplies = Get-ReportValue $report 'resupplies'
+    $travels = Get-ReportValue $report 'travels'
+    $authorship = Get-ReportValue $report 'authorship'
     [ordered]@{
         report         = $reportPath
         generatedUtc   = $report.generatedUtc
@@ -105,8 +120,50 @@ function Show-SmithingStatus {
         totalActions   = $report.totalActions
         waitCount      = $report.waitCount
         lastRun        = $report.lastRun
-        resupplyCount  = if ($null -ne $report.resupplies) { @($report.resupplies).Count } else { 0 }
-    } | ConvertTo-Json -Depth 4
+        resupplyCount  = if ($null -ne $resupplies) { @($resupplies).Count } else { 0 }
+        travelCount    = if ($null -ne $travels) { @($travels).Count } else { 0 }
+        authorship     = $authorship
+    } | ConvertTo-Json -Depth 6
+    exit 0
+}
+
+function Show-SmithingAuthorship {
+    . (Join-Path $PSScriptRoot '..\bannerlord-paths.ps1')
+    $root = Get-BannerlordRootFromRepo -RepoRoot $RepoRoot
+    $reportPath = Join-Path $root 'BlacksmithGuild_BlacksmithItemAuthorship.json'
+    if (-not (Test-Path -LiteralPath $reportPath -PathType Leaf)) {
+        Write-Output "No item authorship report found at $reportPath"
+        exit 1
+    }
+    $report = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json -ErrorAction Stop
+    [ordered]@{
+        report            = $reportPath
+        generatedUtc      = $report.generatedUtc
+        patchApplied      = $report.patchApplied
+        titleRule         = $report.titleRule
+        ledgerFile        = $report.ledgerFile
+        totalAuthoredItems = $report.totalAuthoredItems
+        heroCount         = $report.heroCount
+        heroes            = @($report.heroes | ForEach-Object {
+            [ordered]@{
+                hero               = $_.hero
+                itemsCrafted       = $_.itemsCrafted
+                latestQuality      = $_.latestQuality
+                averageQualityRank = $_.averageQualityRank
+                bestQuality        = $_.bestQuality
+                qualityTrend       = $_.qualityTrend
+                qualityRankDelta   = $_.qualityRankDelta
+            }
+        })
+        craftedInInventory = @($report.craftedInInventory | ForEach-Object {
+            [ordered]@{
+                itemId            = $_.itemId
+                itemTitle         = $_.itemTitle
+                hasAuthorshipTitle = $_.hasAuthorshipTitle
+                makerFromLedger   = $_.makerFromLedger
+            }
+        })
+    } | ConvertTo-Json -Depth 6
     exit 0
 }
 
@@ -120,6 +177,7 @@ switch ($key) {
     'run' { Send-SmithingCommand -CommandName 'RunBlacksmithingNow' -Primitive 'BLACKSMITHING_LOOP' }
     'measure' { Send-SmithingCommand -CommandName 'MeasureStaminaRegenNow' -Primitive 'BLACKSMITHING_LOOP' }
     'status' { Show-SmithingStatus }
+    'authorship' { Show-SmithingAuthorship }
     'help' { Write-Output (Write-Usage); exit 0 }
     '-h' { Write-Output (Write-Usage); exit 0 }
     '--help' { Write-Output (Write-Usage); exit 0 }

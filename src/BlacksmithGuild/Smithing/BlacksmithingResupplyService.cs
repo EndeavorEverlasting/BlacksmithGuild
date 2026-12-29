@@ -56,6 +56,12 @@ namespace BlacksmithGuild.Smithing
                         continue;
                     }
 
+                    // Never buy an item the smithing model refuses to smelt (for example shields).
+                    if (Hero.MainHero == null || !SmithingSmeltApi.CanInvokeSmeltWeapon(Hero.MainHero, item, out _))
+                    {
+                        continue;
+                    }
+
                     var tier = ReadTier(item);
                     if (tier > DevToolsConfig.SmithingSmeltMaxWeaponTier)
                     {

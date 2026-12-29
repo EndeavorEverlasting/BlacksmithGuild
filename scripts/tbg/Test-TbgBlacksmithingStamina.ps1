@@ -47,6 +47,9 @@ $doc = Get-Text 'docs/conventions/blacksmithing-algorithm.md'
 $interop = Get-Text 'scripts/tbg/TbgInterop.ps1'
 $execContract = Get-Text '.tbg/workflows/execution-entry-points.contract.json'
 $masterContract = Get-Text '.tbg/workflows/interoperability-enforcement.contract.json'
+$aAuthorship = Get-Text 'src/BlacksmithGuild/Forge/BlacksmithItemAuthorshipService.cs'
+$aPatches = Get-Text 'src/BlacksmithGuild/Forge/BlacksmithItemAuthorshipPatches.cs'
+$submodule = Get-Text 'src/BlacksmithGuild/SubModule.cs'
 
 if ($contract) {
     if ([string]$contract.schema -eq 'tbg.blacksmithing-stamina.contract.v1') { Add-Pass 'contract schema' } else { Add-Failure 'contract schema' }
@@ -66,6 +69,23 @@ Require-Match 'loop has Resupply phase' $loop 'LoopPhase\.Resupply'
 Require-Match 'loop starts resupply travel' $loop 'TryStartResupply'
 Require-Match 'loop buys during resupply' $loop 'TryBuyBestWeapons'
 Require-Match 'loop ignores skipped smelt targets' $loop 'IsSmeltTargetSkipped'
+
+# Teleport travel and item authorship.
+Require-Match 'loop tries teleport travel first' $loop 'TeleportService\.TryTeleportTo'
+Require-Match 'loop falls back to auto travel' $loop 'AutoTravelService\.TryStartTravelToSettlement'
+Require-Match 'loop has teleport arrival tick' $loop 'TickLoopTeleportArrival'
+Require-Match 'loop tracks teleport travel flag' $loop '_travelByTeleport'
+Require-Match 'loop records travels in report' $loop '\\"travels\\"'
+Require-Match 'loop report includes authorship block' $loop 'BlacksmithItemAuthorshipService\.WriteReport'
+Require-Match 'authorship embeds maker in title' $aAuthorship 'TitleAuthorshipPhrase = \" forged by \"'
+Require-Match 'authorship records ItemQuality' $aAuthorship 'ItemQuality'
+Require-Match 'authorship writes durable ledger' $aAuthorship 'BlacksmithGuild_BlacksmithItemAuthorshipLog\.jsonl'
+Require-Match 'authorship summarizes quality over time' $aAuthorship 'qualityOverTime'
+Require-Match 'authorship computes quality trend' $aAuthorship 'qualityTrend'
+Require-Match 'authorship scans crafted inventory' $aAuthorship 'craftedInInventory'
+Require-Match 'authorship patch hooks crafted weapon creator' $aPatches 'CreateCraftedWeaponInternal'
+Require-Match 'authorship patch calls apply' $aPatches 'ApplyAuthorship'
+Require-Match 'submodule applies authorship patch' $submodule 'BlacksmithItemAuthorshipPatches\.TryApply'
 
 # Smelt ordering and skip.
 Require-Match 'algorithm smelts highest value first' $algorithm 'OrderByDescending\(o => o\.Value\)'
@@ -92,6 +112,7 @@ Require-Match 'entry script calls interop gate' $entry 'Invoke-TbgInteropGate\.p
 Require-Match 'entry script maps start action' $entry "'start' \{ Send-SmithingCommand -CommandName 'RunBlacksmithingLoopNow'"
 Require-Match 'entry script maps abort action' $entry "'abort' \{ Send-SmithingCommand -CommandName 'AbortBlacksmithingLoopNow'"
 Require-Match 'entry script maps status action' $entry "'status' \{ Show-SmithingStatus \}"
+Require-Match 'entry script maps authorship action' $entry "'authorship' \{ Show-SmithingAuthorship \}"
 Require-Match 'entry script checks gate allowed' $entry '\$decision\.allowed -ne \$true'
 
 # Interop gate and contracts.
@@ -109,6 +130,12 @@ Require-Match 'doc states mission return interrupt' $doc 'mission_return'
 Require-Match 'doc states expensive weapons first' $doc 'highest-value'
 Require-Match 'doc states resupply travel and buy' $doc 'Resupply'
 Require-Match 'doc states single entry point' $doc 'Smithing\.cmd'
+Require-Match 'doc states authorship title rule' $doc 'forged by <Hero Name>'
+Require-Match 'doc states quality over time' $doc 'qualityOverTime'
+Require-Match 'doc states teleport travel first' $doc 'TeleportService\.TryTeleportTo'
+if ($contract) {
+    if ($contract.authorshipRules -and $contract.travelRules -and $contract.singleEntryPoint.actions.authorship) { Add-Pass 'contract defines authorship and teleport travel rules' } else { Add-Failure 'contract defines authorship and teleport travel rules' }
+}
 
 $result = [ordered]@{
     schema     = 'tbg.blacksmithing-stamina.result.v1'

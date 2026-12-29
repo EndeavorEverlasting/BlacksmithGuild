@@ -21,7 +21,8 @@
       "status": "read BlacksmithGuild_BlacksmithingLoop.json",
       "plan": "PlanBlacksmithingNow",
       "run": "RunBlacksmithingNow",
-      "measure": "MeasureStaminaRegenNow"
+      "measure": "MeasureStaminaRegenNow",
+      "authorship": "read BlacksmithGuild_BlacksmithItemAuthorship.json"
     },
     "rule": "All agents, harnesses and lifecycles call Smithing.cmd for blacksmithing and blacksmith stamina management. Direct RunBlacksmithingNow, PlanBlacksmithingNow, RunBlacksmithingLoopNow, AbortBlacksmithingLoopNow or MeasureStaminaRegenNow calls outside Smithing.cmd are an error. The gate holds with HOLD_SMITHING_ENTRYPOINT_REQUIRED when the entry point is not Smithing.cmd and HOLD_OPERATOR_NOT_IDLE when the operator is not idle for 3000 ms.",
     "enforcedBy": [
@@ -82,7 +83,35 @@
       "TickLoopResupply"
     ]
   },
-  "proofBoundary": "This contract and its validator enforce source, entry-point and gate wiring. Live stamina, smelt and purchase behavior needs a live game run to prove; the validator does not touch any running Bannerlord process.",
+  "authorshipRules": {
+    "titleRule": "Every smithed weapon title ends with ' forged by <Hero Name>' so the maker is written into the title itself.",
+    "hook": "Harmony postfix on CraftingCampaignBehavior.CreateCraftedWeaponInternal (free-build and crafting-order weapons)",
+    "report": "BlacksmithGuild_BlacksmithItemAuthorship.json",
+    "ledger": "BlacksmithGuild_BlacksmithItemAuthorshipLog.jsonl",
+    "qualityTracking": "every authored item records hero, campaign day, quality (ItemQuality), quality rank, value and crafting skill; the report summarizes each hero's quality of work over time with qualityCounts, qualityOverTime, qualityTrend and qualityRankDelta",
+    "inventoryScan": "the report also lists crafted items in the party inventory with hasAuthorshipTitle and makerFromLedger",
+    "sourceAnchors": [
+      "BlacksmithItemAuthorshipService",
+      "BlacksmithItemAuthorshipPatches",
+      "CreateCraftedWeaponInternal",
+      "forged by",
+      "ItemQuality",
+      "qualityOverTime",
+      "BlacksmithGuild_BlacksmithItemAuthorshipLog.jsonl",
+      "BlacksmithItemAuthorshipPatches.TryApply"
+    ]
+  },
+  "travelRules": {
+    "rule": "when the loop must travel to a new city it calls the operator teleport system first (TeleportService.TryTeleportTo) so game time is not spent; auto travel is the fallback",
+    "evidence": "the loop report records travels with method teleport or auto_travel and policy.travelMode",
+    "sourceAnchors": [
+      "TeleportService.TryTeleportTo",
+      "TickLoopTeleportArrival",
+      "_travelByTeleport",
+      "\"travels\""
+    ]
+  },
+  "proofBoundary": "This contract and its validator enforce source, entry-point and gate wiring. Live stamina, smelt, purchase, teleport and item authorship behavior needs a live game run to prove; the validator does not touch any running Bannerlord process.",
   "validationCommands": [
     "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgBlacksmithingStamina.ps1",
     "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgInteropEnforcement.ps1",

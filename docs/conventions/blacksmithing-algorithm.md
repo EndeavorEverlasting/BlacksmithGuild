@@ -66,6 +66,22 @@ Optional file in the Bannerlord game root: `BlacksmithGuild_SmithingTargets.json
 }
 ```
 
+## Item authorship and hero quality of work
+
+- Every weapon a hero smiths gets the maker in its title: **`<base title> forged by <Hero Name>`**. The title itself carries the authorship, so the player can tell who made each weapon without opening a separate report.
+- The hook is a Harmony postfix on `CraftingCampaignBehavior.CreateCraftedWeaponInternal` (`BlacksmithItemAuthorshipPatches`), which covers free-build and crafting-order weapons. `BlacksmithItemAuthorshipService.ApplyAuthorship` renames the item through the crafting behavior and `ItemObject.Name`.
+- Every authored item appends a record to `BlacksmithGuild_BlacksmithItemAuthorshipLog.jsonl`: hero, hero id, item id, authored title, quality (`ItemQuality`), quality rank, modifier, value, tier, crafting skill, difficulty, campaign day and UTC time.
+- `BlacksmithGuild_BlacksmithItemAuthorship.json` summarizes the log: per-hero `itemsCrafted`, `averageQualityRank`, `bestQuality`, `latestQuality`, `qualityCounts`, `qualityOverTime`, `qualityTrend` and `qualityRankDelta`. This tracks each hero's quality of work over time. It also scans the party inventory for crafted items and reports `hasAuthorshipTitle` and `makerFromLedger`.
+- `Smithing.cmd authorship` prints the authorship and quality summary through the single entry point.
+
+## Travel uses the teleport system
+
+- When the loop must travel to a new city (initial smithy town or resupply town), it leaves the current town menu, then calls the operator teleport system first: `TeleportService.TryTeleportTo(target.StringId)`. Teleport moves the party to the settlement gate at once, so game time is not spent on the road.
+- If teleport is blocked, the loop falls back to `AutoTravelService.TryStartTravelToSettlement`. Both outcomes are recorded in the loop report `travels` array with `method` = `teleport` or `auto_travel`.
+- Resupply buys only melee weapons that smelt in this build: one-handed, two-handed and polearm types. It never buys arrows, bolts, shields, bows or crossbows because native smelting throws a null reference on them.
+- Bought weapons are smelted before the loop travels again: the loop waits for stamina when needed, and it starts another resupply travel only when no smeltable work exists even with every smith at full stamina.
+- The loop report also carries an `authorship` block with the authorship report path, title rule, patch state and authored item count.
+
 ## Single entry point (enforced)
 
 All agents, harnesses and lifecycles use **`Smithing.cmd`** (`scripts/tbg/Invoke-TbgSmithing.ps1`) for blacksmithing and blacksmith stamina management. Direct mod commands outside `Smithing.cmd` are an error. `Smithing.cmd` passes `Invoke-InteropGate.cmd` first (lifecycle `blacksmithing-stamina`, primitive `BLACKSMITHING_LOOP`, entryPoint `Smithing.cmd`), and the gate holds with `HOLD_SMITHING_ENTRYPOINT_REQUIRED` or `HOLD_OPERATOR_NOT_IDLE`.
@@ -78,6 +94,7 @@ All agents, harnesses and lifecycles use **`Smithing.cmd`** (`scripts/tbg/Invoke
 | `Smithing.cmd plan` | `PlanBlacksmithingNow` | read-only | `BlacksmithGuild_BlacksmithingPlan.json` with steps, forecasts and orders |
 | `Smithing.cmd run` | `RunBlacksmithingNow` | mutation, gate + idle | Executes up to `maxActionsPerRun` planned Smelt/Refine steps, skipping failed smelt targets |
 | `Smithing.cmd measure` | `MeasureStaminaRegenNow` | mutation, gate + idle | Measures in-town stamina recovery |
+| `Smithing.cmd authorship` | read `BlacksmithGuild_BlacksmithItemAuthorship.json` | read-only | Item authorship titles and each hero's quality of work over time |
 
 The machine-readable rule set is `.tbg/workflows/blacksmithing-stamina.contract.json`, checked by `scripts/tbg/Test-TbgBlacksmithingStamina.ps1`.
 
@@ -93,6 +110,8 @@ The machine-readable rule set is `.tbg/workflows/blacksmithing-stamina.contract.
 - `src/BlacksmithGuild/Smithing/BlacksmithingStaminaLoopService.cs` — stamina loop: full-stamina wait stop, mission-return interrupt, resupply phase.
 - `src/BlacksmithGuild/Smithing/BlacksmithingResupplyService.cs` — town weapon offers (price/tier/value), budgeted buying of the most expensive weapons.
 - `src/BlacksmithGuild/Forge/SmithingSmeltService.cs` — selected-hero, selected-weapon smelt.
+- `src/BlacksmithGuild/Forge/BlacksmithItemAuthorshipService.cs` — `forged by <Hero Name>` titles, authorship ledger and hero quality-over-time report.
+- `src/BlacksmithGuild/Forge/BlacksmithItemAuthorshipPatches.cs` — Harmony postfix on `CraftingCampaignBehavior.CreateCraftedWeaponInternal`.
 - `Smithing.cmd` / `scripts/tbg/Invoke-TbgSmithing.ps1` — the single enforced entry point for smithing and stamina management.
 
 ## Proof boundary
