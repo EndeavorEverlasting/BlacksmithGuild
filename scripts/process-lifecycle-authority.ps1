@@ -155,7 +155,7 @@ function Save-TbgProcessLifecycle {
 
 function Get-TbgRunningBannerlordProcessRecords {
     $records = New-Object System.Collections.Generic.List[object]
-    foreach ($name in @('Bannerlord', 'TaleWorlds.MountAndBlade.Launcher', 'Watchdog')) {
+    foreach ($name in @('Bannerlord', 'TaleWorlds.MountAndBlade.Launcher')) {
         foreach ($proc in @(Get-Process -Name $name -ErrorAction SilentlyContinue)) {
             try {
                 $rec = [ordered]@{
