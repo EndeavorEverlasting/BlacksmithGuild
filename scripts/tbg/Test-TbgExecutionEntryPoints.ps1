@@ -69,14 +69,18 @@ Require-Match 'doc allows governed computer use inside an existing game' $doc 'c
 Require-Match 'doc names save-verified close through ForgeReload' $doc 'SAVE_VERIFIED_CLOSE'
 Require-Match 'doc names no human authorization file and no goal-set gate' $doc 'no human authorization file and no goal-set gate'
 Require-Match 'doc names the mod auto-save fallback' $doc 'TBG_AI_AUTHORED_Reload_'
+Require-Match 'doc names Smithing.cmd as the single smithing entry point' $doc 'Smithing\.cmd'
+Require-Match 'doc forbids direct smithing commands outside Smithing.cmd' $doc 'outside `Smithing\.cmd`'
 if ($null -ne $doc -and $doc -match 'Authorize-TbgRestart') { Add-Failure 'doc still requires human restart authorization' } else { Add-Pass 'doc retires human restart authorization' }
 if ($null -ne $doc -and $doc -match 'goal set includes restart') { Add-Failure 'doc still has the goal-set restart gate' } else { Add-Pass 'doc drops the goal-set gate' }
 
 if ($contract) {
     if ($contract.schema -eq 'tbg.execution-entry-points.contract.v1') { Add-Pass 'contract schema' } else { Add-Failure 'contract schema' }
     Require-Values 'contract entry points' @($contract.entryPoints | ForEach-Object { $_.id }) @(
-        'play-new-campaign', 'continue-save', 'attach-character-creation', 'stop-session', 'compat-check'
+        'play-new-campaign', 'continue-save', 'attach-character-creation', 'stop-session', 'compat-check', 'smithing-entry'
     )
+    $smithingEntry = @($contract.entryPoints | Where-Object { [string]$_.id -eq 'smithing-entry' })
+    if ($smithingEntry.Count -eq 1 -and [string]$smithingEntry[0].command -eq 'Smithing.cmd' -and [string]$smithingEntry[0].lifecycle -eq 'blacksmithing-stamina' -and [string]$smithingEntry[0].contract -eq '.tbg/workflows/blacksmithing-stamina.contract.json') { Add-Pass 'contract binds smithing entry to Smithing.cmd' } else { Add-Failure 'contract binds smithing entry to Smithing.cmd' }
     Require-Values 'contract forbidden actions' @($contract.forbiddenAgentActions) @(
         'force-enable the mod in LauncherData.xml', 'improvise another launch path when a registered entry point blocks'
     )

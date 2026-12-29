@@ -40,6 +40,7 @@ $script:TbgInteropDesktopEffectPrimitives = @(
 )
 $script:TbgInteropAllowedWindowProcesses = @('Bannerlord', 'TaleWorlds.MountAndBlade.Launcher', 'TaleWorlds.MountAndBlade', 'MountAndBlade')
 $script:TbgInteropRegisteredLaunchEntries = @('Forge.cmd', 'ForgeContinue.cmd', 'RunCharacterBuildAttach.cmd')
+$script:TbgInteropSmithingEntry = 'Smithing.cmd'
 $script:TbgInteropUiAffordancePrimitives = @('CLICK', 'DOUBLE_CLICK', 'RIGHT_CLICK', 'KEY', 'HOTKEY', 'TYPE', 'PASTE', 'MOVE', 'SCROLL', 'DRAG', 'SEND_KEYS')
 $script:TbgInteropSafeGameActivities = @('LAUNCHER', 'LAUNCHER_DIALOG', 'MAIN_MENU', 'CHARACTER_CREATION', 'CAMPAIGN_MAP', 'PAUSE_MENU', 'SETTLEMENT_MENU', 'SAVE_DIALOG', 'EXIT_CONFIRMATION', 'IN_GAME_NOTICE')
 $script:TbgInteropOperatorInProgressActivities = @('MISSION', 'BATTLE', 'TRADE', 'CRAFTING', 'INVENTORY')
@@ -63,6 +64,7 @@ $script:TbgInteropLifecycleTable = [ordered]@{
     'menus-dialogs' = @{ kind = 'desktop'; ownerDoc = 'docs/conventions/live-game-computer-use.md'; interop = @('operator-idle-interop', 'host-effect-boundary', 'desktop-window-admission', 'parent-objective-continuity') }
     'session-stop' = @{ kind = 'host-entry'; ownerDoc = 'docs/conventions/execution-entry-points.md'; interop = @('host-effect-boundary', 'parent-objective-continuity') }
     'restart-reload' = @{ kind = 'host-entry'; ownerDoc = 'docs/conventions/live-game-computer-use.md'; interop = @('operator-idle-interop', 'host-effect-boundary', 'desktop-window-admission', 'parent-objective-continuity') }
+    'blacksmithing-stamina' = @{ kind = 'host-entry'; ownerDoc = 'docs/conventions/blacksmithing-algorithm.md'; interop = @('operator-idle-interop', 'host-effect-boundary', 'parent-objective-continuity') }
     'upstream-contract-walk' = @{ kind = 'isolated'; ownerDoc = 'docs/conventions/moonwake-contract-adapters.md'; interop = @('host-effect-boundary', 'parent-objective-continuity') }
     'git-evidence-commit-push' = @{ kind = 'isolated'; ownerDoc = 'docs/conventions/interoperability-enforcement.md'; interop = @('host-effect-boundary', 'parent-objective-continuity') }
     'closeout-report' = @{ kind = 'closeout'; ownerDoc = 'docs/conventions/interoperability-enforcement.md'; interop = @('parent-objective-continuity') }
@@ -72,7 +74,7 @@ $script:TbgInteropLifecycleTable = [ordered]@{
 # operator-idle probe at the single enforcement point (Invoke-InteropGate.cmd).
 $script:TbgInteropGameSessionPrimitives = @(
     'CLICK', 'DOUBLE_CLICK', 'RIGHT_CLICK', 'KEY', 'HOTKEY', 'TYPE', 'PASTE', 'MOVE', 'SCROLL', 'DRAG', 'SEND_KEYS',
-    'RGL_CONSOLE_TRANSPORT', 'SAVE_VERIFIED_CLOSE', 'RELOAD_MODS', 'RESTART_GAME', 'FORGE_STOP_FORCE'
+    'RGL_CONSOLE_TRANSPORT', 'SAVE_VERIFIED_CLOSE', 'RELOAD_MODS', 'RESTART_GAME', 'FORGE_STOP_FORCE', 'BLACKSMITHING_LOOP'
 )
 
 function Test-TbgInteropInt {
@@ -429,6 +431,11 @@ function Get-TbgHostEffectDecision {
             if (-not $OperatorIdle) { $decision.state = 'HOLD_OPERATOR_NOT_IDLE'; return $decision }
             if (-not $OperatorSaved) { $decision.state = 'HOLD_RELOAD_SAVE_REQUIRED'; return $decision }
             $decision.state = 'ALLOW_SAVE_VERIFIED_CLOSE'; $decision.allowed = $true; $decision.exitCode = 0; return $decision
+        }
+        'BLACKSMITHING_LOOP' {
+            if ($entry -ne $script:TbgInteropSmithingEntry) { $decision.state = 'HOLD_SMITHING_ENTRYPOINT_REQUIRED'; return $decision }
+            if (-not $OperatorIdle) { $decision.state = 'HOLD_OPERATOR_NOT_IDLE'; return $decision }
+            $decision.state = 'ALLOW_SMITHING_ENTRYPOINT'; $decision.allowed = $true; $decision.exitCode = 0; return $decision
         }
         'OBSERVE' { $decision.state = 'ALLOW_READ_ONLY'; $decision.allowed = $true; $decision.exitCode = 0; return $decision }
         'READ_ONLY' { $decision.state = 'ALLOW_READ_ONLY'; $decision.allowed = $true; $decision.exitCode = 0; return $decision }

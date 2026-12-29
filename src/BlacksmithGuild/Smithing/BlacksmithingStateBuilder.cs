@@ -84,6 +84,7 @@ namespace BlacksmithGuild.Smithing
                     WeaponItemId = candidate.ItemId,
                     WeaponName = candidate.ItemName,
                     Tier = candidate.Tier,
+                    Value = candidate.Value,
                     Amount = candidate.Amount,
                     StaminaCost = state.Policy.SmeltStaminaCost
                 };

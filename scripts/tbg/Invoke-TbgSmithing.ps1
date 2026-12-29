@@ -1,0 +1,130 @@
+﻿#!/usr/bin/env pwsh
+# Single entry point for blacksmithing and blacksmith stamina management.
+# Every agent, harness and lifecycle must go through Smithing.cmd (this script).
+# Game-session effects pass the interop gate first (lifecycle blacksmithing-stamina,
+# primitive BLACKSMITHING_LOOP, entryPoint Smithing.cmd).
+[CmdletBinding()]
+param(
+    [Parameter(Position = 0)][string]$Action = 'start',
+    [switch]$NoWait,
+    [int]$TimeoutSec = 60
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$EntryPoint = 'Smithing.cmd'
+
+function Write-Usage {
+    @(
+        'Smithing.cmd - single entry point for blacksmithing and blacksmith stamina management',
+        '',
+        'Usage:',
+        '  Smithing.cmd start     Start the blacksmithing stamina loop (RunBlacksmithingLoopNow)',
+        '  Smithing.cmd abort     Abort the blacksmithing stamina loop (AbortBlacksmithingLoopNow)',
+        '  Smithing.cmd status    Read the loop report (BlacksmithGuild_BlacksmithingLoop.json)',
+        '  Smithing.cmd plan      Plan blacksmithing steps (PlanBlacksmithingNow, read-only)',
+        '  Smithing.cmd run       Run one bounded smithing pass (RunBlacksmithingNow)',
+        '  Smithing.cmd measure   Measure stamina recovery in town (MeasureStaminaRegenNow)',
+        '',
+        'Loop rules (enforced in code):',
+        '  - Spend every usable point of stamina down to the stamina lock before waiting.',
+        '  - Wait until the earliest smith reaches 100% stamina; stop the wait at once.',
+        '  - Stop the wait at once when a companion returns from a mission with usable stamina.',
+        '  - Smelt the most expensive weapons first to unlock the most parts and materials.',
+        '  - When no smeltable weapons remain, travel to the next town and buy the most',
+        '    expensive affordable weapons (gold floor respected) and smelt them.',
+        '  - All game-session effects pass Invoke-InteropGate.cmd first.',
+        '',
+        'Options: -NoWait (do not wait for command ACK), -TimeoutSec <n> (default 60)'
+    ) -join "`n"
+}
+
+function Invoke-InteropGateForSmithing {
+    param([string]$Primitive)
+    $gateScript = Join-Path $PSScriptRoot 'Invoke-TbgInteropGate.ps1'
+    $request = [ordered]@{
+        schema     = 'tbg.interop-gate.request/v1'
+        lifecycle  = 'blacksmithing-stamina'
+        primitive  = $Primitive
+        entryPoint = $EntryPoint
+    } | ConvertTo-Json -Depth 4 -Compress
+    $output = & pwsh -NoProfile -ExecutionPolicy Bypass -File $gateScript -RequestJson $request 2>&1
+    $gateExit = $LASTEXITCODE
+    $raw = ($output | Out-String).Trim()
+    if ([string]::IsNullOrWhiteSpace($raw)) {
+        [Console]::Error.WriteLine("Smithing.cmd: interop gate returned no decision (exit $gateExit).")
+        exit 2
+    }
+    try {
+        $decision = $raw | ConvertFrom-Json -ErrorAction Stop
+    }
+    catch {
+        [Console]::Error.WriteLine("Smithing.cmd: interop gate decision could not be parsed: $raw")
+        exit 2
+    }
+    if ($gateExit -ne 0) {
+        Write-Output $raw
+        exit $gateExit
+    }
+    if ($decision.allowed -ne $true) {
+        Write-Output ("Smithing.cmd: gate yield state={0} yield={1}; no command sent. Re-run after the operator is idle 3000 ms." -f [string]$decision.state, [string]$decision.yield)
+        exit 0
+    }
+    return $decision
+}
+
+function Send-SmithingCommand {
+    param([string]$CommandName, [string]$Primitive)
+    $configuration = Invoke-InteropGateForSmithing -Primitive $Primitive
+    $forge = Join-Path $RepoRoot 'forge.ps1'
+    $forgeArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $forge, '-Command', $CommandName, '-TimeoutSec', [string]$TimeoutSec)
+    if (-not $NoWait) { $forgeArgs += '-Wait' }
+    & pwsh @forgeArgs
+    exit $LASTEXITCODE
+}
+
+function Show-SmithingStatus {
+    . (Join-Path $PSScriptRoot '..\bannerlord-paths.ps1')
+    $root = Get-BannerlordRootFromRepo -RepoRoot $RepoRoot
+    $reportPath = Join-Path $root 'BlacksmithGuild_BlacksmithingLoop.json'
+    if (-not (Test-Path -LiteralPath $reportPath -PathType Leaf)) {
+        Write-Output "No loop report found at $reportPath"
+        exit 1
+    }
+    $report = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json -ErrorAction Stop
+    [ordered]@{
+        report         = $reportPath
+        generatedUtc   = $report.generatedUtc
+        status         = $report.status
+        phase          = $report.phase
+        detail         = $report.detail
+        settlement     = $report.settlement
+        targetSettlement = $report.targetSettlement
+        cycles         = $report.cycles
+        totalActions   = $report.totalActions
+        waitCount      = $report.waitCount
+        lastRun        = $report.lastRun
+        resupplyCount  = if ($null -ne $report.resupplies) { @($report.resupplies).Count } else { 0 }
+    } | ConvertTo-Json -Depth 4
+    exit 0
+}
+
+$key = $Action.Trim().ToLowerInvariant()
+switch ($key) {
+    'start' { Send-SmithingCommand -CommandName 'RunBlacksmithingLoopNow' -Primitive 'BLACKSMITHING_LOOP' }
+    'loop' { Send-SmithingCommand -CommandName 'RunBlacksmithingLoopNow' -Primitive 'BLACKSMITHING_LOOP' }
+    'abort' { Send-SmithingCommand -CommandName 'AbortBlacksmithingLoopNow' -Primitive 'BLACKSMITHING_LOOP' }
+    'stop' { Send-SmithingCommand -CommandName 'AbortBlacksmithingLoopNow' -Primitive 'BLACKSMITHING_LOOP' }
+    'plan' { Send-SmithingCommand -CommandName 'PlanBlacksmithingNow' -Primitive 'READ_ONLY' }
+    'run' { Send-SmithingCommand -CommandName 'RunBlacksmithingNow' -Primitive 'BLACKSMITHING_LOOP' }
+    'measure' { Send-SmithingCommand -CommandName 'MeasureStaminaRegenNow' -Primitive 'BLACKSMITHING_LOOP' }
+    'status' { Show-SmithingStatus }
+    'help' { Write-Output (Write-Usage); exit 0 }
+    '-h' { Write-Output (Write-Usage); exit 0 }
+    '--help' { Write-Output (Write-Usage); exit 0 }
+    default {
+        [Console]::Error.WriteLine("Smithing.cmd: unknown action '$Action'. Run 'Smithing.cmd help'.")
+        exit 1
+    }
+}

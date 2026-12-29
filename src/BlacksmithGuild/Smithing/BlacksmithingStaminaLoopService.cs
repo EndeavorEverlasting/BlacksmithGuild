@@ -9,6 +9,7 @@ using BlacksmithGuild.DevTools;
 using BlacksmithGuild.DevTools.Assistive;
 using BlacksmithGuild.DevTools.Reporting;
 using BlacksmithGuild.Forge;
+using BlacksmithGuild.MapTrade;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.CampaignBehaviors;
 using TaleWorlds.CampaignSystem.CharacterDevelopment;
@@ -58,6 +59,7 @@ namespace BlacksmithGuild.Smithing
             Idle,
             Resolve,
             Travel,
+            Resupply,
             Decide,
             Run,
             Wait,
@@ -97,6 +99,10 @@ namespace BlacksmithGuild.Smithing
         private static int _waitTargetHours;
         private static int _waitLockThreshold = 10;
         private static readonly Dictionary<string, int> _waitStartStamina = new Dictionary<string, int>(StringComparer.Ordinal);
+        private static readonly HashSet<string> _waitRosterNames = new HashSet<string>(StringComparer.Ordinal);
+        private static bool _resupplyActive;
+        private static readonly HashSet<string> _resupplyVisited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly List<ResupplyRecord> _resupplies = new List<ResupplyRecord>();
         private static Settlement _travelTarget;
         private static string _targetSettlementName;
         private static DateTime _travelStartedUtc;
@@ -401,6 +407,9 @@ namespace BlacksmithGuild.Smithing
                 case LoopPhase.Travel:
                     TickLoopTravel(now);
                     break;
+                case LoopPhase.Resupply:
+                    TickLoopResupply(now);
+                    break;
                 case LoopPhase.Decide:
                     TickLoopDecide(now);
                     break;
@@ -448,7 +457,7 @@ namespace BlacksmithGuild.Smithing
                 var menuId = GetCurrentMenuId();
                 if (menuId == TownMenuId)
                 {
-                    _phase = LoopPhase.Decide;
+                    _phase = _resupplyActive ? LoopPhase.Resupply : LoopPhase.Decide;
                     return;
                 }
 
@@ -600,6 +609,13 @@ namespace BlacksmithGuild.Smithing
             }
         }
 
+        private static bool IsExecutableStep(BlacksmithingStep step)
+        {
+            return step != null
+                && step.ExecutionSupported
+                && !(step.Tab == SmithingTab.Smelt && BlacksmithingService.IsSmeltTargetSkipped(step.TargetItemId));
+        }
+
         private static void TickLoopDecide(DateTime now)
         {
             var config = BlacksmithingConfig.Load(Path.Combine(BasePath.Name, BlacksmithingConfig.ConfigFileName));
@@ -614,8 +630,9 @@ namespace BlacksmithGuild.Smithing
             _waitLockThreshold = policy.StaminaLockThreshold;
             var plan = BlacksmithingAlgorithm.Plan(state, executableOnly: true);
             var canAct = state.Heroes.Any(h => h.StaminaKnown && policy.CanSpend(h.Stamina));
-            var hasStep = plan.Steps.Any(s => s.ExecutionSupported);
+            var hasStep = plan.Steps.Any(IsExecutableStep);
 
+            // Use every point of usable stamina before any waiting begins.
             if (canAct && hasStep)
             {
                 _phase = LoopPhase.Run;
@@ -625,19 +642,19 @@ namespace BlacksmithGuild.Smithing
 
             if (canAct && !hasStep)
             {
-                FinishLoop("Complete", "no executable smithing work remains");
+                TryStartResupply(state, policy, now);
                 return;
             }
 
             var fullState = CloneStateWithFullStamina(state);
             var fullPlan = BlacksmithingAlgorithm.Plan(fullState, executableOnly: true);
-            if (!fullPlan.Steps.Any(s => s.ExecutionSupported))
+            if (!fullPlan.Steps.Any(IsExecutableStep))
             {
-                FinishLoop("Complete", "no executable smithing work remains");
+                TryStartResupply(state, policy, now);
                 return;
             }
 
-            var hours = ComputeHoursToUsable(ReadHeroes(force: true), policy.StaminaLockThreshold);
+            var hours = ComputeHoursToFull(ReadHeroes(force: true), policy);
             if (hours == int.MaxValue || hours < 0)
             {
                 FinishLoop("Blocked", "no party smith can recover stamina");
@@ -652,13 +669,195 @@ namespace BlacksmithGuild.Smithing
             StartLoopWait(hours, now);
         }
 
+        private static void TryStartResupply(BlacksmithingState state, BlacksmithingPolicy policy, DateTime now)
+        {
+            if (!policy.ResupplyWhenNoSmeltables)
+            {
+                FinishLoop("Complete", "no executable smithing work remains");
+                return;
+            }
+
+            var party = MobileParty.MainParty;
+            if (party == null)
+            {
+                FinishLoop("Blocked", "main party unavailable");
+                return;
+            }
+
+            var current = party.CurrentSettlement;
+            if (current != null)
+            {
+                if (!current.IsTown)
+                {
+                    var steps = new List<AssistiveTravelStep>();
+                    if (!SettlementLeaveHelper.TryLeaveTown(steps, out _, out _, out var leaveReason))
+                    {
+                        FinishLoop("Blocked", "cannot leave " + SafeSettlementName(current) + ": " + (leaveReason ?? "leave failed"));
+                        return;
+                    }
+
+                    _detail = "left " + SafeSettlementName(current) + "; next town for weapon resupply";
+                    WriteLoopReport();
+                    return;
+                }
+
+                _resupplyVisited.Add(current.StringId ?? SafeSettlementName(current));
+            }
+
+            Settlement best = null;
+            var bestDistance = float.MaxValue;
+            var origin = party.GetPosition2D;
+            foreach (var settlement in Settlement.All)
+            {
+                if (settlement == null || !settlement.IsTown)
+                {
+                    continue;
+                }
+
+                var key = settlement.StringId ?? SafeSettlementName(settlement);
+                if (_resupplyVisited.Contains(key))
+                {
+                    continue;
+                }
+
+                if (!BlacksmithingResupplyService.TryHasAffordableWeapon(settlement, policy, out _))
+                {
+                    continue;
+                }
+
+                var distance = origin.Distance(settlement.GetPosition2D);
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    best = settlement;
+                }
+            }
+
+            if (best == null)
+            {
+                FinishLoop("Complete", "no executable smithing work remains and no town has an affordable weapon to buy");
+                return;
+            }
+
+            if (!TryStartTravelToTown(best, now, out var travelDetail))
+            {
+                FinishLoop("Blocked", travelDetail ?? "resupply travel start failed");
+                return;
+            }
+
+            _resupplyActive = true;
+            _phase = LoopPhase.Travel;
+            _detail = "traveling to " + _targetSettlementName + " to buy expensive weapons for smelting";
+            WriteLoopReport();
+            InGameNotice.Info(ModDisplay.CompactLine("Blacksmith Loop", "no smeltables left; going to " + _targetSettlementName + " to buy weapons."));
+            DebugLogger.Test("[TBG LOOP] resupply travel to " + _targetSettlementName + " detail=" + travelDetail, showInGame: false);
+        }
+
+        private static void TickLoopResupply(DateTime now)
+        {
+            var party = MobileParty.MainParty;
+            if (party == null)
+            {
+                FinishLoop("Blocked", "main party unavailable");
+                return;
+            }
+
+            var settlement = party.CurrentSettlement;
+            if (settlement == null)
+            {
+                _phase = LoopPhase.Travel;
+                return;
+            }
+
+            if (!settlement.IsTown)
+            {
+                _resupplyActive = false;
+                _phase = LoopPhase.Resolve;
+                return;
+            }
+
+            var menuId = GetCurrentMenuId();
+            if (menuId != TownMenuId && menuId != TownWaitMenuId)
+            {
+                try
+                {
+                    GameMenu.SwitchToMenu(TownMenuId);
+                }
+                catch (Exception ex)
+                {
+                    FinishLoop("Blocked", "cannot open town menu for resupply: " + ex.Message);
+                    return;
+                }
+
+                return;
+            }
+
+            var config = BlacksmithingConfig.Load(Path.Combine(BasePath.Name, BlacksmithingConfig.ConfigFileName));
+            var policy = config.Policy ?? new BlacksmithingPolicy();
+            var townKey = settlement.StringId ?? SafeSettlementName(settlement);
+            _resupplyVisited.Add(townKey);
+            _resupplyActive = false;
+
+            var record = new ResupplyRecord
+            {
+                AtUtc = DateTime.UtcNow.ToString("o"),
+                Settlement = SafeSettlementName(settlement)
+            };
+
+            try
+            {
+                SettlementNavigationHelper.TryEnsureSettlementInterior(out _);
+            }
+            catch
+            {
+            }
+
+            var bought = false;
+            try
+            {
+                bought = BlacksmithingResupplyService.TryBuyBestWeapons(
+                    settlement,
+                    policy,
+                    policy.ResupplyMaxWeaponsPerTown,
+                    out var offers,
+                    out var buyDetail);
+                if (bought)
+                {
+                    foreach (var offer in offers)
+                    {
+                        record.Bought.Add(offer.ItemName + "@" + offer.Price);
+                    }
+                }
+
+                record.Detail = buyDetail ?? (bought ? "bought weapons" : "no affordable weapon");
+            }
+            catch (Exception ex)
+            {
+                record.Detail = "resupply exception: " + ex.Message;
+            }
+
+            _resupplies.Add(record);
+            _detail = "resupply in " + SafeSettlementName(settlement) + ": " + record.Detail;
+            DebugLogger.Test("[TBG LOOP] resupply " + SafeSettlementName(settlement) + " bought=" + record.Bought.Count + " detail=" + record.Detail, showInGame: false);
+            if (bought && record.Bought.Count > 0)
+            {
+                InGameNotice.Success(ModDisplay.CompactLine("Blacksmith Loop", "bought " + record.Bought.Count + " weapon(s) in " + SafeSettlementName(settlement) + " to smelt."));
+            }
+
+            _phase = LoopPhase.Decide;
+            WriteLoopReport();
+            TickLoopDecide(now);
+        }
+
         private static void StartLoopWait(int hours, DateTime now)
         {
             var heroes = ReadHeroes(force: false);
             _waitTargetHours = hours;
             _waitStartStamina.Clear();
+            _waitRosterNames.Clear();
             foreach (var hero in heroes)
             {
+                _waitRosterNames.Add(hero.Name);
                 if (hero.StaminaKnown)
                 {
                     _waitStartStamina[hero.Name] = hero.Stamina;
@@ -670,7 +869,7 @@ namespace BlacksmithGuild.Smithing
                 Index = _waitCount + 1,
                 TargetHours = hours,
                 StartingStamina = new Dictionary<string, int>(_waitStartStamina, StringComparer.Ordinal),
-                Reason = "below stamina lock (" + _waitLockThreshold + "); waiting for earliest usable hero"
+                Reason = "no smith can act; waiting until the earliest smith reaches 100% stamina or a companion returns from a mission with usable stamina"
             };
 
             if (!TryStartTownWait(out var waitDetail))
@@ -688,9 +887,9 @@ namespace BlacksmithGuild.Smithing
             record.StartedCampaignHours = _waitStartCampaignHours;
             _waits.Add(record);
             _phase = LoopPhase.Wait;
-            _detail = "waiting in " + (GameSessionState.CurrentSettlementName ?? "town") + " for stamina (" + hours + " in-game hour(s) predicted)";
+            _detail = "waiting in " + (GameSessionState.CurrentSettlementName ?? "town") + " for the next smith to reach 100% stamina (" + hours + " in-game hour(s) predicted)";
             WriteLoopReport();
-            InGameNotice.Info(ModDisplay.CompactLine("Blacksmith Loop", "waiting in town for stamina (" + hours + "h predicted)."));
+            InGameNotice.Info(ModDisplay.CompactLine("Blacksmith Loop", "waiting in town for full stamina (" + hours + "h predicted)."));
             DebugLogger.Test("[TBG LOOP] wait start predictedHours=" + hours + " campaignHours=" + _waitStartCampaignHours.ToString("0.###", CultureInfo.InvariantCulture), showInGame: false);
         }
 
@@ -709,20 +908,37 @@ namespace BlacksmithGuild.Smithing
                 return;
             }
 
-            var usable = false;
+            // Stop the wait as soon as any smith reaches 100% stamina, or as soon as a companion
+            // arrives from a mission with usable stamina. Never let a full smith sit at 100%.
+            var reachedFull = false;
+            var reachedFullNames = new List<string>();
+            var missionReturn = false;
+            var missionReturnNames = new List<string>();
             foreach (var hero in heroes)
             {
-                if (hero.StaminaKnown && hero.Stamina >= _waitLockThreshold)
+                if (!hero.StaminaKnown)
                 {
-                    usable = true;
-                    break;
+                    continue;
+                }
+
+                if (hero.MaxStamina > 0 && hero.Stamina >= hero.MaxStamina)
+                {
+                    reachedFull = true;
+                    reachedFullNames.Add(hero.Name);
+                }
+
+                if (hero.Stamina >= _waitLockThreshold && !_waitRosterNames.Contains(hero.Name))
+                {
+                    missionReturn = true;
+                    missionReturnNames.Add(hero.Name);
                 }
             }
 
             var hoursElapsed = ReadCampaignHours() - _waitStartCampaignHours;
             var realElapsed = (float)(now - _waitStartedUtc).TotalSeconds;
-            var capHours = Math.Max(_waitTargetHours + 2, 8);
-            var evaluate = usable
+            var capHours = Math.Max(_waitTargetHours + 2, 4);
+            var evaluate = reachedFull
+                || missionReturn
                 || hoursElapsed >= capHours
                 || hoursElapsed > LoopWaitMaxCampaignHours
                 || realElapsed > LoopWaitMaxRealSeconds;
@@ -733,10 +949,17 @@ namespace BlacksmithGuild.Smithing
             }
 
             StopSettlementWait();
-            FinalizeWaitRecord(heroes, hoursElapsed, realElapsed, usable ? "usable_resumed" : "reevaluated_after_cap");
-            if (usable)
+            var reason = reachedFull
+                ? "reached_full"
+                : (missionReturn ? "mission_return" : "reevaluated_after_cap");
+            FinalizeWaitRecord(heroes, hoursElapsed, realElapsed, reason);
+            if (reachedFull)
             {
-                _detail = "stamina recovered after " + hoursElapsed.ToString("0.##", CultureInfo.InvariantCulture) + " in-game hour(s); resuming smithing";
+                _detail = "stopped waiting after " + hoursElapsed.ToString("0.##", CultureInfo.InvariantCulture) + " in-game hour(s): " + string.Join(", ", reachedFullNames) + " reached 100% stamina; spending stamina";
+            }
+            else if (missionReturn)
+            {
+                _detail = "stopped waiting after " + hoursElapsed.ToString("0.##", CultureInfo.InvariantCulture) + " in-game hour(s): " + string.Join(", ", missionReturnNames) + " returned from a mission with usable stamina; spending stamina";
             }
             else
             {
@@ -745,6 +968,33 @@ namespace BlacksmithGuild.Smithing
 
             _phase = LoopPhase.Decide;
             WriteLoopReport();
+            DebugLogger.Test("[TBG LOOP] wait stop reason=" + reason + " detail=" + _detail, showInGame: false);
+        }
+
+        private static int ComputeHoursToFull(List<HeroSample> heroes, BlacksmithingPolicy policy)
+        {
+            var best = int.MaxValue;
+            foreach (var hero in heroes)
+            {
+                if (!hero.StaminaKnown)
+                {
+                    continue;
+                }
+
+                var target = hero.MaxStamina > 0 ? hero.MaxStamina : policy.StaminaLockThreshold;
+                if (target <= policy.StaminaLockThreshold)
+                {
+                    target = policy.StaminaLockThreshold;
+                }
+
+                var hours = StaminaRegenMath.HoursToReach(hero.Stamina, target, Math.Max(1, hero.NativeHourlyRate));
+                if (hours < best)
+                {
+                    best = hours;
+                }
+            }
+
+            return best;
         }
 
         private static void TickLoopRun(DateTime now)
@@ -995,6 +1245,10 @@ namespace BlacksmithGuild.Smithing
             _runs.Clear();
             _waitActive = false;
             _waitStartStamina.Clear();
+            _waitRosterNames.Clear();
+            _resupplyActive = false;
+            _resupplyVisited.Clear();
+            _resupplies.Clear();
             _travelTarget = null;
             _targetSettlementName = null;
             _travelStartedUtc = default(DateTime);
@@ -1520,7 +1774,7 @@ namespace BlacksmithGuild.Smithing
                 sb.AppendLine("  \"lastRun\": " + J(_lastRunDetail) + ",");
                 sb.AppendLine("  \"policy\": {");
                 sb.AppendLine("    \"staminaLock\": " + _waitLockThreshold + ",");
-                sb.AppendLine("    \"restartRule\": \"stop smithing when every party smith is below the stamina lock; wait in the town wait menu (fast-forward) until the earliest smith reaches the lock again\"");
+                sb.AppendLine("    \"restartRule\": \"spend every usable point of stamina down to the stamina lock; wait in the town wait menu (fast-forward) until the earliest smith reaches 100% stamina; stop the wait at once when a companion returns from a mission with usable stamina; when no smeltable work remains, travel to the next town and buy the most expensive affordable weapons to smelt\"");
                 sb.AppendLine("  },");
                 sb.AppendLine("  \"theory\": {");
                 sb.AppendLine("    \"hourlyRecovery\": \"5 + round(craftingSkill * 0.025) plus perk bonus when the Stamina recovery perk is owned\",");
@@ -1552,6 +1806,25 @@ namespace BlacksmithGuild.Smithing
                 {
                     var r = _runs[i];
                     sb.AppendLine("    { \"index\": " + r.Index + ", \"atUtc\": " + J(r.AtUtc) + ", \"executed\": " + r.Executed + ", \"ok\": " + B(r.Ok) + ", \"detail\": " + J(r.Detail) + " }" + (i < _runs.Count - 1 ? "," : string.Empty));
+                }
+
+                sb.AppendLine("  ],");
+                sb.AppendLine("  \"resupplies\": [");
+                for (var i = 0; i < _resupplies.Count; i++)
+                {
+                    var resupply = _resupplies[i];
+                    sb.AppendLine("    {");
+                    sb.AppendLine("      \"atUtc\": " + J(resupply.AtUtc) + ",");
+                    sb.AppendLine("      \"settlement\": " + J(resupply.Settlement) + ",");
+                    sb.AppendLine("      \"detail\": " + J(resupply.Detail) + ",");
+                    sb.AppendLine("      \"bought\": [");
+                    for (var b = 0; b < resupply.Bought.Count; b++)
+                    {
+                        sb.AppendLine("        " + J(resupply.Bought[b]) + (b < resupply.Bought.Count - 1 ? "," : string.Empty));
+                    }
+
+                    sb.AppendLine("      ]");
+                    sb.AppendLine(i < _resupplies.Count - 1 ? "    }," : "    }");
                 }
 
                 sb.AppendLine("  ]");
@@ -1647,6 +1920,14 @@ namespace BlacksmithGuild.Smithing
             public int HourIndex { get; set; }
             public Dictionary<string, int> Heroes { get; } = new Dictionary<string, int>(StringComparer.Ordinal);
             public Dictionary<string, int> Deltas { get; } = new Dictionary<string, int>(StringComparer.Ordinal);
+        }
+
+        private sealed class ResupplyRecord
+        {
+            public string AtUtc { get; set; }
+            public string Settlement { get; set; }
+            public string Detail { get; set; }
+            public List<string> Bought { get; } = new List<string>();
         }
 
         private sealed class WaitRecord

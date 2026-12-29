@@ -69,6 +69,17 @@
       "id": "compat-check",
       "command": "ForgeGameUpdate.cmd",
       "readOnly": true
+    },
+    {
+      "id": "smithing-entry",
+      "command": "Smithing.cmd",
+      "script": "scripts/tbg/Invoke-TbgSmithing.ps1",
+      "actions": ["start", "abort", "status", "plan", "run", "measure"],
+      "gate": "Invoke-InteropGate.cmd",
+      "lifecycle": "blacksmithing-stamina",
+      "primitive": "BLACKSMITHING_LOOP",
+      "contract": ".tbg/workflows/blacksmithing-stamina.contract.json",
+      "singleEntryPointFor": "blacksmithing and blacksmith stamina management"
     }
   ],
   "preconditions": [
@@ -84,7 +95,8 @@
     "press Alt+F4, send Escape/quit input, call Stop-Process, taskkill, or click Exit/Quit to leave a session (ForgeReload.cmd may close gracefully only after a save is verified on disk)",
     "ask the operator to click through launcher dialogs, cutscenes, main menu, or character creation that an entry point automates",
     "force-enable the mod in LauncherData.xml",
-    "improvise another launch path when a registered entry point blocks"
+    "improvise another launch path when a registered entry point blocks",
+    "run RunBlacksmithingNow, PlanBlacksmithingNow, RunBlacksmithingLoopNow, AbortBlacksmithingLoopNow, or MeasureStaminaRegenNow directly instead of Smithing.cmd"
   ],
   "blockedStates": {
     "BLOCKED_GAME_RUNNING": "Bannerlord or its launcher is running; an agent must not start or stop it",
@@ -97,7 +109,8 @@
     "read LauncherData.xml to check that the mod is selected",
     "computer use inside an existing game, across all life cycles (launcher dialogs, New Campaign start choice, character creation, campaign map, menus-dialogs), when the goal set or task workflow grants it",
     "record each computer-use action (surface, choice or result, timestamp, goal-set reference)",
-    "save-verified close through ForgeReload.cmd (SAVE_VERIFIED_CLOSE) after a save is verified on disk"
+    "save-verified close through ForgeReload.cmd (SAVE_VERIFIED_CLOSE) after a save is verified on disk",
+    "run Smithing.cmd for blacksmithing and blacksmith stamina management (the single enforced entry point)"
   ],
   "forbiddenScope": [
     "any launch or stop outside the registered entry points",
@@ -111,7 +124,11 @@
     "scripts/tbg/Test-TbgExecutionEntryPoints.ps1",
     "docs/conventions/live-game-computer-use.md",
     ".tbg/workflows/live-game-computer-use.contract.json",
-    "scripts/tbg/Test-TbgLiveGameComputerUse.ps1"
+    "scripts/tbg/Test-TbgLiveGameComputerUse.ps1",
+    "Smithing.cmd",
+    "scripts/tbg/Invoke-TbgSmithing.ps1",
+    ".tbg/workflows/blacksmithing-stamina.contract.json",
+    "scripts/tbg/Test-TbgBlacksmithingStamina.ps1"
   ],
   "validationCommands": [
     "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgExecutionEntryPoints.ps1",

@@ -70,6 +70,7 @@ namespace BlacksmithGuild.Smithing
         public string WeaponItemId { get; set; }
         public string WeaponName { get; set; }
         public int Tier { get; set; }
+        public int Value { get; set; }
         public int Amount { get; set; }
         public int StaminaCost { get; set; }
 
@@ -115,6 +116,15 @@ namespace BlacksmithGuild.Smithing
 
         /// <summary>When true, double-refresh heroes are spent first so their faster recovery is never idle.</summary>
         public bool PreferDoubleRefreshFirst { get; set; }
+
+        /// <summary>When true, the loop travels to the next town and buys weapons when no smeltable work remains.</summary>
+        public bool ResupplyWhenNoSmeltables { get; set; } = true;
+
+        /// <summary>Gold kept in reserve when the loop buys weapons to smelt.</summary>
+        public int ResupplyGoldFloor { get; set; } = 1000;
+
+        /// <summary>Maximum weapons the loop buys in one town during one resupply visit.</summary>
+        public int ResupplyMaxWeaponsPerTown { get; set; } = 12;
 
         public int MovementCapacity(int stamina, int cost)
         {

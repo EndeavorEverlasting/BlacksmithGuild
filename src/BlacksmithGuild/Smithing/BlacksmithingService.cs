@@ -30,6 +30,21 @@ namespace BlacksmithGuild.Smithing
 
         public static int LastExecutedCount { get; private set; }
 
+        // Smelt targets that failed with an engine exception (for example a game-side NullReference
+        // while smelting a stacked ammo item). They are skipped so one bad item never blocks the
+        // rest of the smelt queue or stops the stamina loop.
+        private static readonly HashSet<string> SkippedSmeltItemIds = new HashSet<string>(StringComparer.Ordinal);
+
+        public static bool IsSmeltTargetSkipped(string itemId)
+        {
+            return !string.IsNullOrEmpty(itemId) && SkippedSmeltItemIds.Contains(itemId);
+        }
+
+        public static void ClearSkippedSmeltTargets()
+        {
+            SkippedSmeltItemIds.Clear();
+        }
+
         public static string ReportPathValue => Path.Combine(BasePath.Name, ReportFileName);
 
         public static bool PlanNow(string source = PlanCommand)
@@ -95,6 +110,7 @@ namespace BlacksmithGuild.Smithing
                 BlacksmithingPlan plan = null;
                 var detail = (string)null;
                 var status = "Ok";
+                string lastFailureDetail = null;
 
                 for (var attempt = 0; attempt < config.Policy.MaxActionsPerRun; attempt++)
                 {
@@ -107,7 +123,9 @@ namespace BlacksmithGuild.Smithing
                     }
 
                     var executionPlan = BlacksmithingAlgorithm.Plan(state, executableOnly: true);
-                    var next = executionPlan.Steps.FirstOrDefault(step => step.ExecutionSupported);
+                    var next = executionPlan.Steps.FirstOrDefault(step =>
+                        step.ExecutionSupported
+                        && !(step.Tab == SmithingTab.Smelt && IsSmeltTargetSkipped(step.TargetItemId)));
                     if (next == null)
                     {
                         break;
@@ -117,10 +135,27 @@ namespace BlacksmithGuild.Smithing
                     executed.Add(record);
                     if (!string.Equals(record.Result, "Executed", StringComparison.Ordinal))
                     {
+                        lastFailureDetail = record.Detail ?? "smithing step failed";
+                        if (next.Tab == SmithingTab.Smelt && !string.IsNullOrEmpty(next.TargetItemId))
+                        {
+                            // Skip the failing smelt target and continue with the rest of the queue.
+                            SkippedSmeltItemIds.Add(next.TargetItemId);
+                            DebugLogger.Test(
+                                $"[TBG FORGE] skipped smelt target item={next.TargetItemId} target={next.Target} detail={lastFailureDetail}",
+                                showInGame: false);
+                            continue;
+                        }
+
                         status = "Blocked";
-                        LastFailReason = record.Detail ?? "smithing step failed";
+                        LastFailReason = lastFailureDetail;
                         break;
                     }
+                }
+
+                if (status == "Ok" && executed.Count == 0 && lastFailureDetail != null)
+                {
+                    status = "Blocked";
+                    LastFailReason = lastFailureDetail;
                 }
 
                 if (state == null)

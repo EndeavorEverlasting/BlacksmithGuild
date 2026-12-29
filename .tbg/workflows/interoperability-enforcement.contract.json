@@ -134,6 +134,7 @@
     { "id": "menus-dialogs", "kind": "desktop", "ownerDoc": "docs/conventions/live-game-computer-use.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"], "allowedPrimitives": ["CLICK", "KEY", "OBSERVE", "READ_ONLY"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
     { "id": "session-stop", "kind": "host-entry", "ownerDoc": "docs/conventions/execution-entry-points.md", "requiredInterop": ["host-effect-boundary", "parent-objective-continuity"], "allowedPrimitives": ["FORGE_STOP", "FORGE_STOP_FORCE", "OBSERVE", "READ_ONLY"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
     { "id": "restart-reload", "kind": "host-entry", "ownerDoc": "docs/conventions/live-game-computer-use.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"], "allowedPrimitives": ["RESTART_GAME", "RELOAD_MODS", "SAVE_VERIFIED_CLOSE", "FORGE_STOP", "LAUNCH_GAME", "OBSERVE"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle (hard list unchanged; SAVE_VERIFIED_CLOSE is the single bounded save-verified close primitive through ForgeReload.cmd, available in every lifecycle including autonomous play)" },
+    { "id": "blacksmithing-stamina", "kind": "host-entry", "ownerDoc": "docs/conventions/blacksmithing-algorithm.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "parent-objective-continuity"], "allowedPrimitives": ["BLACKSMITHING_LOOP", "OBSERVE", "READ_ONLY", "VALIDATE"], "entryPoint": "Smithing.cmd", "contract": ".tbg/workflows/blacksmithing-stamina.contract.json", "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
     { "id": "upstream-contract-walk", "kind": "isolated", "ownerDoc": "docs/conventions/moonwake-contract-adapters.md", "requiredInterop": ["host-effect-boundary", "parent-objective-continuity"], "allowedPrimitives": ["CONTRACT_WALK", "UPSTREAM_CONTRACT_WALK", "READ", "READ_ONLY", "OBSERVE", "VALIDATE"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
     { "id": "git-evidence-commit-push", "kind": "isolated", "ownerDoc": "docs/conventions/interoperability-enforcement.md", "requiredInterop": ["host-effect-boundary", "parent-objective-continuity"], "allowedPrimitives": ["GIT_COMMIT", "GIT_PUSH", "READ", "READ_ONLY", "OBSERVE", "VALIDATE"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
     { "id": "closeout-report", "kind": "closeout", "ownerDoc": "docs/conventions/interoperability-enforcement.md", "requiredInterop": ["parent-objective-continuity"], "allowedPrimitives": ["CLOSEOUT"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" }
@@ -153,7 +154,8 @@
     "HOLD_RGL_CONSOLE_NOT_TBG_ROUTED", "HOLD_RGL_OVERLAY_LEFT_OPEN", "HOLD_RGL_OVERLAY_NOT_USER_FACING",
     "HOLD_GAME_CONTEXT_REQUIRED", "HOLD_GAME_CONTEXT_UNKNOWN", "HOLD_UI_AFFORDANCE_REQUIRED",
     "HOLD_UI_CONTROL_STATE_UNKNOWN", "HOLD_UI_CONTROL_DISABLED", "HOLD_OPERATOR_DIALOGUE_ACTION_DENIED",
-    "HOLD_SAVE_NOT_VERIFIED", "HOLD_RELOAD_SAVE_REQUIRED", "HOLD_CLOSE_NOT_CONFIRMED", "HOLD_OPERATOR_IN_PROGRESS"
+    "HOLD_SAVE_NOT_VERIFIED", "HOLD_RELOAD_SAVE_REQUIRED", "HOLD_CLOSE_NOT_CONFIRMED", "HOLD_OPERATOR_IN_PROGRESS",
+    "HOLD_SMITHING_ENTRYPOINT_REQUIRED"
   ],
   "globalInvariants": {
     "idlePresenceNeverGrantsAuthority": true,
@@ -164,7 +166,7 @@
     "yieldIsCheckpointNotFailure": true,
     "holdNeverSidestepped": true,
     "bindingDoesNotFuseAuthority": true,
-    "launchAuthority": "agent may choose and launch Bannerlord itself through registered entry points (Forge.cmd, ForgeContinue.cmd, RunCharacterBuildAttach.cmd) when operator idle >= 3000 ms and no Bannerlord instance is running; a different game on the host does not block; no separate workflow-contract grant required; interop gate is the single enforcement point; HOLD_GAME_RUNNING only for an already running Bannerlord instance or launcher", "crossScreenContinuity": "when the operator is active on another screen or app (for example The Sims 4), agents and repo lifecycles continue; only Bannerlord game-session effects wait for the 3000 ms idle gate; other-app activity is not a Bannerlord session and does not stall repo work, builds, tests, commits, or non-game lifecycles", "keepOtherAppsOpen": "all agents and scripts keep other apps and games open: they never close, quit, or kill any app or game other than Bannerlord, and they never close the user's other game (for example The Sims 4)", "automationNeverClosesRunningGame": false,
+    "launchAuthority": "agent may choose and launch Bannerlord itself through registered entry points (Forge.cmd, ForgeContinue.cmd, RunCharacterBuildAttach.cmd) when operator idle >= 3000 ms and no Bannerlord instance is running; a different game on the host does not block; no separate workflow-contract grant required; interop gate is the single enforcement point; HOLD_GAME_RUNNING only for an already running Bannerlord instance or launcher", "crossScreenContinuity": "when the operator is active on another screen or app (for example The Sims 4), agents and repo lifecycles continue; only Bannerlord game-session effects wait for the 3000 ms idle gate; other-app activity is not a Bannerlord session and does not stall repo work, builds, tests, commits, or non-game lifecycles",     "keepOtherAppsOpen": "all agents and scripts keep other apps and games open: they never close, quit, or kill any app or game other than Bannerlord, and they never close the user's other game (for example The Sims 4)", "singleSmithingEntryPoint": "all agents, harnesses and lifecycles use Smithing.cmd (scripts/tbg/Invoke-TbgSmithing.ps1) as the single entry point for blacksmithing and blacksmith stamina management; direct RunBlacksmithingNow / PlanBlacksmithingNow / RunBlacksmithingLoopNow / AbortBlacksmithingLoopNow / MeasureStaminaRegenNow invocation outside Smithing.cmd is an error; the stamina management policy lives in .tbg/workflows/blacksmithing-stamina.contract.json and is enforced by scripts/tbg/Test-TbgBlacksmithingStamina.ps1", "automationNeverClosesRunningGame": false,
     "automatedCloseRequiresVerifiedSave": true,
     "saveVerifiedClosePrimitive": "SAVE_VERIFIED_CLOSE",
     "saveVerifiedCloseEntry": "ForgeReload.cmd",
@@ -218,7 +220,11 @@
     "scripts/tbg/Invoke-TbgTrainer.ps1",
     "scripts/tbg/TbgHome.html",
     "scripts/tbg/Start-TbgHome.ps1",
-    "scripts/tbg/TbgHomeStore.ps1"
+    "scripts/tbg/TbgHomeStore.ps1",
+    "Smithing.cmd",
+    "scripts/tbg/Invoke-TbgSmithing.ps1",
+    ".tbg/workflows/blacksmithing-stamina.contract.json",
+    "scripts/tbg/Test-TbgBlacksmithingStamina.ps1"
   ],
   "validationCommands": [
     "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgInteropEnforcement.ps1",

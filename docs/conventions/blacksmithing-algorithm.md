@@ -21,6 +21,14 @@
 - When every known hero is below the lock, `shouldRest` is true so the party rests before more stamina is wasted.
 - Heroes with a faster stamina refresh perk are reported as `doubleRefresh`. `preferDoubleRefreshFirst` in the config spends them first when the operator wants their faster recovery to overlap the rest window.
 
+### Stamina loop rule (enforced in code)
+
+- Spend every usable point of stamina down to the lock before waiting.
+- While waiting, do not wait for the earliest smith to reach the lock. Stop the wait as soon as any smith reaches **100% stamina** (`reached_full`). Never let a smith sit at full stamina.
+- When a companion arrives from a mission (not in the wait-start roster) with stamina at or above the lock, the wait stops at once (`mission_return`). The loop spends that stamina, then waits again until the next smith reaches 100%. Repeat.
+- When no executable smeltable work remains, the loop enters the **Resupply** phase: it travels to the next unvisited town that has an affordable weapon, buys the most expensive affordable weapons (highest price, then tier, then value; `value` is the best proxy for parts and material yield), and smelts them. `resupplyGoldFloor` (default 1000) is kept in reserve; `resupplyMaxWeaponsPerTown` (default 12) bounds one visit. If no town has an affordable weapon, the loop finishes (`Complete`).
+- A smelt target that fails with an engine exception (for example the NullReference seen on stacked ammo) is skipped for the rest of the loop instead of blocking the queue.
+
 The default action stamina costs (refine 5, smelt 10, forge 15) are starting estimates. Each executed step records real before/after stamina and currency deltas in the report. Tune the costs in the config once the exact per-action numbers are confirmed.
 
 ## Decision priority
@@ -29,7 +37,7 @@ The default action stamina costs (refine 5, smelt 10, forge 15) are starting est
 2. Targeted currencies below their target amount. Refine formulas run first; smelt yields run when refining is not possible.
 3. Targeted items to forge, with the highest-skill able smith.
 4. Currency floors that must stay in reserve (charcoal and hardwood by default).
-5. Smelt the lowest-tier loot weapon to keep metal currencies flowing.
+5. Smelt the **highest-value / highest-tier** loot weapon first (`Value` descending, then `Tier`), to unlock the most parts and give the most materials.
 
 Grunt work (refine, smelt) goes to the lowest-skill able hero. Targeted items and quest orders go to the highest-skill able hero that meets the skill gate. Ties prefer the hero whose stamina will leave the least stranded above the lock, so more movements fit before rest.
 
@@ -48,6 +56,9 @@ Optional file in the Bannerlord game root: `BlacksmithGuild_SmithingTargets.json
   "charcoalFloor": 2,
   "hardwoodFloor": 4,
   "preferDoubleRefreshFirst": false,
+  "resupplyWhenNoSmeltables": true,
+  "resupplyGoldFloor": 1000,
+  "resupplyMaxWeaponsPerTown": 12,
   "preferredQuestOccupations": ["GangLeader", "Artisan", "Merchant"],
   "targetedCurrencies": { "Charcoal": 20, "Iron": 10 },
   "currencyFloors": { "Charcoal": 2, "Hardwood": 4 },
@@ -55,14 +66,20 @@ Optional file in the Bannerlord game root: `BlacksmithGuild_SmithingTargets.json
 }
 ```
 
-## Commands
+## Single entry point (enforced)
 
-| Command | Kind | Result |
-|---------|------|--------|
-| `PlanBlacksmithingNow` | read-only | `BlacksmithGuild_BlacksmithingPlan.json` with steps, forecasts and orders |
-| `RunBlacksmithingNow` | mutation, risky gate | Executes up to `maxActionsPerRun` planned Smelt/Refine steps, re-reading state after each step |
+All agents, harnesses and lifecycles use **`Smithing.cmd`** (`scripts/tbg/Invoke-TbgSmithing.ps1`) for blacksmithing and blacksmith stamina management. Direct mod commands outside `Smithing.cmd` are an error. `Smithing.cmd` passes `Invoke-InteropGate.cmd` first (lifecycle `blacksmithing-stamina`, primitive `BLACKSMITHING_LOOP`, entryPoint `Smithing.cmd`), and the gate holds with `HOLD_SMITHING_ENTRYPOINT_REQUIRED` or `HOLD_OPERATOR_NOT_IDLE`.
 
-Run: `.\forge.ps1 -Command PlanBlacksmithingNow -Wait` or `.\forge.ps1 -Command RunBlacksmithingNow -Wait`.
+| Action | Command | Kind | Result |
+|--------|---------|------|--------|
+| `Smithing.cmd start` | `RunBlacksmithingLoopNow` | mutation, gate + idle | Runs the stamina loop: spend all usable stamina, wait for 100% or mission return, resupply when out of smeltables |
+| `Smithing.cmd abort` | `AbortBlacksmithingLoopNow` | mutation, gate + idle | Stops the loop |
+| `Smithing.cmd status` | read `BlacksmithGuild_BlacksmithingLoop.json` | read-only | Loop phase, cycles, waits, resupplies |
+| `Smithing.cmd plan` | `PlanBlacksmithingNow` | read-only | `BlacksmithGuild_BlacksmithingPlan.json` with steps, forecasts and orders |
+| `Smithing.cmd run` | `RunBlacksmithingNow` | mutation, gate + idle | Executes up to `maxActionsPerRun` planned Smelt/Refine steps, skipping failed smelt targets |
+| `Smithing.cmd measure` | `MeasureStaminaRegenNow` | mutation, gate + idle | Measures in-town stamina recovery |
+
+The machine-readable rule set is `.tbg/workflows/blacksmithing-stamina.contract.json`, checked by `scripts/tbg/Test-TbgBlacksmithingStamina.ps1`.
 
 ## Files
 
@@ -73,7 +90,10 @@ Run: `.\forge.ps1 -Command PlanBlacksmithingNow -Wait` or `.\forge.ps1 -Command 
 - `src/BlacksmithGuild/Smithing/BlacksmithingService.cs` — commands, bounded runner and report.
 - `src/BlacksmithGuild/Forge/SmithingForgeApi.cs` — Forge-tab read-only reflection (orders, templates, smelt yields, perks).
 - `src/BlacksmithGuild/Forge/SmithingRefineApi.cs` — generalized refining formulas.
+- `src/BlacksmithGuild/Smithing/BlacksmithingStaminaLoopService.cs` — stamina loop: full-stamina wait stop, mission-return interrupt, resupply phase.
+- `src/BlacksmithGuild/Smithing/BlacksmithingResupplyService.cs` — town weapon offers (price/tier/value), budgeted buying of the most expensive weapons.
 - `src/BlacksmithGuild/Forge/SmithingSmeltService.cs` — selected-hero, selected-weapon smelt.
+- `Smithing.cmd` / `scripts/tbg/Invoke-TbgSmithing.ps1` — the single enforced entry point for smithing and stamina management.
 
 ## Proof boundary
 

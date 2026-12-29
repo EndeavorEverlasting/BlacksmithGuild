@@ -130,13 +130,21 @@ if ($null -ne $master) {
     Assert-True 'master contract AI save prefix' ([string]$master.sessionGuard.aiAuthoredSavePrefix -eq 'TBG_AI_AUTHORED_' -and [string]$master.globalInvariants.aiAuthoredSavePrefix -eq 'TBG_AI_AUTHORED_')
     Assert-True 'master contract save-before-close invariant' ($master.globalInvariants.saveBeforeClose -eq $true)
     Assert-True 'master contract operator idle threshold' ([int]$master.sessionGuard.operatorIdleThresholdMs -eq 3000)
+    $smithingWrongEntry = Get-TbgInteropGateDecision ([pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'blacksmithing-stamina'; primitive = 'BLACKSMITHING_LOOP'; entryPoint = 'forge.ps1'; goalSet = [pscustomobject]@{ operatorIdle = $true } })
+    Assert-True 'smithing loop requires Smithing.cmd entry point' ([string]$smithingWrongEntry.state -eq 'HOLD_SMITHING_ENTRYPOINT_REQUIRED' -and [int]$smithingWrongEntry.exitCode -eq 2)
+    $smithingNotIdle = Get-TbgInteropGateDecision ([pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'blacksmithing-stamina'; primitive = 'BLACKSMITHING_LOOP'; entryPoint = 'Smithing.cmd'; goalSet = [pscustomobject]@{ operatorIdle = $false } })
+    Assert-True 'smithing loop holds when operator not idle' ([string]$smithingNotIdle.state -eq 'HOLD_OPERATOR_NOT_IDLE' -and [int]$smithingNotIdle.exitCode -eq 2)
     Assert-True 'master contract declares read-only MoonWake upstream' ([string]$master.upstreamStandard.repository -eq 'EndeavorEverlasting/Moonwake' -and $master.upstreamStandard.readOnly -eq $true)
     Assert-True 'master contract binds at least six upstream interop contracts' (@($master.upstreamStandard.contracts).Count -ge 6)
     Assert-True 'master contract binds four local interop contracts' (@($master.interopContracts).Count -eq 4)
     Assert-True 'master contract ontology reuses idle signal term' (@($master.upstreamStandard.ontology.terms | ForEach-Object { $_.id }) -contains 'desktop-idle-signal')
     Assert-True 'master contract binding does not fuse authority' ([string]$master.upstreamStandard.rule -match 'never fuses')
     $lifecycleIds = @($master.lifecycleEnforcement | ForEach-Object { [string]$_.id })
-    $expectedLifecycles = @('launcher-start', 'launcher-dialogs', 'main-menu-new-campaign', 'character-creation', 'campaign-map', 'menus-dialogs', 'session-stop', 'restart-reload', 'upstream-contract-walk', 'git-evidence-commit-push', 'closeout-report')
+    $expectedLifecycles = @('launcher-start', 'launcher-dialogs', 'main-menu-new-campaign', 'character-creation', 'campaign-map', 'menus-dialogs', 'session-stop', 'restart-reload', 'blacksmithing-stamina', 'upstream-contract-walk', 'git-evidence-commit-push', 'closeout-report')
+    $smithingLifecycle = @($master.lifecycleEnforcement | Where-Object { [string]$_.id -eq 'blacksmithing-stamina' })
+    Assert-True 'master contract binds single smithing lifecycle to Smithing.cmd' ($smithingLifecycle.Count -eq 1 -and [string]$smithingLifecycle[0].entryPoint -eq 'Smithing.cmd' -and [string]$smithingLifecycle[0].contract -eq '.tbg/workflows/blacksmithing-stamina.contract.json')
+    Assert-True 'master contract declares single smithing entry point invariant' ([string]$master.globalInvariants.singleSmithingEntryPoint -match 'Smithing\.cmd' -and [string]$master.globalInvariants.singleSmithingEntryPoint -match 'single entry point')
+    Assert-True 'master contract holds non-smithing-entrypoint calls' (@($master.holdDispositions) -contains 'HOLD_SMITHING_ENTRYPOINT_REQUIRED')
     $missing = @($expectedLifecycles | Where-Object { $lifecycleIds -notcontains $_ })
     Assert-True 'master contract lists all lifecycles' ($missing.Count -eq 0) ($missing -join ',')
     $allHaveInterop = @($master.lifecycleEnforcement | Where-Object { @($_.requiredInterop).Count -eq 0 }).Count -eq 0
@@ -931,6 +939,7 @@ foreach ($lifecycle in $registryIds) {
             $reqObj = switch ($lifecycle) {
                 'launcher-start' { [pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = $lifecycle; primitive = 'LAUNCH_GAME'; entryPoint = 'Forge.cmd'; gameRunning = $false } }
                 'session-stop' { [pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = $lifecycle; primitive = 'FORGE_STOP'; entryPoint = 'ForgeStop.cmd' } }
+                'blacksmithing-stamina' { [pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = $lifecycle; primitive = 'BLACKSMITHING_LOOP'; entryPoint = 'Smithing.cmd'; goalSet = [pscustomobject]@{ operatorIdle = $true } } }
                 default { [pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = $lifecycle; primitive = 'RESTART_GAME'; entryPoint = 'ForgeStop.cmd'; goalSet = [pscustomobject]@{ operatorSaved = $true; operatorIdle = $true; restartWithLatestMods = $true } } }
             }
             $r = Get-TbgInteropGateDecision $reqObj

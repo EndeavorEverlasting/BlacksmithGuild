@@ -32,7 +32,7 @@ description: Enforce the MoonWake-standard interoperability contracts across all
 1. `AGENTS.md`
 2. `docs/conventions/interoperability-enforcement.md` and `.tbg/workflows/interoperability-enforcement.contract.json`
 3. `.tbg/workflows/operator-idle-interop.contract.json`, `.tbg/workflows/host-effect-boundary.contract.json`, `.tbg/workflows/desktop-window-admission.contract.json`, `.tbg/workflows/parent-objective-continuity.contract.json`
-4. `docs/conventions/live-game-computer-use.md`, `docs/conventions/execution-entry-points.md`, `docs/conventions/moonwake-contract-adapters.md`
+4. `docs/conventions/live-game-computer-use.md`, `docs/conventions/execution-entry-points.md`, `docs/conventions/blacksmithing-algorithm.md` (contract `.tbg/workflows/blacksmithing-stamina.contract.json`; single entry point `Smithing.cmd`), `docs/conventions/moonwake-contract-adapters.md`
 5. `.tbg/skills/manifest.json`
 
 ## Owned scope

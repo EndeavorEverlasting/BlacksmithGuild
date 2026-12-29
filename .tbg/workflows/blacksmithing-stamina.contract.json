@@ -1,0 +1,92 @@
+{
+  "id": "blacksmithing-stamina",
+  "schema": "tbg.blacksmithing-stamina.contract.v1",
+  "schemaVersion": "TbgWorkflowContract.v1",
+  "status": "implementation_active",
+  "contextBanner": "[TBG | blacksmithing-stamina | lane: blacksmithing | all lifecycles]",
+  "lane": "blacksmithing",
+  "authority": "docs/conventions/blacksmithing-algorithm.md",
+  "validator": "scripts/tbg/Test-TbgBlacksmithingStamina.ps1",
+  "purpose": "Enforce one blacksmithing and blacksmith stamina algorithm for every agent, harness and lifecycle: spend every usable point of stamina, stop waiting the moment any smith reaches 100% stamina or a companion returns from a mission with usable stamina, smelt the most expensive weapons first, and when no smeltable work remains travel to the next town and buy the most expensive affordable weapons.",
+  "singleEntryPoint": {
+    "command": "Smithing.cmd",
+    "script": "scripts/tbg/Invoke-TbgSmithing.ps1",
+    "lifecycle": "blacksmithing-stamina",
+    "primitive": "BLACKSMITHING_LOOP",
+    "gate": "Invoke-InteropGate.cmd",
+    "gateEntryPoint": "Smithing.cmd",
+    "actions": {
+      "start": "RunBlacksmithingLoopNow",
+      "abort": "AbortBlacksmithingLoopNow",
+      "status": "read BlacksmithGuild_BlacksmithingLoop.json",
+      "plan": "PlanBlacksmithingNow",
+      "run": "RunBlacksmithingNow",
+      "measure": "MeasureStaminaRegenNow"
+    },
+    "rule": "All agents, harnesses and lifecycles call Smithing.cmd for blacksmithing and blacksmith stamina management. Direct RunBlacksmithingNow, PlanBlacksmithingNow, RunBlacksmithingLoopNow, AbortBlacksmithingLoopNow or MeasureStaminaRegenNow calls outside Smithing.cmd are an error. The gate holds with HOLD_SMITHING_ENTRYPOINT_REQUIRED when the entry point is not Smithing.cmd and HOLD_OPERATOR_NOT_IDLE when the operator is not idle for 3000 ms.",
+    "enforcedBy": [
+      "Smithing.cmd",
+      "scripts/tbg/Invoke-TbgSmithing.ps1",
+      "scripts/tbg/TbgInterop.ps1",
+      ".tbg/workflows/execution-entry-points.contract.json",
+      ".tbg/workflows/interoperability-enforcement.contract.json",
+      "scripts/tbg/Test-TbgBlacksmithingStamina.ps1",
+      "scripts/tbg/Test-TbgInteropEnforcement.ps1",
+      "scripts/tbg/Test-TbgExecutionEntryPoints.ps1"
+    ]
+  },
+  "staminaRules": {
+    "spendBeforeWait": "spend every usable point of stamina down to the stamina lock (default 10) before any wait begins",
+    "waitStop": [
+      {
+        "id": "reached_full",
+        "rule": "stop the town wait the moment any party smith has Stamina >= MaxStamina (100%); never let a smith sit at full stamina"
+      },
+      {
+        "id": "mission_return",
+        "rule": "stop the town wait the moment a companion not in the wait-start roster has Stamina >= stamina lock (a companion returned from a mission with unused blacksmith stamina); spend that stamina, then wait again until the next smith reaches 100%"
+      }
+    ],
+    "waitPrediction": "predict wait hours to 100% stamina (ComputeHoursToFull), not to the stamina lock",
+    "waitCaps": [
+      "hours cap max(predicted + 2, 4)",
+      "LoopWaitMaxCampaignHours 48",
+      "LoopWaitMaxRealSeconds 180"
+    ],
+    "sourceAnchors": [
+      "TickLoopWait",
+      "reached_full",
+      "mission_return",
+      "_waitRosterNames",
+      "ComputeHoursToFull"
+    ]
+  },
+  "smeltRules": {
+    "priority": "smelt the highest Value weapon first, then highest Tier (value and tier proxy the crafting levels and material yield)",
+    "skipFailedTarget": "a smelt target that fails with an engine exception is skipped for the rest of the loop and the queue continues instead of blocking",
+    "resupplyWhenOutOfSmeltables": true,
+    "resupplyPolicy": {
+      "resupplyWhenNoSmeltables": true,
+      "resupplyGoldFloor": 1000,
+      "resupplyMaxWeaponsPerTown": 12,
+      "pickOrder": "highest buy price first, then highest tier, then highest value; only affordable weapons at or above the gold floor; only weapons the smelt path accepts (weapon items, tier <= SmithingSmeltMaxWeaponTier)",
+      "travel": "travel to the nearest unvisited town that has an affordable weapon; after buying, smelt immediately; when no unvisited town has an affordable weapon, finish Complete"
+    },
+    "sourceAnchors": [
+      "OrderByDescending(o => o.Value)",
+      "SkippedSmeltItemIds",
+      "BlacksmithingResupplyService",
+      "TryBuyBestWeapons",
+      "LoopPhase.Resupply",
+      "TryStartResupply",
+      "TickLoopResupply"
+    ]
+  },
+  "proofBoundary": "This contract and its validator enforce source, entry-point and gate wiring. Live stamina, smelt and purchase behavior needs a live game run to prove; the validator does not touch any running Bannerlord process.",
+  "validationCommands": [
+    "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgBlacksmithingStamina.ps1",
+    "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgInteropEnforcement.ps1",
+    "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgExecutionEntryPoints.ps1"
+  ],
+  "exitCodes": { "0": "all checks pass", "1": "at least one check failed" }
+}

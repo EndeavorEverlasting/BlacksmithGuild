@@ -326,12 +326,15 @@ namespace BlacksmithGuild.Smithing
                 }
             }
 
-            // 5) Keep material flow moving: smelt the lowest-tier loot weapon.
+            // 5) Unlock parts and maximize materials: smelt the most expensive loot weapon first.
+            //    Value and tier are the best available proxy for the crafting levels and material
+            //    yield a weapon gives when smelted, so the highest-value weapon is spent first.
             if (state.SmeltOptions != null)
             {
                 var smelt = state.SmeltOptions
                     .Where(o => o != null && GetRemaining(smeltRemaining, o) > 0)
-                    .OrderBy(o => o.Tier)
+                    .OrderByDescending(o => o.Value)
+                    .ThenByDescending(o => o.Tier)
                     .ThenBy(o => o.WeaponName)
                     .ToList();
 
@@ -344,7 +347,7 @@ namespace BlacksmithGuild.Smithing
                         Action = "SmeltWeapon",
                         Target = option.WeaponName,
                         TargetItemId = option.WeaponItemId,
-                        Reason = "keep metal and crafting currencies flowing from loot weapons",
+                        Reason = "smelt the highest-value loot weapon first to unlock the most parts and materials (value=" + option.Value + ", tier=" + option.Tier + ")",
                         StaminaCost = cost,
                         GruntWork = true,
                         Smelt = option

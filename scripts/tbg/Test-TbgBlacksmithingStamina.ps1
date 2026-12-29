@@ -1,0 +1,125 @@
+﻿# Static validator for the blacksmithing-stamina contract, the public stamina algorithm,
+# and the single Smithing.cmd entry point. Read-only: no game, process, save or network mutation.
+[CmdletBinding()]
+param(
+    [string]$RepoRoot = '',
+    [string]$OutputPath = 'artifacts/latest/blacksmithing-stamina/blacksmithing-stamina.result.json'
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($RepoRoot)) {
+    $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+}
+if (-not [IO.Path]::IsPathRooted($OutputPath)) {
+    $OutputPath = Join-Path $RepoRoot $OutputPath
+}
+
+$failures = [System.Collections.Generic.List[string]]::new()
+$passes = 0
+function Add-Pass([string]$Message) { $script:passes++; Write-Host "PASS: $Message" -ForegroundColor Green }
+function Add-Failure([string]$Message) { $script:failures.Add($Message) | Out-Null; Write-Host "FAIL: $Message" -ForegroundColor Red }
+function Get-Text([string]$RelativePath) {
+    $path = Join-Path $RepoRoot $RelativePath
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { Add-Failure "missing file $RelativePath"; return $null }
+    return Get-Content -LiteralPath $path -Raw
+}
+function Require-Match([string]$Label, [AllowNull()][string]$Text, [string]$Pattern) {
+    if ($null -eq $Text) { return }
+    if ($Text -match $Pattern) { Add-Pass $Label } else { Add-Failure "$Label missing $Pattern" }
+}
+
+$contractRaw = Get-Text '.tbg/workflows/blacksmithing-stamina.contract.json'
+$contract = $null
+if ($null -ne $contractRaw) {
+    try { $contract = $contractRaw | ConvertFrom-Json -ErrorAction Stop }
+    catch { Add-Failure 'invalid JSON .tbg/workflows/blacksmithing-stamina.contract.json' }
+}
+$loop = Get-Text 'src/BlacksmithGuild/Smithing/BlacksmithingStaminaLoopService.cs'
+$algorithm = Get-Text 'src/BlacksmithGuild/Smithing/BlacksmithingAlgorithm.cs'
+$service = Get-Text 'src/BlacksmithGuild/Smithing/BlacksmithingService.cs'
+$resupply = Get-Text 'src/BlacksmithGuild/Smithing/BlacksmithingResupplyService.cs'
+$models = Get-Text 'src/BlacksmithGuild/Smithing/BlacksmithingModels.cs'
+$config = Get-Text 'src/BlacksmithGuild/Smithing/BlacksmithingConfig.cs'
+$cmd = Get-Text 'Smithing.cmd'
+$entry = Get-Text 'scripts/tbg/Invoke-TbgSmithing.ps1'
+$doc = Get-Text 'docs/conventions/blacksmithing-algorithm.md'
+$interop = Get-Text 'scripts/tbg/TbgInterop.ps1'
+$execContract = Get-Text '.tbg/workflows/execution-entry-points.contract.json'
+$masterContract = Get-Text '.tbg/workflows/interoperability-enforcement.contract.json'
+
+if ($contract) {
+    if ([string]$contract.schema -eq 'tbg.blacksmithing-stamina.contract.v1') { Add-Pass 'contract schema' } else { Add-Failure 'contract schema' }
+    if ([string]$contract.singleEntryPoint.command -eq 'Smithing.cmd' -and [string]$contract.singleEntryPoint.script -eq 'scripts/tbg/Invoke-TbgSmithing.ps1' -and [string]$contract.singleEntryPoint.primitive -eq 'BLACKSMITHING_LOOP') { Add-Pass 'contract binds single entry point to Smithing.cmd' } else { Add-Failure 'contract binds single entry point to Smithing.cmd' }
+    $waitIds = @($contract.staminaRules.waitStop | ForEach-Object { $_.id })
+    if ($waitIds -contains 'reached_full' -and $waitIds -contains 'mission_return') { Add-Pass 'contract defines reached_full and mission_return wait stops' } else { Add-Failure 'contract defines reached_full and mission_return wait stops' }
+    if ($contract.smeltRules.resupplyWhenOutOfSmeltables -eq $true -and $contract.smeltRules.resupplyPolicy.resupplyGoldFloor -eq 1000 -and $contract.smeltRules.resupplyPolicy.resupplyMaxWeaponsPerTown -eq 12) { Add-Pass 'contract defines resupply policy' } else { Add-Failure 'contract defines resupply policy' }
+}
+
+# Loop algorithm source anchors.
+Require-Match 'loop stops wait at max stamina' $loop 'hero\.Stamina >= hero\.MaxStamina'
+Require-Match 'loop tags reached_full wait stop' $loop '"reached_full"'
+Require-Match 'loop tags mission_return wait stop' $loop '"mission_return"'
+Require-Match 'loop tracks wait-start roster' $loop '_waitRosterNames'
+Require-Match 'loop predicts hours to full stamina' $loop 'ComputeHoursToFull'
+Require-Match 'loop has Resupply phase' $loop 'LoopPhase\.Resupply'
+Require-Match 'loop starts resupply travel' $loop 'TryStartResupply'
+Require-Match 'loop buys during resupply' $loop 'TryBuyBestWeapons'
+Require-Match 'loop ignores skipped smelt targets' $loop 'IsSmeltTargetSkipped'
+
+# Smelt ordering and skip.
+Require-Match 'algorithm smelts highest value first' $algorithm 'OrderByDescending\(o => o\.Value\)'
+Require-Match 'models expose weapon value on smelt option' $models 'public int Value \{ get; set; \}'
+Require-Match 'config reads resupplyWhenNoSmeltables' $config 'resupplyWhenNoSmeltables'
+Require-Match 'config reads resupplyGoldFloor' $config 'resupplyGoldFloor'
+Require-Match 'config reads resupplyMaxWeaponsPerTown' $config 'resupplyMaxWeaponsPerTown'
+Require-Match 'service skips failed smelt targets' $service 'SkippedSmeltItemIds'
+Require-Match 'service exposes skipped smelt check' $service 'IsSmeltTargetSkipped'
+
+# Resupply service.
+Require-Match 'resupply enumerates town weapons' $resupply 'EnumerateOffers'
+Require-Match 'resupply buys most expensive first' $resupply 'OrderByDescending\(offer => offer\.Price\)'
+Require-Match 'resupply respects gold floor' $resupply 'ResupplyGoldFloor'
+Require-Match 'resupply uses map trade buy' $resupply 'TryExecuteBuy'
+
+# Single entry point and gate.
+Require-Match 'Smithing.cmd calls the smithing script' $cmd 'Invoke-TbgSmithing\.ps1'
+Require-Match 'Smithing.cmd uses pwsh' $cmd 'pwsh -NoProfile -ExecutionPolicy Bypass'
+Require-Match 'entry script names Smithing.cmd' $entry "\`$EntryPoint = 'Smithing\.cmd'"
+Require-Match 'entry script passes gate lifecycle' $entry "lifecycle  = 'blacksmithing-stamina'"
+Require-Match 'entry script passes gate primitive' $entry 'primitive  = \$Primitive'
+Require-Match 'entry script calls interop gate' $entry 'Invoke-TbgInteropGate\.ps1'
+Require-Match 'entry script maps start action' $entry "'start' \{ Send-SmithingCommand -CommandName 'RunBlacksmithingLoopNow'"
+Require-Match 'entry script maps abort action' $entry "'abort' \{ Send-SmithingCommand -CommandName 'AbortBlacksmithingLoopNow'"
+Require-Match 'entry script maps status action' $entry "'status' \{ Show-SmithingStatus \}"
+Require-Match 'entry script checks gate allowed' $entry '\$decision\.allowed -ne \$true'
+
+# Interop gate and contracts.
+Require-Match 'gate lifecycle blacksmithing-stamina registered' $interop "'blacksmithing-stamina' = @\{ kind = 'host-entry'"
+Require-Match 'gate primitive BLACKSMITHING_LOOP registered' $interop "'FORGE_STOP_FORCE',\s*'BLACKSMITHING_LOOP'"
+Require-Match 'gate holds wrong smithing entry point' $interop 'HOLD_SMITHING_ENTRYPOINT_REQUIRED'
+Require-Match 'execution contract registers smithing-entry' $execContract '"command": "Smithing\.cmd"'
+Require-Match 'master contract registers blacksmithing-stamina lifecycle' $masterContract '"id": "blacksmithing-stamina"'
+Require-Match 'master contract declares singleSmithingEntryPoint' $masterContract 'singleSmithingEntryPoint'
+
+# Doc.
+Require-Match 'doc states spend before wait' $doc 'Spend every usable point of stamina down to the lock before waiting'
+Require-Match 'doc states stop wait at 100%' $doc '100% stamina'
+Require-Match 'doc states mission return interrupt' $doc 'mission_return'
+Require-Match 'doc states expensive weapons first' $doc 'highest-value'
+Require-Match 'doc states resupply travel and buy' $doc 'Resupply'
+Require-Match 'doc states single entry point' $doc 'Smithing\.cmd'
+
+$result = [ordered]@{
+    schema     = 'tbg.blacksmithing-stamina.result.v1'
+    verdict    = if ($failures.Count -eq 0) { 'PASS' } else { 'FAIL' }
+    passes     = $passes
+    failures   = @($failures)
+    checkedUtc = (Get-Date).ToUniversalTime().ToString('o')
+}
+$dir = Split-Path -Parent $OutputPath
+if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+[IO.File]::WriteAllText($OutputPath, (($result | ConvertTo-Json -Depth 6) -replace "`r`n", "`n") + "`n", (New-Object System.Text.UTF8Encoding($false)))
+Write-Host ("{0} ({1} passed, {2} failed)" -f $result.verdict, $passes, $failures.Count)
+if ($failures.Count -gt 0) { exit 1 }
+exit 0
