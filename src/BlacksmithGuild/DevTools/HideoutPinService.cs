@@ -52,7 +52,7 @@ namespace BlacksmithGuild.DevTools
             targetQuery = (targetQuery ?? string.Empty).Trim();
             var receipt = NewReceipt(PinHideoutSource, targetQuery);
 
-            if (Campaign.Current == null || Hero.MainHero == null || MobileParty.MainParty == null)
+            if (!IsCampaignContextReady())
             {
                 return Fail(receipt, "campaign is not ready; load a save first", "Blocked", out detail);
             }
@@ -62,29 +62,9 @@ namespace BlacksmithGuild.DevTools
                 return Fail(receipt, surfaceDetail ?? "the campaign map is not the active screen", "Blocked", out detail);
             }
 
-            var partyPosition = MobileParty.MainParty.GetPosition2D;
-            var candidates = new List<HideoutCandidate>();
-            try
+            if (!TryCollectRevealedHideouts(MobileParty.MainParty.GetPosition2D, receipt, out var candidates, out detail))
             {
-                var hideouts = Hideout.All;
-                if (hideouts != null)
-                {
-                    foreach (var hideout in hideouts)
-                    {
-                        var settlement = hideout?.Settlement;
-                        if (settlement == null || !settlement.IsHideout || !settlement.IsVisible)
-                        {
-                            continue;
-                        }
-
-                        var distance = partyPosition.Distance(settlement.Position.ToVec2());
-                        candidates.Add(new HideoutCandidate(settlement, distance));
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                return Fail(receipt, $"could not enumerate hideouts: {ex.Message}", "Failed", out detail);
+                return false;
             }
 
             if (candidates.Count == 0)
@@ -96,58 +76,125 @@ namespace BlacksmithGuild.DevTools
                     out detail);
             }
 
-            var treatAsNearest = targetQuery.Length == 0
-                || string.Equals(targetQuery, "nearest", StringComparison.OrdinalIgnoreCase);
-
-            HideoutCandidate chosen;
-            if (treatAsNearest)
+            if (!TrySelectRevealedHideout(candidates, targetQuery, receipt, out var chosen, out detail))
             {
-                chosen = candidates.OrderBy(c => c.Distance).First();
-            }
-            else
-            {
-                var normalizedQuery = Normalize(targetQuery);
-                var exactId = candidates.FirstOrDefault(
-                    c => string.Equals(c.Settlement.StringId, targetQuery, StringComparison.OrdinalIgnoreCase));
-                if (exactId != null)
-                {
-                    chosen = exactId;
-                }
-                else
-                {
-                    var matches = candidates
-                        .Where(c => Normalize(c.Settlement.Name?.ToString()) == normalizedQuery)
-                        .ToList();
-                    if (matches.Count == 0)
-                    {
-                        var known = string.Join(", ", candidates
-                            .OrderBy(c => c.Distance)
-                            .Take(8)
-                            .Select(c => $"{c.Settlement.StringId} ({Format(c.Distance)})"));
-                        return Fail(
-                            receipt,
-                            $"no revealed hideout matches '{targetQuery}'; revealed hideouts: {known}",
-                            "Blocked",
-                            out detail);
-                    }
-
-                    if (matches.Count > 1)
-                    {
-                        var ids = string.Join(", ", matches
-                            .OrderBy(c => c.Distance)
-                            .Select(c => $"{c.Settlement.StringId} ({Format(c.Distance)})"));
-                        return Fail(
-                            receipt,
-                            $"'{targetQuery}' matches more than one revealed hideout: {ids}; pass the string id instead",
-                            "Blocked",
-                            out detail);
-                    }
-
-                    chosen = matches[0];
-                }
+                return false;
             }
 
             return PinSettlementInternal(chosen.Settlement, PinHideoutSource, targetQuery, receipt, out detail);
+        }
+
+        /// <summary>
+        /// Collects every visible hideout with its distance to the main party.
+        /// Returns false and writes the failure receipt when enumeration throws.
+        /// </summary>
+        private static bool TryCollectRevealedHideouts(
+            Vec2 partyPosition,
+            HideoutReceipt receipt,
+            out List<HideoutCandidate> candidates,
+            out string detail)
+        {
+            candidates = new List<HideoutCandidate>();
+            detail = null;
+            try
+            {
+                var hideouts = Hideout.All;
+                if (hideouts == null)
+                {
+                    return true;
+                }
+
+                foreach (var hideout in hideouts)
+                {
+                    var settlement = hideout?.Settlement;
+                    if (settlement == null || !settlement.IsHideout || !settlement.IsVisible)
+                    {
+                        continue;
+                    }
+
+                    var distance = partyPosition.Distance(settlement.Position.ToVec2());
+                    candidates.Add(new HideoutCandidate(settlement, distance));
+                }
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                return Fail(receipt, $"could not enumerate hideouts: {ex.Message}", "Failed", out detail);
+            }
+        }
+
+        /// <summary>
+        /// Applies the target-query rule: empty or "nearest" picks the closest hideout;
+        /// otherwise an exact string id wins, then a unique normalized name. Ambiguous
+        /// names are refused with the matching ids and distances.
+        /// </summary>
+        private static bool TrySelectRevealedHideout(
+            List<HideoutCandidate> candidates,
+            string targetQuery,
+            HideoutReceipt receipt,
+            out HideoutCandidate chosen,
+            out string detail)
+        {
+            chosen = null;
+            detail = null;
+            var treatAsNearest = targetQuery.Length == 0
+                || string.Equals(targetQuery, "nearest", StringComparison.OrdinalIgnoreCase);
+            if (treatAsNearest)
+            {
+                chosen = candidates.OrderBy(c => c.Distance).First();
+                return true;
+            }
+
+            var exactId = candidates.FirstOrDefault(
+                c => string.Equals(c.Settlement.StringId, targetQuery, StringComparison.OrdinalIgnoreCase));
+            if (exactId != null)
+            {
+                chosen = exactId;
+                return true;
+            }
+
+            var normalizedQuery = Normalize(targetQuery);
+            var matches = candidates
+                .Where(c => Normalize(c.Settlement.Name?.ToString()) == normalizedQuery)
+                .ToList();
+            if (matches.Count == 0)
+            {
+                var known = FormatCandidateList(candidates.OrderBy(c => c.Distance).Take(8));
+                return Fail(
+                    receipt,
+                    $"no revealed hideout matches '{targetQuery}'; revealed hideouts: {known}",
+                    "Blocked",
+                    out detail);
+            }
+
+            if (matches.Count > 1)
+            {
+                var ids = FormatCandidateList(matches.OrderBy(c => c.Distance));
+                return Fail(
+                    receipt,
+                    $"'{targetQuery}' matches more than one revealed hideout: {ids}; pass the string id instead",
+                    "Blocked",
+                    out detail);
+            }
+
+            chosen = matches[0];
+            return true;
+        }
+
+        private static string FormatCandidateList(IEnumerable<HideoutCandidate> candidates)
+        {
+            return string.Join(", ", candidates.Select(c => $"{c.Settlement.StringId} ({Format(c.Distance)})"));
+        }
+
+        private static bool IsCampaignContextReady()
+        {
+            return Campaign.Current != null && Hero.MainHero != null && MobileParty.MainParty != null;
+        }
+
+        private static bool IsTrackerReady()
+        {
+            return IsCampaignContextReady() && Campaign.Current.VisualTrackerManager != null;
         }
 
         /// <summary>
@@ -164,8 +211,7 @@ namespace BlacksmithGuild.DevTools
                 return Fail(receipt, "target is not a hideout", "Blocked", out detail);
             }
 
-            if (Campaign.Current == null || Campaign.Current.VisualTrackerManager == null
-                || Hero.MainHero == null || MobileParty.MainParty == null)
+            if (!IsTrackerReady())
             {
                 return Fail(receipt, "campaign is not ready; load a save first", "Blocked", out detail);
             }
@@ -190,8 +236,7 @@ namespace BlacksmithGuild.DevTools
 
             try
             {
-                if (Campaign.Current == null || Campaign.Current.VisualTrackerManager == null
-                    || Hero.MainHero == null || MobileParty.MainParty == null)
+                if (!IsTrackerReady())
                 {
                     return Fail(receipt, "campaign is not ready; load a save first", "Blocked", out detail);
                 }
