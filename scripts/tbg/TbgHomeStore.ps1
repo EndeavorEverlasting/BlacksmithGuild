@@ -108,6 +108,22 @@ function Get-TbgHomeSettingsDefaults {
     }
 }
 
+function Get-TbgHomePreferredGameScreen {
+    param([string]$SettingsPath = '')
+    $path = $SettingsPath
+    if ([string]::IsNullOrWhiteSpace($path)) {
+        try { $paths = Get-TbgHomePaths; $path = [string]$paths.settings } catch { return '' }
+    }
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return '' }
+    try {
+        $raw = Get-Content -LiteralPath $path -Raw -Encoding UTF8
+        if ([string]::IsNullOrWhiteSpace($raw)) { return '' }
+        $settings = $raw | ConvertFrom-Json -ErrorAction Stop
+        return ([string](Get-TbgObjectProperty $settings 'preferredGameScreen' '')).Trim()
+    }
+    catch { return '' }
+}
+
 function Initialize-TbgHomeStore {
     $paths = Get-TbgHomePaths
     if (-not (Test-Path -LiteralPath $paths.profile -PathType Leaf)) {

@@ -8,7 +8,8 @@ param(
     [switch]$AllowExistingProcess,
     [Parameter(Mandatory = $true)]
     [ValidateSet('play', 'continue')]
-    [string]$LaunchIntent
+    [string]$LaunchIntent,
+    [string]$EntryPoint = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -59,6 +60,53 @@ if (-not $compatibilityGate -or -not [bool]$compatibilityGate.allowed) {
     $terminalState = if ($compatibilityGate) { [string]$compatibilityGate.terminalState } else { 'BLOCKED_game_compatibility_result_missing' }
     $nextCommand = if ($compatibilityGate -and $compatibilityGate.nextCommand) { [string]$compatibilityGate.nextCommand } else { '.\ForgeGameUpdate.cmd check' }
     throw "BLOCKED_GAME_BUILD_UNVALIDATED: launcher gate returned $terminalState. Next: $nextCommand"
+}
+
+# TBG screen preflight: compare the screen chosen in TBG Home with engine_config.txt
+# (graphics_adapter and selected_monitor) before the launcher starts. If the game is closed
+# and the values disagree, fix engine_config.txt so the game does not open on the wrong screen.
+try {
+    if (-not (Get-Command Get-BannerlordProcessDetection -ErrorAction SilentlyContinue)) {
+        . (Join-Path $PSScriptRoot 'bannerlord-paths.ps1')
+    }
+    . (Join-Path $PSScriptRoot 'tbg\TbgHomeStore.ps1')
+    . (Join-Path $PSScriptRoot 'tbg\TbgInterop.ps1')
+    . (Join-Path $PSScriptRoot 'tbg\TbgDisplaySettings.ps1')
+    $screenGameRunning = $false
+    try {
+        $screenDetection = Get-BannerlordProcessDetection -BannerlordRoot $BannerlordRoot -CacheSec 0
+        if ($null -ne $screenDetection) { $screenGameRunning = [bool]$screenDetection.gameProcessRunning }
+    }
+    catch { $screenGameRunning = [bool](Get-Process -Name 'Bannerlord' -ErrorAction SilentlyContinue) }
+    # Launcher start consults the interop gate before any screen write or launcher action.
+    $effectiveEntryPoint = if (-not [string]::IsNullOrWhiteSpace($EntryPoint)) { $EntryPoint } elseif ($LaunchIntent -eq 'continue') { 'ForgeContinue.cmd' } else { 'Forge.cmd' }
+    $launchGateRequest = [pscustomobject]@{
+        schema      = 'tbg.interop-gate.request/v1'
+        lifecycle   = 'launcher-start'
+        primitive   = 'LAUNCH_GAME'
+        entryPoint  = $effectiveEntryPoint
+        gameRunning = [bool]$screenGameRunning
+    }
+    $launchGate = Get-TbgInteropGateDecision -Request $launchGateRequest -LiveProbe
+    if (-not [bool]$launchGate.allowed) {
+        throw ("BLOCKED_LAUNCH_GATE: {0}" -f $launchGate.state)
+    }
+    $preferredScreen = Get-TbgHomePreferredGameScreen
+    $screenCheck = Invoke-TbgDisplayScreenCheck -PreferredDeviceName $preferredScreen -GameRunning $screenGameRunning
+    if ($screenCheck.warning) {
+        Write-Host ("SCREEN CHECK: {0}" -f $screenCheck.warning) -ForegroundColor Yellow
+    }
+    if ($screenCheck.fixed) {
+        Write-Host ("SCREEN CHECK: {0}" -f $screenCheck.message) -ForegroundColor Green
+    }
+    $launchBlockedScreen = @('mismatch', 'config-target-missing')
+    if (-not $screenCheck.ok -or ($launchBlockedScreen -contains [string]$screenCheck.status)) {
+        throw ("BLOCKED_SCREEN_CONFIG_MISMATCH: {0}" -f $screenCheck.message)
+    }
+}
+catch {
+    if ($_.Exception.Message -like 'BLOCKED_SCREEN_CONFIG_MISMATCH*' -or $_.Exception.Message -like 'BLOCKED_LAUNCH_GATE*') { throw }
+    Write-Host ("SCREEN CHECK warning: {0}" -f $_.Exception.Message) -ForegroundColor Yellow
 }
 
 $result = Ensure-TbgLauncherWindowContext -BannerlordRoot $BannerlordRoot -LaunchIntent $LaunchIntent `

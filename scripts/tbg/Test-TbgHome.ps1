@@ -64,6 +64,7 @@ try {
     Assert-True 'settings save preferred game screen' ($settings.preferredGameScreen -eq '\\.\DISPLAY2') $settings.preferredGameScreen
     $settings2 = Save-TbgHomeSettings -Body @{ keepGameFocused = $false }
     Assert-True 'settings keep preferred game screen when other settings save' ($settings2.preferredGameScreen -eq '\\.\DISPLAY2') $settings2.preferredGameScreen
+    Assert-True 'store reads the preferred game screen' ((Get-TbgHomePreferredGameScreen) -eq '\\.\DISPLAY2') (Get-TbgHomePreferredGameScreen)
     Assert-Throws 'unsafe game screen value is rejected' { Save-TbgHomeSettings -Body @{ preferredGameScreen = 'not-a-screen' } } 'preferredGameScreen must be'
     Assert-True 'settings save gold target' ($settings.defaultGoldTarget -eq 1056046) ([string]$settings.defaultGoldTarget)
     Assert-True 'settings do not expose a pinned RGL console receipt option' ($null -eq $settings.PSObject.Properties['pinNativeConsoleReceipt']) ''
@@ -108,6 +109,38 @@ try {
     $afterTv = Get-TbgEngineDisplayConfig -ConfigPath $tempEngineConfig
     Assert-True 'display bridge writes resolution and monitor for a 720p screen' ($applyTv.applied -eq $true -and $afterTv.values.selectedMonitor -eq 1 -and $afterTv.values.displayWidth -eq 1280 -and $afterTv.values.displayHeight -eq 720) ''
     Assert-Throws 'display bridge rejects unknown screens' { Set-TbgEngineDisplayTarget -DeviceName '\\.\DISPLAY99' -ConfigPath $tempEngineConfig -Topology $fixtureTopo } 'was not found'
+
+    # Screen preflight: today's observed numbering has the LEFT screen at monitor 2 and the
+    # MIDDLE screen at monitor 0. TBG Home chose the middle screen, but engine_config.txt
+    # still points at monitor 2 (left). The check must catch and fix that before launch.
+    $shiftedTopology = @'
+{"adapters":[{"index":0,"name":"Test GPU","outputs":[
+  {"index":0,"deviceName":"\\\\.\\DISPLAY2","x":0,"y":0,"width":1920,"height":1080,"attached":true,"rotation":1,"monitorId":"","monitorDescription":"Middle Monitor"},
+  {"index":1,"deviceName":"\\\\.\\DISPLAY1","x":1920,"y":0,"width":1280,"height":720,"attached":true,"rotation":1,"monitorId":"","monitorDescription":"Small TV"},
+  {"index":2,"deviceName":"\\\\.\\DISPLAY51","x":-1920,"y":0,"width":1920,"height":1080,"attached":true,"rotation":1,"monitorId":"","monitorDescription":"Left Monitor"}
+]}]}
+'@
+    $shiftedTopo = Get-TbgDisplayTopology -TopologyJson $shiftedTopology
+    $alignConfig = Join-Path $tempHome 'align-engine_config.txt'
+    [IO.File]::WriteAllText($alignConfig, "graphics_adapter = 0`r`ndisplay_width = 1920`r`ndisplay_height = 1080`r`ndisplay_mode = 1`r`nselected_monitor = 2`r`n", (New-Object System.Text.UTF8Encoding($false)))
+    $align = Get-TbgDisplayAlignment -ConfigPath $alignConfig -PreferredDeviceName '\\.\DISPLAY2' -Topology $shiftedTopo
+    Assert-True 'screen check detects shifted monitor numbering as a wrong-screen mismatch' ($align.status -eq 'mismatch' -and $align.needsFix -eq $true -and $align.preferred.monitorIndex -eq 0 -and $align.current.monitorIndex -eq 2 -and $align.desired.selectedMonitor -eq '0' -and $align.message -match 'wrong screen') ''
+    $alignPreview = Invoke-TbgDisplayScreenCheck -ConfigPath $alignConfig -PreferredDeviceName '\\.\DISPLAY2' -Topology $shiftedTopo -DryRun
+    Assert-True 'screen check preview plans the fix without writing engine_config' ($alignPreview.status -eq 'preview' -and $alignPreview.fixed -eq $false -and (($alignPreview.changes | Where-Object { $_.key -eq 'selected_monitor' }).from -eq '2') -and (($alignPreview.changes | Where-Object { $_.key -eq 'selected_monitor' }).to -eq '0') -and ((Get-TbgEngineDisplayConfig -ConfigPath $alignConfig).values.selectedMonitor -eq 2)) ''
+    $alignBlocked = Invoke-TbgDisplayScreenCheck -ConfigPath $alignConfig -PreferredDeviceName '\\.\DISPLAY2' -Topology $shiftedTopo -GameRunning $true
+    Assert-True 'screen check refuses to write while the game is running' ($alignBlocked.ok -eq $false -and $alignBlocked.blockedByRunningGame -eq $true -and $alignBlocked.fixed -eq $false -and ((Get-TbgEngineDisplayConfig -ConfigPath $alignConfig).values.selectedMonitor -eq 2)) ''
+    $alignFixed = Invoke-TbgDisplayScreenCheck -ConfigPath $alignConfig -PreferredDeviceName '\\.\DISPLAY2' -Topology $shiftedTopo -GameRunning $false
+    $alignAfter = Get-TbgEngineDisplayConfig -ConfigPath $alignConfig
+    Assert-True 'screen check fixes graphics_adapter and selected_monitor before launch' ($alignFixed.fixed -eq $true -and $alignFixed.status -eq 'fixed' -and $alignAfter.values.graphicsAdapter -eq 0 -and $alignAfter.values.selectedMonitor -eq 0 -and $alignAfter.values.displayWidth -eq 1920 -and $alignAfter.values.displayHeight -eq 1080 -and $alignFixed.message -match 'fixed engine_config.txt before launch') ''
+    $alignAligned = Invoke-TbgDisplayScreenCheck -ConfigPath $alignConfig -PreferredDeviceName '\\.\DISPLAY2' -Topology $shiftedTopo -GameRunning $false
+    Assert-True 'screen check passes when engine_config already matches the TBG Home screen' ($alignAligned.ok -eq $true -and $alignAligned.alignment.aligned -eq $true -and $alignAligned.fixed -eq $false) ''
+    $alignNone = Get-TbgDisplayAlignment -ConfigPath $alignConfig -PreferredDeviceName '' -Topology $shiftedTopo
+    Assert-True 'screen check reports when TBG Home has no chosen screen' ($alignNone.status -eq 'no-preference' -and $alignNone.needsFix -eq $false) ''
+    $alignMissing = Get-TbgDisplayAlignment -ConfigPath $alignConfig -PreferredDeviceName '\\.\DISPLAY99' -Topology $shiftedTopo
+    Assert-True 'screen check reports when the chosen screen is not active' ($alignMissing.status -eq 'preferred-missing' -and $alignMissing.needsFix -eq $false) ''
+    $alignNoConfig = Get-TbgDisplayAlignment -ConfigPath (Join-Path $tempHome 'missing-engine_config.txt') -PreferredDeviceName '\\.\DISPLAY2' -Topology $shiftedTopo
+    Assert-True 'screen check reports when engine_config.txt is missing' ($alignNoConfig.status -eq 'config-missing') ''
+    Assert-True 'launcher preflight runs the screen check before launcher context creation' ((Get-Content -LiteralPath (Join-Path $repoRoot 'scripts/open-bannerlord-launcher.ps1') -Raw) -match 'Invoke-TbgDisplayScreenCheck' -and (Get-Content -LiteralPath (Join-Path $repoRoot 'scripts/open-bannerlord-launcher.ps1') -Raw) -match 'SCREEN CHECK' -and (Get-Content -LiteralPath (Join-Path $repoRoot 'scripts/open-bannerlord-launcher.ps1') -Raw) -match 'BLOCKED_SCREEN_CONFIG_MISMATCH') ''
     Assert-True 'display module enumerates real DXGI adapters and outputs' ((Get-Content -LiteralPath (Join-Path $repoRoot 'scripts/tbg/TbgDisplaySettings.ps1') -Raw) -match 'CreateDXGIFactory1' -and (Get-Content -LiteralPath (Join-Path $repoRoot 'scripts/tbg/TbgDisplaySettings.ps1') -Raw) -match 'selected_monitor') ''
 
     $html = Get-Content -LiteralPath $htmlPath -Raw
@@ -119,8 +152,10 @@ try {
     $serverText = Get-Content -LiteralPath $serverPath -Raw
     Assert-True 'server listens only on 127.0.0.1' ($serverText -match 'http://127\.0\.0\.1:\$Port/' -and $serverText -notmatch '0\.0\.0\.0') ''
     Assert-True 'server exposes profile/settings/live endpoints' ($serverText -match '/api/profile' -and $serverText -match '/api/settings' -and $serverText -match '/api/live/points' -and $serverText -match '/api/live/trainer' -and $serverText -match '/api/live/gold-target') ''
-    Assert-True 'server exposes display bridge endpoints' ($serverText -match '/api/display/apply' -and $serverText -match "'/api/display'" -and $serverText -match 'TbgDisplaySettings\.ps1' -and $serverText -match 'Set-TbgEngineDisplayTarget') ''
+    Assert-True 'server exposes display bridge endpoints' ($serverText -match '/api/display/apply' -and $serverText -match "'/api/display'" -and $serverText -match 'TbgDisplaySettings\.ps1' -and $serverText -match 'Set-TbgEngineDisplayTarget' -and $serverText -match '/api/display/repair' -and $serverText -match 'Invoke-TbgDisplayScreenCheck') ''
     Assert-True 'home page has a game screen selector with plain position/name guidance' ($html -match 'Screen for Bannerlord' -and $html -match 'gameScreen' -and $html -match 'applyGameScreen' -and $html -match 'Windows screen numbers can differ') ''
+    Assert-True 'home page shows the screen check warning and offers a one-click fix' ($html -match 'gameScreenWarning' -and $html -match 'repairGameScreen' -and $html -match 'Fix engine_config.txt now' -and $html -match '/api/display/repair') ''
+    Assert-True 'docs describe the pre-launch screen check' ((Get-Content -LiteralPath (Join-Path $repoRoot 'docs/in-game-surfaces.md') -Raw) -match 'Invoke-TbgDisplayScreenCheck' -and (Get-Content -LiteralPath (Join-Path $repoRoot 'docs/in-game-surfaces.md') -Raw) -match 'BLOCKED_SCREEN_CONFIG_MISMATCH') ''
     Assert-True 'server routes live actions through existing wrappers' ($serverText -match 'Invoke-TbgHeroPoints\.ps1' -and $serverText -match 'Invoke-TbgTrainer\.ps1') ''
     Assert-True 'server records local receipts' ($serverText -match 'Add-TbgHomeReceipt') ''
 
@@ -172,6 +207,19 @@ try {
         Assert-True 'API settings save works' ($saved.ok -eq $true -and $saved.settings.preferredSettlement -eq 'town_A1' -and $saved.settings.preferredGameScreen -eq '\\.\DISPLAY2') ''
         $apiDisplay = Invoke-RestMethod -Uri "$baseUrl/api/display" -TimeoutSec 5 -ErrorAction Stop
         Assert-True 'API display state maps engine config to active screens' ($apiDisplay.schema -eq 'tbg.home.display.v1' -and @($apiDisplay.screens).Count -ge 1 -and $null -ne $apiDisplay.engineConfig -and $apiDisplay.configPath -eq $serverEngineConfig) "screens=$(@($apiDisplay.screens).Count) path=$($apiDisplay.configPath)"
+        Assert-True 'API display state includes the TBG Home screen check' ($apiDisplay.alignment.schema -eq 'tbg.display.alignment.v1' -and $null -ne $apiDisplay.alignment.PSObject.Properties['needsFix']) ''
+        $otherScreen = @($apiDisplay.screens | Where-Object { [int]$_.monitorIndex -ne [int]$apiDisplay.engineConfig.selectedMonitor }) | Select-Object -First 1
+        if ($null -ne $otherScreen) {
+            $null = Invoke-RestMethod -Uri "$baseUrl/api/settings" -Method Post -ContentType 'application/json' -Body (@{ preferredGameScreen = [string]$otherScreen.deviceName } | ConvertTo-Json) -TimeoutSec 5 -ErrorAction Stop
+            $apiMismatch = Invoke-RestMethod -Uri "$baseUrl/api/display" -TimeoutSec 5 -ErrorAction Stop
+            Assert-True 'API display state flags a wrong-screen mismatch between TBG Home and engine_config' ($apiMismatch.alignment.status -eq 'mismatch' -and $apiMismatch.alignment.needsFix -eq $true -and $apiMismatch.alignment.preferred.monitorIndex -eq $otherScreen.monitorIndex) ''
+            $apiRepairPreview = Invoke-RestMethod -Uri "$baseUrl/api/display/repair" -Method Post -ContentType 'application/json' -Body (@{ dryRun = $true } | ConvertTo-Json) -TimeoutSec 10 -ErrorAction Stop
+            Assert-True 'API display repair preview works without writing engine_config' ($apiRepairPreview.ok -eq $true -and $apiRepairPreview.dryRun -eq $true -and $apiRepairPreview.fixed -eq $false -and $apiRepairPreview.status -eq 'preview' -and (($apiRepairPreview.changes | Where-Object { $_.key -eq 'selected_monitor' }).to -eq [string]$otherScreen.monitorIndex)) ($apiRepairPreview.message | Out-String)
+            Assert-True 'API display repair preview leaves engine_config unchanged' ((Get-TbgEngineDisplayConfig -ConfigPath $serverEngineConfig).values.selectedMonitor -eq 2) ''
+        }
+        else {
+            Add-Pass 'API display repair preview skipped: only one active screen'
+        }
         Assert-True 'API state includes display bridge' ($apiState.display.schema -eq 'tbg.home.display.v1' -and @($apiState.display.screens).Count -ge 1) ''
         $apiDisplayDry = Invoke-RestMethod -Uri "$baseUrl/api/display/apply" -Method Post -ContentType 'application/json' -Body (@{ deviceName = [string]@($apiDisplay.screens)[0].deviceName; dryRun = $true } | ConvertTo-Json) -TimeoutSec 10 -ErrorAction Stop
         Assert-True 'API display apply preview works without writing' ($apiDisplayDry.ok -eq $true -and $apiDisplayDry.dryRun -eq $true -and $apiDisplayDry.applied -eq $false -and $null -ne $apiDisplayDry.display) ''

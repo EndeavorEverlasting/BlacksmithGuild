@@ -64,6 +64,7 @@ $script:TbgInteropLifecycleTable = [ordered]@{
     'menus-dialogs' = @{ kind = 'desktop'; ownerDoc = 'docs/conventions/live-game-computer-use.md'; interop = @('operator-idle-interop', 'host-effect-boundary', 'desktop-window-admission', 'parent-objective-continuity') }
     'session-stop' = @{ kind = 'host-entry'; ownerDoc = 'docs/conventions/execution-entry-points.md'; interop = @('host-effect-boundary', 'parent-objective-continuity') }
     'restart-reload' = @{ kind = 'host-entry'; ownerDoc = 'docs/conventions/live-game-computer-use.md'; interop = @('operator-idle-interop', 'host-effect-boundary', 'desktop-window-admission', 'parent-objective-continuity') }
+    'game-screen-config' = @{ kind = 'host-entry'; ownerDoc = 'docs/in-game-surfaces.md'; interop = @('host-effect-boundary', 'parent-objective-continuity') }
     'blacksmithing-stamina' = @{ kind = 'host-entry'; ownerDoc = 'docs/conventions/blacksmithing-algorithm.md'; interop = @('operator-idle-interop', 'host-effect-boundary', 'parent-objective-continuity') }
     'upstream-contract-walk' = @{ kind = 'isolated'; ownerDoc = 'docs/conventions/moonwake-contract-adapters.md'; interop = @('host-effect-boundary', 'parent-objective-continuity') }
     'git-evidence-commit-push' = @{ kind = 'isolated'; ownerDoc = 'docs/conventions/interoperability-enforcement.md'; interop = @('host-effect-boundary', 'parent-objective-continuity') }
@@ -407,6 +408,12 @@ function Get-TbgHostEffectDecision {
             if ($script:TbgInteropRegisteredLaunchEntries -notcontains $entry) { $decision.state = 'HOLD_LAUNCH_ENTRYPOINT_REQUIRED'; return $decision }
             if ($GameRunning) { $decision.state = 'HOLD_GAME_RUNNING'; return $decision }
             $decision.state = 'ALLOW_LAUNCH_ENTRYPOINT'; $decision.allowed = $true; $decision.exitCode = 0; return $decision
+        }
+        'SET_GAME_SCREEN' {
+            # Screen/config changes are host effects on engine_config.txt. They never close the
+            # game and are only allowed while no Bannerlord instance or launcher is running.
+            if ($GameRunning) { $decision.state = 'HOLD_GAME_RUNNING'; return $decision }
+            $decision.state = 'ALLOW_GAME_SCREEN_CONFIG'; $decision.allowed = $true; $decision.exitCode = 0; return $decision
         }
         'RESTART_GAME' {
             # No human authorization file and no goal-set gate: save-verified and 3000 ms idle

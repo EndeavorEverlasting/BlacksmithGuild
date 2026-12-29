@@ -60,11 +60,10 @@ public static class TbgDisplayNative
         public IntPtr Monitor;
     }
 
-    private static T Fn<T>(IntPtr obj, int slot) where T : Delegate
+    private static IntPtr VtblFn(IntPtr obj, int slot)
     {
         IntPtr vtbl = Marshal.ReadIntPtr(obj);
-        IntPtr fp = Marshal.ReadIntPtr(vtbl, slot * IntPtr.Size);
-        return (T)Marshal.GetDelegateForFunctionPointer(fp, typeof(T));
+        return Marshal.ReadIntPtr(vtbl, slot * IntPtr.Size);
     }
 
     private static string J(string value)
@@ -102,8 +101,8 @@ public static class TbgDisplayNative
             {
                 return "{\"error\":\"CreateDXGIFactory1 failed 0x" + hr.ToString("X8") + "\"}";
             }
-            var enumAdapters = Fn<EnumAdaptersDelegate>(factory, 7);
-            var releaseFactory = Fn<ReleaseDelegate>(factory, 2);
+            var enumAdapters = (EnumAdaptersDelegate)Marshal.GetDelegateForFunctionPointer(VtblFn(factory, 7), typeof(EnumAdaptersDelegate));
+            var releaseFactory = (ReleaseDelegate)Marshal.GetDelegateForFunctionPointer(VtblFn(factory, 2), typeof(ReleaseDelegate));
             sb.Append("{\"adapters\":[");
             bool firstAdapter = true;
             for (uint a = 0; a < 32; a++)
@@ -111,9 +110,9 @@ public static class TbgDisplayNative
                 IntPtr adapter;
                 int ahr = enumAdapters(factory, a, out adapter);
                 if (ahr != 0) break;
-                var getDesc = Fn<GetAdapterDescDelegate>(adapter, 8);
-                var enumOutputs = Fn<EnumOutputsDelegate>(adapter, 7);
-                var releaseAdapter = Fn<ReleaseDelegate>(adapter, 2);
+                var getDesc = (GetAdapterDescDelegate)Marshal.GetDelegateForFunctionPointer(VtblFn(adapter, 8), typeof(GetAdapterDescDelegate));
+                var enumOutputs = (EnumOutputsDelegate)Marshal.GetDelegateForFunctionPointer(VtblFn(adapter, 7), typeof(EnumOutputsDelegate));
+                var releaseAdapter = (ReleaseDelegate)Marshal.GetDelegateForFunctionPointer(VtblFn(adapter, 2), typeof(ReleaseDelegate));
                 DXGI_ADAPTER_DESC ad;
                 getDesc(adapter, out ad);
                 if (!firstAdapter) sb.Append(",");
@@ -129,8 +128,8 @@ public static class TbgDisplayNative
                     IntPtr output;
                     int ohr = enumOutputs(adapter, o, out output);
                     if (ohr != 0) break;
-                    var getOutputDesc = Fn<GetOutputDescDelegate>(output, 7);
-                    var releaseOutput = Fn<ReleaseDelegate>(output, 2);
+                    var getOutputDesc = (GetOutputDescDelegate)Marshal.GetDelegateForFunctionPointer(VtblFn(output, 7), typeof(GetOutputDescDelegate));
+                    var releaseOutput = (ReleaseDelegate)Marshal.GetDelegateForFunctionPointer(VtblFn(output, 2), typeof(ReleaseDelegate));
                     DXGI_OUTPUT_DESC od;
                     getOutputDesc(output, out od);
                     string monDesc;
@@ -166,6 +165,10 @@ public static class TbgDisplayNative
 }
 '@
 
+if (-not (Get-Command Get-TbgInteropGateDecision -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'TbgInterop.ps1')
+}
+
 function Get-TbgEngineConfigPath {
     param([string]$ConfigPath = '')
     if (-not [string]::IsNullOrWhiteSpace($ConfigPath)) { return $ConfigPath }
@@ -184,6 +187,25 @@ function ConvertTo-TbgNullableInt {
     return $null
 }
 
+function ConvertTo-TbgDisplayHashtable {
+    param($Value)
+    if ($null -eq $Value) { return $null }
+    if ($Value -is [System.Collections.IDictionary]) {
+        $map = [ordered]@{}
+        foreach ($key in @($Value.Keys)) { $map[[string]$key] = ConvertTo-TbgDisplayHashtable -Value $Value[$key] }
+        return $map
+    }
+    if ($Value -is [string] -or $Value -is [ValueType]) { return $Value }
+    if ($Value -is [System.Collections.IEnumerable]) {
+        $items = New-Object System.Collections.Generic.List[object]
+        foreach ($item in $Value) { $items.Add((ConvertTo-TbgDisplayHashtable -Value $item)) | Out-Null }
+        return @($items.ToArray())
+    }
+    $map = [ordered]@{}
+    foreach ($property in @($Value.PSObject.Properties)) { $map[[string]$property.Name] = ConvertTo-TbgDisplayHashtable -Value $property.Value }
+    return $map
+}
+
 function Get-TbgDisplayTopology {
     param([string]$TopologyJson = '')
     if ([string]::IsNullOrWhiteSpace($TopologyJson)) {
@@ -192,7 +214,7 @@ function Get-TbgDisplayTopology {
         }
         $TopologyJson = [TbgDisplayNative]::GetTopologyJson()
     }
-    $parsed = $TopologyJson | ConvertFrom-Json -AsHashtable
+    $parsed = ConvertTo-TbgDisplayHashtable -Value ($TopologyJson | ConvertFrom-Json)
     if ($null -ne $parsed -and $parsed.Contains('error') -and $parsed['error']) {
         throw "Display topology read failed: $($parsed['error'])"
     }
@@ -354,6 +376,158 @@ function Get-TbgDisplayState {
     }
 }
 
+function Get-TbgDisplayAlignment {
+    param(
+        [string]$ConfigPath = '',
+        [string]$PreferredDeviceName = '',
+        $Topology = $null
+    )
+    $state = Get-TbgDisplayState -ConfigPath $ConfigPath -Topology $Topology -PreferredDeviceName $PreferredDeviceName
+    $screens = @($state.screens)
+    $preferredName = ([string]$PreferredDeviceName).Trim()
+    $preferred = $null
+    if (-not [string]::IsNullOrWhiteSpace($preferredName)) {
+        $preferred = $screens | Where-Object { $_.deviceName -ieq $preferredName } | Select-Object -First 1
+    }
+    $current = $state.currentTarget
+    $values = $state.engineConfig
+    $desired = $null
+    if ($null -ne $preferred) {
+        $desired = [ordered]@{
+            deviceName      = $preferred.deviceName
+            adapterIndex    = $preferred.adapterIndex
+            monitorIndex    = $preferred.monitorIndex
+            graphicsAdapter = [string]$preferred.adapterIndex
+            selectedMonitor = [string]$preferred.monitorIndex
+            displayWidth    = [string]$preferred.width
+            displayHeight   = [string]$preferred.height
+            label           = $preferred.label
+            bannerlordRef   = $preferred.bannerlordRef
+        }
+    }
+    $status = 'aligned'
+    $aligned = $false
+    $needsFix = $false
+    $warning = ''
+    $message = ''
+    if (-not $state.configExists) {
+        $status = 'config-missing'
+        $warning = "Screen check: Bannerlord engine_config.txt was not found at $($state.configPath). Start Bannerlord once and exit normally to create it."
+        $message = $warning
+    }
+    elseif ([string]::IsNullOrWhiteSpace($preferredName)) {
+        $status = 'no-preference'
+        $warning = 'Screen check: TBG Home has no chosen game screen yet. Pick a screen in TBG Home so the launcher can check engine_config.txt before it starts.'
+        $message = $warning
+    }
+    elseif ($null -eq $preferred) {
+        $status = 'preferred-missing'
+        $warning = "Screen check: TBG Home chose $preferredName, but that screen is not active now. Reconnect the screen or pick another screen in TBG Home."
+        $message = $warning
+    }
+    elseif ($null -eq $current) {
+        $status = 'config-target-missing'
+        $needsFix = $true
+        $warning = "Screen check: engine_config.txt uses adapter $($values.graphicsAdapter), monitor $($values.selectedMonitor), which is not an active screen. TBG Home chose $($preferred.label) ($($preferred.bannerlordRef))."
+        $message = $warning
+    }
+    else {
+        $sameTarget = ($current.adapterIndex -eq $preferred.adapterIndex -and $current.monitorIndex -eq $preferred.monitorIndex)
+        $sameSize = ($values.displayWidth -eq $preferred.width -and $values.displayHeight -eq $preferred.height)
+        if (-not $sameTarget) {
+            $status = 'mismatch'
+            $needsFix = $true
+            $warning = "Screen check: TBG Home chose $($preferred.label) ($($preferred.bannerlordRef)). engine_config.txt uses adapter $($values.graphicsAdapter), monitor $($values.selectedMonitor) ($($current.label)). The game would start on the wrong screen."
+            $message = $warning
+        }
+        elseif (-not $sameSize) {
+            $status = 'mismatch'
+            $needsFix = $true
+            $warning = "Screen check: TBG Home chose $($preferred.label) ($($preferred.bannerlordRef)). engine_config.txt uses $($values.displayWidth)x$($values.displayHeight) on that monitor. The game would start at the wrong size."
+            $message = $warning
+        }
+        else {
+            $aligned = $true
+            $message = "Screen check: engine_config.txt matches the TBG Home screen ($($preferred.label); $($preferred.bannerlordRef))."
+        }
+    }
+    return [ordered]@{
+        schema              = 'tbg.display.alignment.v1'
+        status              = $status
+        aligned             = $aligned
+        needsFix            = $needsFix
+        preferredDeviceName = $preferredName
+        preferred           = $preferred
+        current             = $current
+        desired             = $desired
+        warning             = $warning
+        message             = $message
+    }
+}
+
+function Invoke-TbgDisplayScreenCheck {
+    param(
+        [string]$ConfigPath = '',
+        [string]$PreferredDeviceName = '',
+        $Topology = $null,
+        [bool]$GameRunning = $false,
+        [switch]$DryRun
+    )
+    if ($null -eq $Topology) { $Topology = Get-TbgDisplayTopology }
+    $alignment = Get-TbgDisplayAlignment -ConfigPath $ConfigPath -PreferredDeviceName $PreferredDeviceName -Topology $Topology
+    $status = $alignment.status
+    $warning = $alignment.warning
+    $message = $alignment.message
+    $fixed = $false
+    $blocked = $false
+    $changes = @()
+    $target = $alignment.preferred
+    $ok = $true
+    if ($alignment.needsFix) {
+        if ($GameRunning -and -not $DryRun) {
+            $blocked = $true
+            $ok = $false
+            $message = $alignment.warning + ' Close Bannerlord, then run the check again.'
+        }
+        elseif ($null -ne $alignment.desired) {
+            $result = Set-TbgEngineDisplayTarget -DeviceName ([string]$alignment.desired.deviceName) -ConfigPath $ConfigPath -Topology $Topology -GameRunning $GameRunning -DryRun:$DryRun
+            $changes = @($result.changes)
+            $target = $result.target
+            $changeText = if ($changes.Count -eq 0) { 'no changes' } else { ($changes | ForEach-Object { "{0} {1} -> {2}" -f $_.key, $_.from, $_.to }) -join '; ' }
+            $updated = Get-TbgDisplayAlignment -ConfigPath $result.configPath -PreferredDeviceName $PreferredDeviceName -Topology $Topology
+            if ($DryRun) {
+                $status = 'preview'
+                $message = $alignment.warning + " Preview: engine_config.txt would change $changeText."
+            }
+            elseif ($result.applied) {
+                $fixed = $true
+                $status = 'fixed'
+                $alignment = $updated
+                $message = "Screen check fixed engine_config.txt before launch: TBG Home chose $($target.label) ($($target.bannerlordRef)). Changed $changeText."
+            }
+            else {
+                $alignment = $updated
+                $status = $updated.status
+                $message = $updated.message
+            }
+        }
+    }
+    return [ordered]@{
+        schema               = 'tbg.display.screen-check.v1'
+        ok                   = $ok
+        status               = $status
+        dryRun               = [bool]$DryRun
+        fixed                = $fixed
+        blockedByRunningGame = $blocked
+        gameRunning          = [bool]$GameRunning
+        warning              = $warning
+        message              = $message
+        changes              = @($changes)
+        target               = $target
+        alignment            = $alignment
+    }
+}
+
 function Set-TbgEngineDisplayTarget {
     param(
         [string]$DeviceName = '',
@@ -364,8 +538,23 @@ function Set-TbgEngineDisplayTarget {
         [bool]$GameRunning = $false,
         [switch]$DryRun
     )
-    if ($GameRunning -and -not $DryRun) {
-        throw 'Bannerlord is running. Close the game before you change the game screen.'
+    if (-not $DryRun) {
+        # Single enforcement point: every screen config write consults the interop gate.
+        # SET_GAME_SCREEN never closes the game and holds while Bannerlord or its launcher is open.
+        $screenGateRequest = [pscustomobject]@{
+            schema      = 'tbg.interop-gate.request/v1'
+            lifecycle   = 'game-screen-config'
+            primitive   = 'SET_GAME_SCREEN'
+            entryPoint  = 'TbgDisplaySettings.ps1'
+            gameRunning = [bool]$GameRunning
+        }
+        $screenGate = Get-TbgInteropGateDecision -Request $screenGateRequest -LiveProbe
+        if (-not [bool]$screenGate.allowed) {
+            if ([bool]$GameRunning) {
+                throw "Bannerlord is running. Close the game before you change the game screen. ($($screenGate.state))"
+            }
+            throw ("Screen config blocked by interoperability gate: {0}. {1}" -f $screenGate.state, (($screenGate.reasons | Select-Object -First 1)))
+        }
     }
     if ($null -eq $Topology) { $Topology = Get-TbgDisplayTopology }
     $screens = @(Get-TbgDisplayScreens -Topology $Topology)

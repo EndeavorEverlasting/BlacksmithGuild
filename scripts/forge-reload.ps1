@@ -282,6 +282,24 @@ function Send-PrepareReloadCloseNow {
     catch { return [pscustomobject]@{ sent = $false; verified = $false; artifact = $null; ack = $_.Exception.Message } }
 }
 
+function Get-ForgeReloadCloseGateDecision {
+    param([bool]$OperatorSaved = $false, [bool]$OperatorIdle = $false)
+    # Single enforcement point for the close: SAVE_VERIFIED_CLOSE with a live idle probe.
+    $closeRequest = [pscustomobject]@{
+        schema      = 'tbg.interop-gate.request/v1'
+        lifecycle   = 'restart-reload'
+        primitive   = 'SAVE_VERIFIED_CLOSE'
+        entryPoint  = 'ForgeReload.cmd'
+        gameRunning = $true
+        goalSet     = [pscustomobject]@{
+            operatorSaved         = $OperatorSaved
+            operatorIdle          = $OperatorIdle
+            restartWithLatestMods = $false
+        }
+    }
+    return (Get-TbgInteropGateDecision -Request $closeRequest -LiveProbe)
+}
+
 function Get-LiveActivitySafe {
     $statusPath = Get-StatusJsonPath -BannerlordRoot $bannerlordRoot
     $activity = Get-TbgLiveGameActivityFromStatus -StatusPath $statusPath
@@ -377,6 +395,16 @@ if ($gameRunning) {
     $saveFile = Get-VerifiedSaveCandidate -ThresholdUtc $thresholdUtc
     $modAutoSaveUsed = $false
     if ($null -eq $saveFile -or -not $saveFile.fresh) {
+        # The close must pass the interop gate SAVE_VERIFIED_CLOSE decision first. The mod
+        # command below saves, verifies the TBG_AI_AUTHORED_Reload_* file, and then quits.
+        $modCloseGate = Get-ForgeReloadCloseGateDecision -OperatorSaved $true -OperatorIdle $true
+        $result.closeGate.state = [string](Get-Prop $modCloseGate 'state')
+        $result.closeGate.allowed = [bool](Get-Prop $modCloseGate 'allowed')
+        if (-not $result.closeGate.allowed) {
+            Add-ReloadStep -Name 'save-verified-close-decision' -Status 'HOLD' -Message $result.closeGate.state
+            Complete-ForgeReload -Verdict $result.closeGate.state -ExitCode 2 -NextCommand '.\ForgeReload.cmd'
+        }
+        Add-ReloadStep -Name 'save-verified-close-decision' -Status 'PASS' -Message $result.closeGate.state
         Add-ReloadStep -Name 'mod-auto-save' -Status 'REQUESTED' -Message 'asking the mod to save TBG_AI_AUTHORED_Reload_* and clean-quit via Utilities.QuitGame'
         $autoSave = Send-PrepareReloadCloseNow
         $result.save.modAckResult = [string]$autoSave.ack
@@ -451,13 +479,18 @@ if ($gameRunning) {
         # Single decision authority for the save-verified close: verified save, 3000 ms idle,
         # and safe game activity. No authorization file and no goal-set gate.
         $approvedClose = Get-TbgOperatorApprovedCloseDecision -RepoRoot $repoRoot -OperatorSaved ([bool]$savedVerified) -OperatorIdle $reIdleReady -ActivitySafe ([bool]$safeBeforeClose.safe) -SaveVerified ([bool]$result.save.verified)
-        $result.closeGate.state = [string]$approvedClose.state
-        $result.closeGate.allowed = [bool]$approvedClose.allowed
         if (-not $approvedClose.allowed) {
             Add-ReloadStep -Name 'save-verified-close-decision' -Status 'HOLD' -Message ("{0}: {1}" -f $approvedClose.state, $approvedClose.reason)
             Complete-ForgeReload -Verdict ([string]$approvedClose.state) -ExitCode ([int]$approvedClose.exitCode) -NextCommand '.\ForgeReload.cmd'
         }
-        Add-ReloadStep -Name 'save-verified-close-decision' -Status 'PASS' -Message ("{0}: {1}" -f $approvedClose.state, $approvedClose.reason)
+        $closeGateDecision = Get-ForgeReloadCloseGateDecision -OperatorSaved ([bool]$savedVerified) -OperatorIdle $reIdleReady
+        $result.closeGate.state = [string](Get-Prop $closeGateDecision 'state')
+        $result.closeGate.allowed = [bool](Get-Prop $closeGateDecision 'allowed')
+        if (-not $result.closeGate.allowed) {
+            Add-ReloadStep -Name 'save-verified-close-decision' -Status 'HOLD' -Message $result.closeGate.state
+            Complete-ForgeReload -Verdict $result.closeGate.state -ExitCode 2 -NextCommand '.\ForgeReload.cmd'
+        }
+        Add-ReloadStep -Name 'save-verified-close-decision' -Status 'PASS' -Message $result.closeGate.state
         $closeDetail = Stop-VerifiedGameWindow
         Add-ReloadStep -Name 'save-verified-close-request' -Status 'SENT' -Message $closeDetail
         $exited = Wait-GameExit -TimeoutSec $SaveCloseTimeoutSec

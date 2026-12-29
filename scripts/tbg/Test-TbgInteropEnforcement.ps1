@@ -140,7 +140,7 @@ if ($null -ne $master) {
     Assert-True 'master contract ontology reuses idle signal term' (@($master.upstreamStandard.ontology.terms | ForEach-Object { $_.id }) -contains 'desktop-idle-signal')
     Assert-True 'master contract binding does not fuse authority' ([string]$master.upstreamStandard.rule -match 'never fuses')
     $lifecycleIds = @($master.lifecycleEnforcement | ForEach-Object { [string]$_.id })
-    $expectedLifecycles = @('launcher-start', 'launcher-dialogs', 'main-menu-new-campaign', 'character-creation', 'campaign-map', 'menus-dialogs', 'session-stop', 'restart-reload', 'blacksmithing-stamina', 'upstream-contract-walk', 'git-evidence-commit-push', 'closeout-report')
+    $expectedLifecycles = @('launcher-start', 'launcher-dialogs', 'main-menu-new-campaign', 'character-creation', 'campaign-map', 'menus-dialogs', 'session-stop', 'restart-reload', 'game-screen-config', 'blacksmithing-stamina', 'upstream-contract-walk', 'git-evidence-commit-push', 'closeout-report')
     $smithingLifecycle = @($master.lifecycleEnforcement | Where-Object { [string]$_.id -eq 'blacksmithing-stamina' })
     Assert-True 'master contract binds single smithing lifecycle to Smithing.cmd' ($smithingLifecycle.Count -eq 1 -and [string]$smithingLifecycle[0].entryPoint -eq 'Smithing.cmd' -and [string]$smithingLifecycle[0].contract -eq '.tbg/workflows/blacksmithing-stamina.contract.json')
     Assert-True 'master contract declares single smithing entry point invariant' ([string]$master.globalInvariants.singleSmithingEntryPoint -match 'Smithing\.cmd' -and [string]$master.globalInvariants.singleSmithingEntryPoint -match 'single entry point')
@@ -621,6 +621,14 @@ $d = Get-TbgHostEffectDecision -Lifecycle 'launcher-start' -Primitive 'LAUNCH_GA
 Assert-State 'host effect: launch blocked while game or launcher runs' $d 'HOLD_GAME_RUNNING' 2
 $d = Get-TbgHostEffectDecision -Lifecycle 'launcher-start' -Primitive 'LAUNCH_GAME' -EntryPoint 'steam://rungameid/261550' -GameRunning $false
 Assert-State 'host effect: raw Steam launch denied' $d 'HOLD_LAUNCH_ENTRYPOINT_REQUIRED' 2
+$d = Get-TbgHostEffectDecision -Lifecycle 'game-screen-config' -Primitive 'SET_GAME_SCREEN' -GameRunning $false
+Assert-State 'host effect: game screen config allowed while no game runs' $d 'ALLOW_GAME_SCREEN_CONFIG' 0
+$d = Get-TbgHostEffectDecision -Lifecycle 'game-screen-config' -Primitive 'SET_GAME_SCREEN' -GameRunning $true
+Assert-State 'host effect: game screen config holds while the game or launcher runs' $d 'HOLD_GAME_RUNNING' 2
+$d = Get-TbgInteropGateDecision ([pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'game-screen-config'; primitive = 'SET_GAME_SCREEN'; gameRunning = $false })
+Assert-State 'gate: game screen config allowed in game-screen-config lifecycle' $d 'ALLOW_GAME_SCREEN_CONFIG' 0
+$d = Get-TbgInteropGateDecision ([pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'game-screen-config'; primitive = 'SET_GAME_SCREEN'; gameRunning = $true })
+Assert-State 'gate: game screen config holds with HOLD_GAME_RUNNING while the game runs' $d 'HOLD_GAME_RUNNING' 2
 $d = Get-TbgHostEffectDecision -Lifecycle 'restart-reload' -Primitive 'RESTART_GAME' -OperatorSaved $true -OperatorIdle $true -GoalIncludesRestart $false -OperatorRestartAuthorized $false -EntryPoint 'ForgeStop.cmd'
 Assert-State 'host effect: restart allowed by 3000 ms idle and verified save without goal flag or auth file' $d 'ALLOW_RESTART_LOAD_LATEST_MODS' 0
 $d = Get-TbgHostEffectDecision -Lifecycle 'campaign-map' -Primitive 'RESTART_GAME' -OperatorSaved $true -OperatorIdle $true -EntryPoint 'ForgeContinue.cmd'
@@ -1026,12 +1034,21 @@ Assert-True 'cli: malformed request exits 1 with HOLD_INVALID_REQUEST' ($cli.Exi
     Require-Match 'gate CLI defaults to live probe' (Get-Text 'scripts/tbg/Invoke-TbgInteropGate.ps1') 'LiveProbe:\(-not \$UseSuppliedObservation\)'
     Require-Match 'gate CLI keeps synthetic opt-out' (Get-Text 'scripts/tbg/Invoke-TbgInteropGate.ps1') 'UseSuppliedObservation'
     Require-Match 'ForgeReload gate uses live probe' (Get-Text 'scripts/forge-reload.ps1') 'Get-TbgInteropGateDecision \$gateRequest -LiveProbe'
+    Require-Match 'ForgeReload close checks the interop gate SAVE_VERIFIED_CLOSE decision' (Get-Text 'scripts/forge-reload.ps1') 'Get-ForgeReloadCloseGateDecision'
+    $reloadGateSource = Get-Text 'scripts/forge-reload.ps1'
+    $modCloseGateIndex = $reloadGateSource.IndexOf('$modCloseGate = Get-ForgeReloadCloseGateDecision', [StringComparison]::Ordinal)
+    $autoSaveSendIndex = $reloadGateSource.IndexOf('$autoSave = Send-PrepareReloadCloseNow', [StringComparison]::Ordinal)
+    Assert-True 'ForgeReload mod auto-save close passes the gate before the mod saves and quits' ($modCloseGateIndex -ge 0 -and $autoSaveSendIndex -gt $modCloseGateIndex) "gate=$modCloseGateIndex send=$autoSaveSendIndex"
+    Require-Match 'display config writes go through the interop gate' (Get-Text 'scripts/tbg/TbgDisplaySettings.ps1') 'SET_GAME_SCREEN'
+    Require-Match 'display config removes the separate game-running bypass message path' (Get-Text 'scripts/tbg/TbgDisplaySettings.ps1') 'Get-TbgInteropGateDecision'
+    Require-Match 'launcher start checks the interop gate LAUNCH_GAME decision' (Get-Text 'scripts/open-bannerlord-launcher.ps1') "primitive   = 'LAUNCH_GAME'"
     Require-Match 'AGENTS names the single enforcement point' (Get-Text 'AGENTS.md') 'Single enforcement point'
     Require-Match 'doc describes the live idle probe' (Get-Text 'docs/conventions/interoperability-enforcement.md') 'Get-TbgLiveInteropProbe'
 
     # ---------------- Regression guards: no human authorization file, save-verified close only ----------------
     $reloadSource = Get-Text 'scripts/forge-reload.ps1'
     Require-Match 'ForgeReload uses save-verified close decision' $reloadSource 'Get-TbgOperatorApprovedCloseDecision'
+    Require-Match 'ForgeReload records SAVE_VERIFIED_CLOSE gate state before close' $reloadSource "primitive   = 'SAVE_VERIFIED_CLOSE'"
     Require-Match 'ForgeReload holds when no verified save exists' $reloadSource 'HOLD_RELOAD_SAVE_REQUIRED'
     Require-Match 'ForgeReload asks the mod to auto-save before clean quit' $reloadSource 'PrepareReloadCloseNow'
     Require-Match 'ForgeReload accepts the mod auto-save fallback' $reloadSource 'TBG_AI_AUTHORED_Reload_'

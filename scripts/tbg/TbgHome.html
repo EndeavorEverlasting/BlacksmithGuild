@@ -122,9 +122,11 @@
       <label for="gameScreen">Screen for Bannerlord</label>
       <select id="gameScreen"><option value="">Loading screens…</option></select>
       <p class="muted small" id="gameScreenHint">Pick the screen by position and name. Windows screen numbers can differ from the game's monitor numbers.</p>
+      <p class="small" id="gameScreenWarning" style="display:none"></p>
       <div class="actions">
         <button id="applyGameScreenBtn" class="gold" onclick="applyGameScreen(false)">Set Bannerlord screen</button>
         <button id="previewGameScreenBtn" class="ghost" onclick="applyGameScreen(true)">Preview only</button>
+        <button id="repairGameScreenBtn" class="ghost" onclick="repairGameScreen()">Fix engine_config.txt now</button>
         <button class="ghost" onclick="loadState()">Refresh screens</button>
       </div>
       <pre class="output" id="gameScreenOutput">Waiting for an action.</pre>
@@ -347,8 +349,25 @@ function renderGameScreen(s) {
   }
   if (running) hint += ' Bannerlord is running. Close the game before you set a new screen.';
   $('gameScreenHint').textContent = hint;
+  const a = d.alignment || {};
+  const warnEl = $('gameScreenWarning');
+  if (a.message) {
+    warnEl.textContent = a.message;
+    warnEl.className = 'small ' + (a.aligned ? 'ok' : (a.needsFix ? 'bad' : 'warn'));
+    warnEl.style.display = 'block';
+  } else {
+    warnEl.style.display = 'none';
+  }
   $('applyGameScreenBtn').disabled = running || !screens.length;
   $('previewGameScreenBtn').disabled = running || !screens.length;
+  $('repairGameScreenBtn').disabled = running || !a.needsFix || !(a.preferred && a.preferred.deviceName);
+}
+
+async function repairGameScreen() {
+  $('gameScreenOutput').textContent = 'Fixing engine_config.txt…';
+  const result = await api('/api/display/repair', 'POST', { dryRun: false });
+  showOutput('gameScreenOutput', result);
+  if (result.ok) await loadState();
 }
 
 async function applyGameScreen(dryRun) {

@@ -41,11 +41,12 @@ function Test-TbgHomeGameRunning {
 }
 
 function Get-TbgHomeDisplayState {
-    $preferred = ''
-    $paths = Initialize-TbgHomeStore
-    $settings = Read-TbgHomeJsonFile -Path $paths.settings
-    if ($null -ne $settings) { $preferred = [string](Get-TbgObjectProperty $settings 'preferredGameScreen' '') }
-    return Get-TbgDisplayState -PreferredDeviceName $preferred -GameRunning (Test-TbgHomeGameRunning)
+    $preferred = Get-TbgHomePreferredGameScreen
+    $running = Test-TbgHomeGameRunning
+    $topology = Get-TbgDisplayTopology
+    $state = Get-TbgDisplayState -PreferredDeviceName $preferred -GameRunning $running -Topology $topology
+    $state.alignment = Get-TbgDisplayAlignment -ConfigPath $state.configPath -PreferredDeviceName $preferred -Topology $topology
+    return $state
 }
 
 function Get-TbgHomePowerShellPath {
@@ -413,6 +414,23 @@ try {
                     }
                     $result.display = Get-TbgHomeDisplayState
                     Write-TbgHomeLog ("game-screen dryRun={0} applied={1} device={2}" -f $dryRun, $result.applied, [string]$result.target.deviceName)
+                    Send-TbgHomeJson -Context $context -StatusCode 200 -Payload $result
+                }
+                '/api/display/repair' {
+                    $preferred = Get-TbgHomePreferredGameScreen
+                    if ([string]::IsNullOrWhiteSpace($preferred)) { throw 'TBG Home has no chosen game screen. Pick a screen and set it first.' }
+                    $running = Test-TbgHomeGameRunning
+                    $dryRun = ConvertTo-TbgBool (Get-TbgHomeProperty $body 'dryRun' $false) $false
+                    $result = Invoke-TbgDisplayScreenCheck -PreferredDeviceName $preferred -GameRunning $running -DryRun:$dryRun
+                    $result.output = [string]$result.message
+                    if (-not $dryRun -and $result.fixed) {
+                        $result.receipt = Add-TbgHomeReceipt -Action 'game-screen-repair' -Status 'PASS' -Summary ([string]$result.message) -Detail @{
+                            deviceName = [string]$preferred
+                            changes = @($result.changes)
+                        }
+                    }
+                    $result.display = Get-TbgHomeDisplayState
+                    Write-TbgHomeLog ("game-screen repair dryRun={0} fixed={1} preferred={2}" -f $dryRun, $result.fixed, $preferred)
                     Send-TbgHomeJson -Context $context -StatusCode 200 -Payload $result
                 }
                 '/api/live/points' {
