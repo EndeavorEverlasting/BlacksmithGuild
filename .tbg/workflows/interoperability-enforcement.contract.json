@@ -164,7 +164,7 @@
     "yieldIsCheckpointNotFailure": true,
     "holdNeverSidestepped": true,
     "bindingDoesNotFuseAuthority": true,
-    "automationNeverClosesRunningGame": false,
+    "launchAuthority": "agent may choose and launch Bannerlord itself through registered entry points (Forge.cmd, ForgeContinue.cmd, RunCharacterBuildAttach.cmd) when operator idle >= 3000 ms and no Bannerlord instance is running; a different game on the host does not block; no separate workflow-contract grant required; interop gate is the single enforcement point; HOLD_GAME_RUNNING only for an already running Bannerlord instance or launcher", "automationNeverClosesRunningGame": false,
     "automatedCloseRequiresVerifiedSave": true,
     "saveVerifiedClosePrimitive": "SAVE_VERIFIED_CLOSE",
     "saveVerifiedCloseEntry": "ForgeReload.cmd",

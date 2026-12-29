@@ -75,6 +75,9 @@ foreach ($f in @('docs/conventions/interoperability-enforcement.md', '.tbg/workf
     Assert-True "file present $f" (Test-Path -LiteralPath (Join-Path $RepoRoot $f) -PathType Leaf)
 }
 Require-Match 'doc covers all lifecycles' $doc 'all lifecycles'
+Require-Match 'doc names launch authority' $doc 'Launch authority \(agent chooses the game\)'
+Require-Match 'doc states agent may choose and launch Bannerlord itself' $doc 'may choose and launch Bannerlord itself'
+Require-Match 'doc states a different game on the host does not block launch' $doc 'does not set `GameRunning`'
 Require-Match 'doc names the 3000 ms idle threshold' $doc '3000 ms'
 Require-Match 'doc names 500 ms probe freshness' $doc '500 ms'
 Require-Match 'doc names 200 ms double check' $doc '200 ms'

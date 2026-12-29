@@ -83,10 +83,14 @@ The refusal state is `HOLD_DESTRUCTIVE_PRIMITIVE_DENIED`.
 | `FORGE_STOP_FORCE` through `ForgeStop.cmd force` | human-only emergency: interactive typed confirmation, operator idle >= 3000 ms, and explicit emergency authority (`HOLD_OPERATOR_CONFIRMATION_REQUIRED` / `HOLD_OPERATOR_NOT_IDLE` otherwise) |
 | `RESTART_GAME` or `RELOAD_MODS` | allowed when the operator is idle (3000 ms), a verified save exists, and the entry is `ForgeStop.cmd` or a registered launch entry; no goal-set gate; otherwise `HOLD_OPERATOR_NOT_IDLE`, `HOLD_RELOAD_SAVE_REQUIRED`, or `HOLD_RESTART_ENTRYPOINT_REQUIRED` |
 | `SAVE_VERIFIED_CLOSE` | available in every lifecycle with entry `ForgeReload.cmd`; requires operator idle (3000 ms) and a verified save (fresh operator save, or mod auto-save `TBG_AI_AUTHORED_Reload_*`). No human authorization file and no goal-set gate. The implementation then closes cleanly (mod `Utilities.QuitGame` or verified-save window close); otherwise `HOLD_RESTART_ENTRYPOINT_REQUIRED`, `HOLD_RELOAD_SAVE_REQUIRED`, or `HOLD_OPERATOR_NOT_IDLE` |
-| `LAUNCH_GAME` | registered launch entry only (`Forge.cmd`, `ForgeContinue.cmd`, `RunCharacterBuildAttach.cmd`); `HOLD_GAME_RUNNING` when a game is running |
+| `LAUNCH_GAME` | registered launch entry only (`Forge.cmd`, `ForgeContinue.cmd`, `RunCharacterBuildAttach.cmd`); the agent may choose and launch Bannerlord itself through these entries when the operator is idle for at least 3000 ms and no Bannerlord instance is running; a different game running on the host (for example The Sims 4) does not set `GameRunning` and does not block the launch; `HOLD_GAME_RUNNING` only when a Bannerlord instance or its launcher is already running; `HOLD_LAUNCH_ENTRYPOINT_REQUIRED` for any other entry |
 | Computer-use click/keys near Exit or Close | hard-denied; agent input never confirms a stop or restart |
 
 Closing out work means a proven closeout. It never means closing, quitting, or killing the game, launcher, window, or process.
+
+### 3.0 Launch authority (agent chooses the game)
+
+The agent may choose and launch Bannerlord itself through the registered entry points (`Forge.cmd`, `ForgeContinue.cmd`, `RunCharacterBuildAttach.cmd`) when the operator is idle for at least 3000 ms and no Bannerlord instance is running. No separate workflow contract or human authorization file needs to grant launch authority; the interop gate is the single enforcement point. A different game running on the host (for example The Sims 4) is not a Bannerlord session and does not set `GameRunning`; it does not block a Bannerlord launch. `HOLD_GAME_RUNNING` applies only when a Bannerlord instance or its launcher is already running, and the agent never closes or kills that instance to make room. `HOLD_LAUNCH_ENTRYPOINT_REQUIRED` applies to any non-registered entry. This rule is enforced across every lifecycle in the lifecycle enforcement table.
 
 ### 3.1 Save-before-close and AI-authored save names
 

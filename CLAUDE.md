@@ -62,7 +62,7 @@ Do not paste large stale handoffs into the prompt when the skill and workflow co
 
 Before any game-session effect (reload/close, launch, desktop input, console transport), run `Invoke-InteropGate.cmd` and obey its decision. It is the single enforcement point: it checks the operator's live idle time and the current game screen itself. Do not add separate idle checks.
 
-Do not launch Bannerlord, run `ForgeReboot.cmd`, click the launcher, write command inbox files, mutate saves, or modify gameplay behavior unless the active workflow contract explicitly allows it.
+The agent may choose and launch Bannerlord itself through the registered entry points (`Forge.cmd`, `ForgeContinue.cmd`, `RunCharacterBuildAttach.cmd`) when the operator is idle for at least 3000 ms and no Bannerlord instance is running. A different game running on the host (for example The Sims 4) does not block a Bannerlord launch. No separate workflow-contract grant is required for launch authority. Still do not run `ForgeReboot.cmd`, click the launcher, write command inbox files, mutate saves, or modify gameplay behavior unless the registered entry point and the interop gate allow it.
 
 If any command assumes Bannerlord should not be running, run the repo's ForgeStop step first.
 
