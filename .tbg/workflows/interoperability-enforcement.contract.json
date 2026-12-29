@@ -164,7 +164,7 @@
     "yieldIsCheckpointNotFailure": true,
     "holdNeverSidestepped": true,
     "bindingDoesNotFuseAuthority": true,
-    "launchAuthority": "agent may choose and launch Bannerlord itself through registered entry points (Forge.cmd, ForgeContinue.cmd, RunCharacterBuildAttach.cmd) when operator idle >= 3000 ms and no Bannerlord instance is running; a different game on the host does not block; no separate workflow-contract grant required; interop gate is the single enforcement point; HOLD_GAME_RUNNING only for an already running Bannerlord instance or launcher", "automationNeverClosesRunningGame": false,
+    "launchAuthority": "agent may choose and launch Bannerlord itself through registered entry points (Forge.cmd, ForgeContinue.cmd, RunCharacterBuildAttach.cmd) when operator idle >= 3000 ms and no Bannerlord instance is running; a different game on the host does not block; no separate workflow-contract grant required; interop gate is the single enforcement point; HOLD_GAME_RUNNING only for an already running Bannerlord instance or launcher", "crossScreenContinuity": "when the operator is active on another screen or app (for example The Sims 4), agents and repo lifecycles continue; only Bannerlord game-session effects wait for the 3000 ms idle gate; other-app activity is not a Bannerlord session and does not stall repo work, builds, tests, commits, or non-game lifecycles", "automationNeverClosesRunningGame": false,
     "automatedCloseRequiresVerifiedSave": true,
     "saveVerifiedClosePrimitive": "SAVE_VERIFIED_CLOSE",
     "saveVerifiedCloseEntry": "ForgeReload.cmd",

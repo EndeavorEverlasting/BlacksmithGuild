@@ -46,7 +46,7 @@ docs/CLAUDE.md
 ### Root `CLAUDE.md` should include
 
 - Current repo identity and context-banner requirement.
-- Runtime boundary: the agent may choose and launch Bannerlord itself through the registered entry points when the operator is idle for at least 3000 ms and no Bannerlord instance is running; a different game on the host does not block. ForgeStop rule for build/install/runtime workflows.
+- Runtime boundary: the agent may choose and launch Bannerlord itself through the registered entry points when the operator is idle for at least 3000 ms and no Bannerlord instance is running; a different game on the host does not block; when the operator is active on another screen or app, agents and repo lifecycles continue and only Bannerlord game-session effects wait for the 3000 ms idle gate. ForgeStop rule for build/install/runtime workflows.
 - ForgeStop rule for build/install/runtime workflows.
 - Evidence requirements and artifact paths.
 - Preferred response format for TBG workstreams.

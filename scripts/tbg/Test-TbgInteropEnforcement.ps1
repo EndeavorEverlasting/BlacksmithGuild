@@ -78,6 +78,9 @@ Require-Match 'doc covers all lifecycles' $doc 'all lifecycles'
 Require-Match 'doc names launch authority' $doc 'Launch authority \(agent chooses the game\)'
 Require-Match 'doc states agent may choose and launch Bannerlord itself' $doc 'may choose and launch Bannerlord itself'
 Require-Match 'doc states a different game on the host does not block launch' $doc 'does not set `GameRunning`'
+Require-Match 'doc names cross-screen continuity' $doc 'Cross-screen and cross-app continuity'
+Require-Match 'doc states agents and repo lifecycles continue across apps' $doc 'agents and repo lifecycles continue'
+Require-Match 'doc states other-app activity is not a Bannerlord session' $doc 'not a Bannerlord session'
 Require-Match 'doc names the 3000 ms idle threshold' $doc '3000 ms'
 Require-Match 'doc names 500 ms probe freshness' $doc '500 ms'
 Require-Match 'doc names 200 ms double check' $doc '200 ms'
@@ -144,7 +147,8 @@ if ($null -ne $master) {
     foreach ($inv in @('idlePresenceNeverGrantsAuthority', 'closeDestructiveHardDeniedEveryLifecycle', 'gateNeverExecutesEffect', 'unknownEffectNoBlindRetry', 'closeGameIsNeverCompletion', 'yieldIsCheckpointNotFailure', 'holdNeverSidestepped', 'bindingDoesNotFuseAuthority', 'automatedCloseRequiresVerifiedSave', 'saveBeforeClose', 'saveVerifiedCloseAllowed', 'rglConsoleInternalTransportOnly', 'rglOverlayNeverUserFacing', 'rglConsoleClosedAfterEveryCommand', 'operatorInProgressYields', 'battleOrDialogueNeverReceivesInput', 'disabledUiControlsNeverClicked', 'currentScreenAffordanceRequired', 'npcDialogueNeverSelectedByAgent', 'missingGameContextHolds')) {
         Assert-True "master invariant $inv" ($master.globalInvariants.$inv -eq $true)
     }
-    Assert-True 'master contract yields declared' (@($master.yieldDispositions) -contains 'WAIT_FOR_3000MS_IDLE')
+    Assert-True 'master contract declares cross-screen continuity' ([string]$master.globalInvariants.crossScreenContinuity -match 'not a Bannerlord session')
+Assert-True 'master contract yields declared' (@($master.yieldDispositions) -contains 'WAIT_FOR_3000MS_IDLE')
     Assert-True 'master contract holds declared' (@($master.holdDispositions) -contains 'HOLD_DESTRUCTIVE_PRIMITIVE_DENIED')
     Assert-True 'master contract holds RGL overlay violations' (@($master.holdDispositions) -contains 'HOLD_RGL_CONSOLE_NOT_TBG_ROUTED' -and @($master.holdDispositions) -contains 'HOLD_RGL_OVERLAY_LEFT_OPEN' -and @($master.holdDispositions) -contains 'HOLD_RGL_OVERLAY_NOT_USER_FACING')
     Assert-True 'master contract yields for operator in-progress battle and dialogue' (@($master.yieldDispositions) -contains 'YIELD_OPERATOR_IN_PROGRESS' -and @($master.yieldDispositions) -contains 'YIELD_OPERATOR_DIALOGUE_ACTIVE')
@@ -255,6 +259,7 @@ Require-Match 'AGENTS names the 3000 ms idle verified-save rule' $agents 'operat
 Require-Match 'AGENTS names the mod auto-save fallback' $agents 'TBG_AI_AUTHORED_Reload_'
 if ($null -ne $agents -and $agents -match 'Authorize-TbgRestart') { Add-Failure 'AGENTS still requires human restart authorization' } else { Add-Pass 'AGENTS retires human restart authorization' }
 Require-Match 'AGENTS names no-automation-kill rule' $agents 'hard-denied'
+Require-Match 'AGENTS states agents and repo lifecycles continue across apps' $agents 'agents and repo lifecycles continue'
 Require-Match 'doc names save-verified close exception' $doc 'SAVE_VERIFIED_CLOSE'
 Require-Match 'live-game doc names save-verified close exception' $liveDoc 'SAVE_VERIFIED_CLOSE'
 Require-Match 'live-game doc names ForgeReload entry' $liveDoc 'ForgeReload\.cmd'

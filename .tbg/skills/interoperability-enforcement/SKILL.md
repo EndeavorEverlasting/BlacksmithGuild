@@ -11,6 +11,7 @@ description: Enforce the MoonWake-standard interoperability contracts across all
 
 - Any TBG lifecycle acts on the shared desktop, the game or launcher window, or the game session (launcher start, launcher dialogs, New Campaign, character creation, campaign map, menus, stop, restart).
 - The agent may choose and launch Bannerlord itself through the registered entry points (`Forge.cmd`, `ForgeContinue.cmd`, `RunCharacterBuildAttach.cmd`) when the operator is idle for at least 3000 ms and no Bannerlord instance is running; a different game on the host does not block; no separate workflow-contract grant is required; the interop gate is the single enforcement point.
+- When the operator is active on another screen or app, agents and repo lifecycles continue: only Bannerlord game-session effects wait for the 3000 ms idle gate; other-app activity is not a Bannerlord session and does not stall repo work, builds, tests, commits, or non-game lifecycles.
 - You are about to click, press a key, type, or move the pointer in Bannerlord: read fresh game status (`Get-TbgLiveGameActivityFromStatus`) and the current screen first; yield for battle/mission/dialogue/trade/crafting/inventory; bind one named visible enabled control; never click a disabled/grayed item or select an NPC dialogue option.
 - Any lifecycle is about to close out, report done, or end the parent: run the closeout gate first.
 - You need to know whether a primitive is allowed, held, or yielded for a lifecycle.
