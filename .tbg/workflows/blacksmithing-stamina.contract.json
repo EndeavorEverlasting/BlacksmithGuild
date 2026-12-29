@@ -25,7 +25,9 @@
       "authorship": "read BlacksmithGuild_BlacksmithItemAuthorship.json",
       "orders": "read BlacksmithGuild_CraftingOrders.json",
       "order-inspect": "InspectCraftingOrdersNow",
-      "complete-order": "CompleteDaggerOrderNow"
+      "complete-order": "CompleteDaggerOrderNow",
+      "research": "ResearchDaggerPartsNow",
+      "unlock-parts": "ResearchDaggerPartsNow"
     },
     "rule": "All agents, harnesses and lifecycles call Smithing.cmd for blacksmithing and blacksmith stamina management. Direct RunBlacksmithingNow, PlanBlacksmithingNow, RunBlacksmithingLoopNow, AbortBlacksmithingLoopNow or MeasureStaminaRegenNow calls outside Smithing.cmd are an error. The gate holds with HOLD_SMITHING_ENTRYPOINT_REQUIRED when the entry point is not Smithing.cmd and HOLD_OPERATOR_NOT_IDLE when the operator is not idle for 3000 ms.",
     "enforcedBy": [
@@ -102,13 +104,21 @@
     "satisfaction": "a crafted item satisfies the client when the summed differing stats are at least the order template's stats and the swing/thrust damage types match (CraftingOrder.CheckForBonusesAndPenalties)",
     "designSearch": "try every unlocked piece combination for the Dagger template, then tune piece scales (sliders) within 60..140 to maximize the stat margin",
     "craftPath": "native CraftingCampaignBehavior.CreateCraftedWeaponInCraftingOrderMode (so the item-authorship hook, stamina, materials and XP rules run), then native CompleteOrder",
+    "partResearch": "craft-and-smelt research: craft daggers in free-build mode (CreateCraftedWeaponInFreeBuildMode) with the highest-quality unlocked piece per slot, then smelt each one (DoSmelting) with the lowest-skill smith; both native calls grant research points, so locked dagger parts unlock lowest tier first until FindBestDesign satisfies the order; the loop runs one craft+smelt step per decide when materials and stamina allow, and ResearchDaggerPartsNow runs up to 8 actions on demand",
+    "partResearchCraftHero": "highest-skill party smith with enough stamina for the craft",
+    "partResearchSmeltHero": "lowest-skill party smith with enough stamina for the smelt (grunt work levels the weakest smith)",
+    "partResearchDelta": "BlacksmithGuild_CraftingOrders.json research block: runs, crafted, smelted, unlockedParts, satisfiableNow, queuedDaggers, lastDetail",
     "travel": "when the order town is not the current settlement the service uses TeleportService.TryTeleportTo first and AutoTravelService at the gate as fallback",
     "report": "BlacksmithGuild_CraftingOrders.json",
     "sourceAnchors": [
       "CraftingOrderService",
       "FindBestDesign",
       "CreateCraftedWeaponInCraftingOrderMode",
-      "CompleteOrder"
+      "CompleteOrder",
+      "ResearchDaggerPartsNow",
+      "TryRunLoopDaggerResearch",
+      "CreateCraftedWeaponInFreeBuildMode",
+      "DoSmelting"
     ]
   },
   "authorshipRules": {

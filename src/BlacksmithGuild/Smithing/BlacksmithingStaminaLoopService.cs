@@ -766,6 +766,16 @@ namespace BlacksmithGuild.Smithing
                 return;
             }
 
+            // Dagger part research: when the gang leader dagger order cannot be met with
+            // the unlocked parts, craft daggers from the highest-quality unlocked pieces
+            // and smelt them. Both steps grant research points, so locked dagger parts
+            // unlock (lowest tier first) until the order can be satisfied.
+            if (canAct && BlacksmithGuild.Forge.CraftingOrderService.TryRunLoopDaggerResearch(out var researchDetail))
+            {
+                DebugLogger.Test("[TBG LOOP] decide dagger research: " + researchDetail, showInGame: false);
+                return;
+            }
+
             // Use every point of usable stamina before any waiting begins.
             if (canAct && hasStep)
             {

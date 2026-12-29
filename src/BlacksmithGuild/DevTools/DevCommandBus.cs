@@ -91,7 +91,8 @@ namespace BlacksmithGuild.DevTools
                 else if (commandName == BlacksmithingStaminaLoopService.LoopCommand
                     || commandName == BlacksmithingStaminaLoopService.MeasureCommand
                     || commandName == CraftingOrderService.InspectCommand
-                    || commandName == CraftingOrderService.CompleteDaggerOrderCommand)
+                    || commandName == CraftingOrderService.CompleteDaggerOrderCommand
+                    || commandName == CraftingOrderService.ResearchDaggerCommand)
                 {
                     canRun = GameReadinessService.CanRunBlacksmithingLoop(out riskyBlockReason);
                 }
@@ -548,7 +549,8 @@ namespace BlacksmithGuild.DevTools
             }
 
             if (commandName == CraftingOrderService.InspectCommand
-                || commandName == CraftingOrderService.CompleteDaggerOrderCommand)
+                || commandName == CraftingOrderService.CompleteDaggerOrderCommand
+                || commandName == CraftingOrderService.ResearchDaggerCommand)
             {
                 return CraftingOrderService.LastFailReason ?? "crafting order command failed";
             }
@@ -605,6 +607,7 @@ namespace BlacksmithGuild.DevTools
                 || commandName == BlacksmithingStaminaLoopService.LoopCommand
                 || commandName == BlacksmithingStaminaLoopService.MeasureCommand
                 || commandName == CraftingOrderService.CompleteDaggerOrderCommand
+                || commandName == CraftingOrderService.ResearchDaggerCommand
                 || commandName == AutonomousGuildLoopService.RunAutonomousGuildLoopNowCommand;
         }
 
@@ -642,6 +645,7 @@ namespace BlacksmithGuild.DevTools
                 || commandName == BlacksmithingStaminaLoopService.LoopCommand
                 || commandName == BlacksmithingStaminaLoopService.MeasureCommand
                 || commandName == CraftingOrderService.CompleteDaggerOrderCommand
+                || commandName == CraftingOrderService.ResearchDaggerCommand
                 || commandName == AutonomousGuildLoopService.RunAutonomousGuildLoopNowCommand;
         }
 
@@ -848,6 +852,10 @@ namespace BlacksmithGuild.DevTools
                         : DevCommandResult.Blocked;
                 case CraftingOrderService.CompleteDaggerOrderCommand:
                     return CraftingOrderService.CompleteDaggerOrderNow(source: commandName)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Blocked;
+                case CraftingOrderService.ResearchDaggerCommand:
+                    return CraftingOrderService.ResearchDaggerPartsNow(source: commandName)
                         ? DevCommandResult.Success
                         : DevCommandResult.Blocked;
                 case CharacterDoctrineService.ShowCharacterDoctrineCommand:

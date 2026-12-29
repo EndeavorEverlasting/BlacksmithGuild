@@ -29,6 +29,7 @@ function Write-Usage {
         '  Smithing.cmd authorship Read item authorship and hero quality of work (BlacksmithGuild_BlacksmithItemAuthorship.json)',
         '  Smithing.cmd orders    Inspect crafting orders and the gang leader dagger mission (InspectCraftingOrdersNow)',
         '  Smithing.cmd complete-order  Craft and deliver the best dagger for the gang leader order (CompleteDaggerOrderNow)',
+        '  Smithing.cmd research  Craft daggers from the best unlocked parts and smelt them to unlock locked dagger parts (ResearchDaggerPartsNow)',
         '',
         'Loop rules (enforced in code):',
         '  - Currency management comes first: when no smeltable weapons exist, travel to the next',
@@ -226,6 +227,8 @@ switch ($key) {
     'order-inspect' { Send-SmithingCommand -CommandName 'InspectCraftingOrdersNow' -Primitive 'READ_ONLY' }
     'complete-order' { Send-SmithingCommand -CommandName 'CompleteDaggerOrderNow' -Primitive 'BLACKSMITHING_LOOP' }
     'dagger' { Send-SmithingCommand -CommandName 'CompleteDaggerOrderNow' -Primitive 'BLACKSMITHING_LOOP' }
+    'research' { Send-SmithingCommand -CommandName 'ResearchDaggerPartsNow' -Primitive 'BLACKSMITHING_LOOP' }
+    'unlock-parts' { Send-SmithingCommand -CommandName 'ResearchDaggerPartsNow' -Primitive 'BLACKSMITHING_LOOP' }
     'help' { Write-Output (Write-Usage); exit 0 }
     '-h' { Write-Output (Write-Usage); exit 0 }
     '--help' { Write-Output (Write-Usage); exit 0 }

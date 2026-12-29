@@ -35,6 +35,7 @@ namespace BlacksmithGuild.Forge
     {
         public const string InspectCommand = "InspectCraftingOrdersNow";
         public const string CompleteDaggerOrderCommand = "CompleteDaggerOrderNow";
+        public const string ResearchDaggerCommand = "ResearchDaggerPartsNow";
         public const string ReportFileName = "BlacksmithGuild_CraftingOrders.json";
 
         private const string DaggerTemplateId = "Dagger";
@@ -50,6 +51,19 @@ namespace BlacksmithGuild.Forge
         private static string _pendingOrderTownId;
         private static DateTime _pendingDeadlineUtc;
         private static DateTime _lastGateAttemptUtc = DateTime.MinValue;
+
+        // Dagger part research: craft daggers from the highest-quality unlocked pieces, then
+        // smelt them. Both native calls grant research points, so every pair unlocks locked
+        // dagger parts (lowest tier first). The loop alternates craft and smelt until the
+        // unlocked parts can satisfy the order.
+        private const int ResearchMaxActionsPerRun = 8;
+        private static readonly List<ItemObject> ResearchCraftedItems = new List<ItemObject>();
+        private static readonly List<string> ResearchUnlocked = new List<string>();
+        private static int _researchRuns;
+        private static int _researchCrafted;
+        private static int _researchSmelted;
+        private static bool _researchSatisfiable;
+        private static string _researchLastDetail;
 
         public static string LastFailReason { get; private set; }
 
@@ -281,6 +295,609 @@ namespace BlacksmithGuild.Forge
             DebugLogger.Test("[TBG ORDER] blocked: " + reason, showInGame: false);
             InGameNotice.Blocked(ModDisplay.CompactLine("Crafting Orders", reason));
             return false;
+        }
+
+        // ------------------------------------------------------------------
+        // Dagger part research: craft with the highest-quality unlocked pieces, then smelt
+        // ------------------------------------------------------------------
+
+        public static bool ResearchDaggerPartsNow(string source = ResearchDaggerCommand)
+        {
+            LastFailReason = null;
+            try
+            {
+                GameSessionState.Refresh();
+                if (Campaign.Current == null || Hero.MainHero == null || MobileParty.MainParty == null)
+                {
+                    return BlockResearch("campaign is not ready; load a save first");
+                }
+
+                if (GameSessionState.IsMissionActiveForTrace())
+                {
+                    return BlockResearch("mission active");
+                }
+
+                var behavior = Campaign.Current.GetCampaignBehavior<CraftingCampaignBehavior>();
+                if (behavior == null)
+                {
+                    return BlockResearch("CraftingCampaignBehavior unavailable");
+                }
+
+                var template = FindDaggerTemplate();
+                if (template == null)
+                {
+                    return BlockResearch("Dagger crafting template unavailable");
+                }
+
+                var ok = RunResearchBatch(behavior, template, ResearchMaxActionsPerRun, out var detail);
+                _researchLastDetail = detail;
+                if (!ok)
+                {
+                    return BlockResearch(detail);
+                }
+
+                WriteReport("research", source, null, detail);
+                ForgeStatus.SetTest(ResearchDaggerCommand, "PASS");
+                DebugLogger.Test("[TBG ORDER] research: " + detail, showInGame: false);
+                InGameNotice.Info(ModDisplay.CompactLine("Smithing Research", detail));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                LastFailReason = ex.Message;
+                WriteReport("research-failed", source, null, "exception: " + ex.Message);
+                ForgeStatus.SetTest(ResearchDaggerCommand, "FAIL", ex.Message);
+                DebugLogger.Test("[TBG ORDER] research exception: " + ex, showInGame: false);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Loop hook: while the gang leader dagger order cannot be satisfied with the unlocked
+        /// parts, do one bounded craft+smelt research step. Runs only when the step can actually
+        /// happen (materials and stamina); otherwise the normal loop (charcoal, smelt, wait) runs.
+        /// </summary>
+        public static bool TryRunLoopDaggerResearch(out string detail)
+        {
+            detail = null;
+            try
+            {
+                if (Campaign.Current == null || MobileParty.MainParty == null || GameSessionState.IsMissionActiveForTrace())
+                {
+                    return false;
+                }
+
+                var quest = FindDaggerQuest();
+                if (quest == null || !quest.Ongoing || quest.CurrentOrder == null)
+                {
+                    return false;
+                }
+
+                var behavior = Campaign.Current.GetCampaignBehavior<CraftingCampaignBehavior>();
+                if (behavior == null)
+                {
+                    return false;
+                }
+
+                var order = quest.CurrentOrder;
+                var template = order.WeaponDesignTemplate?.Template
+                    ?? order.PreCraftedWeaponDesignItem?.WeaponDesign?.Template;
+                if (template == null)
+                {
+                    return false;
+                }
+
+                if (TryCheckOrderSatisfiable(behavior, out var satDetail))
+                {
+                    detail = satDetail;
+                    return false;
+                }
+
+                if (!RunResearchBatch(behavior, template, 2, out var batchDetail))
+                {
+                    detail = batchDetail;
+                    return false;
+                }
+
+                _researchLastDetail = batchDetail;
+                detail = batchDetail;
+                WriteReport("loop-research", "RunBlacksmithingLoopNow", null, batchDetail);
+                DebugLogger.Test("[TBG ORDER] loop research: " + batchDetail, showInGame: false);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                detail = ex.Message;
+                return false;
+            }
+        }
+
+        private static bool BlockResearch(string reason)
+        {
+            LastFailReason = reason;
+            ForgeStatus.SetTest(ResearchDaggerCommand, "BLOCKED", reason);
+            DebugLogger.Test("[TBG ORDER] research blocked: " + reason, showInGame: false);
+            InGameNotice.Blocked(ModDisplay.CompactLine("Smithing Research", reason));
+            return false;
+        }
+
+        private static CraftingTemplate FindDaggerTemplate()
+        {
+            try
+            {
+                foreach (var template in CraftingTemplate.All)
+                {
+                    if (template != null && string.Equals(template.StringId, DaggerTemplateId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return template;
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            return null;
+        }
+
+        private static bool RunResearchBatch(CraftingCampaignBehavior behavior, CraftingTemplate template, int maxActions, out string detail)
+        {
+            _researchRuns++;
+            var notes = new List<string>();
+            var actions = 0;
+            while (actions < maxActions)
+            {
+                if (TryCheckOrderSatisfiable(behavior, out var satDetail))
+                {
+                    notes.Add(satDetail);
+                    break;
+                }
+
+                // Smelt a crafted research dagger first so the materials flow back before the
+                // next craft, then craft the next one from the best unlocked pieces.
+                if (ResearchCraftedItems.Count > 0)
+                {
+                    if (TrySmeltResearchDagger(behavior, template, out var smeltDetail))
+                    {
+                        actions++;
+                        notes.Add(smeltDetail);
+                        continue;
+                    }
+
+                    notes.Add(smeltDetail);
+                    break;
+                }
+
+                if (TryCraftResearchDagger(behavior, template, out var craftDetail))
+                {
+                    actions++;
+                    notes.Add(craftDetail);
+                    continue;
+                }
+
+                notes.Add(craftDetail);
+                break;
+            }
+
+            detail = "actions=" + actions + "; crafted=" + _researchCrafted + "; smelted=" + _researchSmelted +
+                "; unlocked=[" + string.Join(",", ResearchUnlocked.Distinct()) + "]" +
+                "; satisfiable=" + _researchSatisfiable + "; " + string.Join(" | ", notes);
+            return actions > 0;
+        }
+
+        private static bool TryCheckOrderSatisfiable(CraftingCampaignBehavior behavior, out string detail)
+        {
+            detail = null;
+            try
+            {
+                var quest = FindDaggerQuest();
+                var order = quest?.CurrentOrder;
+                if (order == null)
+                {
+                    return false;
+                }
+
+                var template = order.WeaponDesignTemplate?.Template
+                    ?? order.PreCraftedWeaponDesignItem?.WeaponDesign?.Template;
+                if (template == null)
+                {
+                    return false;
+                }
+
+                var probeHero = CompanionSmithingQueueService.GetSmithyAvailableHeroes().FirstOrDefault(h => h != null) ?? Hero.MainHero;
+                var choice = FindBestDesign(order, template, behavior, probeHero, out _);
+                if (choice == null || choice.Eval == null || !choice.Eval.Ok)
+                {
+                    return false;
+                }
+
+                _researchSatisfiable = true;
+                detail = "unlocked dagger parts now satisfy the order (margin=" +
+                    choice.Eval.Margin.ToString("0.##", CultureInfo.InvariantCulture) +
+                    "; pieces=" + string.Join("/", choice.PieceIds) + "; scales=" + string.Join("/", choice.Scales) + ")";
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static long PieceQualityScore(CraftingPiece piece)
+        {
+            if (piece == null)
+            {
+                return 0;
+            }
+
+            return (long)piece.SwingDamageBonus + piece.ThrustDamageBonus + piece.SwingSpeedBonus +
+                piece.ThrustSpeedBonus + piece.HandlingBonus + piece.AccuracyBonus;
+        }
+
+        private static bool TryCraftResearchDagger(CraftingCampaignBehavior behavior, CraftingTemplate template, out string detail)
+        {
+            detail = null;
+            try
+            {
+                var smithingModel = Campaign.Current.Models?.SmithingModel;
+                if (smithingModel == null)
+                {
+                    detail = "SmithingModel unavailable";
+                    return false;
+                }
+
+                var culture = heroCulture(null);
+                var elements = new WeaponDesignElement[4];
+                for (var s = 0; s < 4; s++)
+                {
+                    elements[s] = WeaponDesignElement.GetInvalidPieceForType((CraftingPiece.PieceTypes)s);
+                }
+
+                var pieceTypes = new List<CraftingPiece.PieceTypes>();
+                if (template.BuildOrders != null)
+                {
+                    foreach (var buildOrder in template.BuildOrders)
+                    {
+                        if (!pieceTypes.Contains(buildOrder.PieceType))
+                        {
+                            pieceTypes.Add(buildOrder.PieceType);
+                        }
+                    }
+                }
+
+                var pieceNames = new List<string>();
+                foreach (var pieceType in pieceTypes)
+                {
+                    CraftingPiece best = null;
+                    foreach (var piece in template.Pieces)
+                    {
+                        if (piece == null || !piece.IsValid || piece.PieceType != pieceType || piece.IsHiddenOnDesigner)
+                        {
+                            continue;
+                        }
+
+                        bool opened;
+                        try
+                        {
+                            opened = behavior.IsOpened(piece, template);
+                        }
+                        catch
+                        {
+                            opened = piece.IsGivenByDefault;
+                        }
+
+                        if (!opened)
+                        {
+                            continue;
+                        }
+
+                        if (best == null
+                            || piece.PieceTier > best.PieceTier
+                            || (piece.PieceTier == best.PieceTier && PieceQualityScore(piece) > PieceQualityScore(best))
+                            || (piece.PieceTier == best.PieceTier && PieceQualityScore(piece) == PieceQualityScore(best)
+                                && string.CompareOrdinal(piece.StringId, best.StringId) < 0))
+                        {
+                            best = piece;
+                        }
+                    }
+
+                    if (best == null)
+                    {
+                        detail = "no unlocked piece for slot " + pieceType;
+                        return false;
+                    }
+
+                    elements[(int)pieceType] = WeaponDesignElement.CreateUsablePiece(best, 100);
+                    pieceNames.Add(best.Name?.ToString() ?? best.StringId);
+                }
+
+                var name = new TextObject("{=uZhHh7pm}Crafted {CURR_TEMPLATE_NAME}");
+                name.SetTextVariable("CURR_TEMPLATE_NAME", template.TemplateName);
+                var design = new WeaponDesign(template, name, elements, template.StringId + "_research");
+
+                var costs = smithingModel.GetSmithingCostsForWeaponDesign(design);
+                var roster = MobileParty.MainParty?.ItemRoster;
+                if (costs != null && roster != null)
+                {
+                    var limit = Math.Min(costs.Length, (int)CraftingMaterials.NumCraftingMats);
+                    for (var i = 0; i < limit; i++)
+                    {
+                        if (costs[i] >= 0)
+                        {
+                            continue;
+                        }
+
+                        var material = smithingModel.GetCraftingMaterialItem((CraftingMaterials)i);
+                        if (material == null)
+                        {
+                            continue;
+                        }
+
+                        var have = roster.GetItemNumber(material);
+                        if (have + costs[i] < 0)
+                        {
+                            detail = "not enough " + (material.Name?.ToString() ?? material.StringId) +
+                                " to craft a research dagger (need " + (-costs[i]) + ", have " + have + ")";
+                            return false;
+                        }
+                    }
+                }
+
+                var preview = BuildPreviewItem(design, template, culture);
+                var heroes = CompanionSmithingQueueService.GetSmithyAvailableHeroes()
+                    .Where(h => h != null)
+                    .OrderByDescending(SafeCraftingSkill)
+                    .ToList();
+                Hero hero = null;
+                foreach (var candidate in heroes)
+                {
+                    int stamina;
+                    int maxStamina;
+                    if (!(SmithingStaminaReader.TryPeekStamina(candidate, out stamina, out maxStamina, out _)
+                        || SmithingStaminaReader.TryReadStamina(candidate, out stamina, out maxStamina)))
+                    {
+                        continue;
+                    }
+
+                    if (stamina <= 10)
+                    {
+                        continue;
+                    }
+
+                    var energy = preview != null ? smithingModel.GetEnergyCostForSmithing(preview, candidate) : 0;
+                    if (stamina < energy)
+                    {
+                        continue;
+                    }
+
+                    hero = candidate;
+                    break;
+                }
+
+                if (hero == null)
+                {
+                    detail = "no smith with enough stamina to craft a research dagger";
+                    return false;
+                }
+
+                var logic = CreateCraftingLogic(template, design, heroCulture(hero), name);
+                if (logic == null)
+                {
+                    detail = "cannot create crafting logic";
+                    return false;
+                }
+
+                var modifier = smithingModel.GetCraftedWeaponModifier(design, hero);
+                behavior.SetCurrentItemModifier(modifier);
+                var craftingState = new CraftingState();
+                craftingState.InitializeLogic(logic);
+                var manager = GameStateManager.Current ?? Game.Current?.GameStateManager;
+                var statesField = typeof(GameStateManager).GetField("_gameStates", BindingFlags.Instance | BindingFlags.NonPublic);
+                var states = statesField?.GetValue(manager) as IList;
+                if (states == null)
+                {
+                    detail = "GameStateManager state list unavailable";
+                    return false;
+                }
+
+                var openedBefore = SnapshotOpenedPieces(behavior, template);
+                ItemObject crafted;
+                states.Add(craftingState);
+                try
+                {
+                    crafted = behavior.CreateCraftedWeaponInFreeBuildMode(hero, design, modifier);
+                }
+                catch (Exception ex)
+                {
+                    detail = "free-build crafting failed: " + (ex.InnerException?.Message ?? ex.Message);
+                    return false;
+                }
+                finally
+                {
+                    states.Remove(craftingState);
+                }
+
+                if (crafted == null)
+                {
+                    detail = "free-build crafting returned no item";
+                    return false;
+                }
+
+                _researchCrafted++;
+                ResearchCraftedItems.Add(crafted);
+                RecordNewUnlocks(behavior, template, openedBefore);
+                detail = "crafted research dagger by " + SafeHeroName(hero) + " (Smithing " + SafeCraftingSkill(hero) +
+                    ") pieces=" + string.Join("/", pieceNames) + " title=" + (crafted.Name?.ToString() ?? "?");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                detail = "research craft exception: " + (ex.InnerException?.Message ?? ex.Message);
+                return false;
+            }
+        }
+
+        private static bool TrySmeltResearchDagger(CraftingCampaignBehavior behavior, CraftingTemplate template, out string detail)
+        {
+            detail = null;
+            try
+            {
+                var smithingModel = Campaign.Current.Models?.SmithingModel;
+                var roster = MobileParty.MainParty?.ItemRoster;
+                while (ResearchCraftedItems.Count > 0)
+                {
+                    var item = ResearchCraftedItems[0];
+                    ResearchCraftedItems.RemoveAt(0);
+                    if (item == null)
+                    {
+                        continue;
+                    }
+
+                    if (roster != null && roster.GetItemNumber(item) <= 0)
+                    {
+                        continue;
+                    }
+
+                    var heroes = CompanionSmithingQueueService.GetSmithyAvailableHeroes()
+                        .Where(h => h != null)
+                        .OrderBy(SafeCraftingSkill)
+                        .ToList();
+                    Hero hero = null;
+                    foreach (var candidate in heroes)
+                    {
+                        int stamina;
+                        int maxStamina;
+                        if (!(SmithingStaminaReader.TryPeekStamina(candidate, out stamina, out maxStamina, out _)
+                            || SmithingStaminaReader.TryReadStamina(candidate, out stamina, out maxStamina)))
+                        {
+                            continue;
+                        }
+
+                        if (stamina <= 10)
+                        {
+                            continue;
+                        }
+
+                        var energy = smithingModel != null ? smithingModel.GetEnergyCostForSmelting(item, candidate) : 0;
+                        if (stamina < energy)
+                        {
+                            continue;
+                        }
+
+                        hero = candidate;
+                        break;
+                    }
+
+                    if (hero == null)
+                    {
+                        ResearchCraftedItems.Insert(0, item);
+                        detail = "no smith with enough stamina to smelt research daggers";
+                        return false;
+                    }
+
+                    var openedBefore = SnapshotOpenedPieces(behavior, template);
+                    try
+                    {
+                        behavior.DoSmelting(hero, new EquipmentElement(item));
+                    }
+                    catch (Exception ex)
+                    {
+                        detail = "research smelt failed: " + (ex.InnerException?.Message ?? ex.Message);
+                        continue;
+                    }
+
+                    _researchSmelted++;
+                    RecordNewUnlocks(behavior, template, openedBefore);
+                    detail = "smelted research dagger by " + SafeHeroName(hero) + " (Smithing " + SafeCraftingSkill(hero) + ")";
+                    return true;
+                }
+
+                detail = "no crafted research dagger to smelt";
+                return false;
+            }
+            catch (Exception ex)
+            {
+                detail = "research smelt exception: " + (ex.InnerException?.Message ?? ex.Message);
+                return false;
+            }
+        }
+
+        private static HashSet<CraftingPiece> SnapshotOpenedPieces(CraftingCampaignBehavior behavior, CraftingTemplate template)
+        {
+            var opened = new HashSet<CraftingPiece>();
+            try
+            {
+                foreach (var piece in template.Pieces)
+                {
+                    if (piece == null || !piece.IsValid || piece.IsHiddenOnDesigner)
+                    {
+                        continue;
+                    }
+
+                    bool isOpened;
+                    try
+                    {
+                        isOpened = behavior.IsOpened(piece, template);
+                    }
+                    catch
+                    {
+                        isOpened = piece.IsGivenByDefault;
+                    }
+
+                    if (isOpened)
+                    {
+                        opened.Add(piece);
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            return opened;
+        }
+
+        private static void RecordNewUnlocks(CraftingCampaignBehavior behavior, CraftingTemplate template, HashSet<CraftingPiece> openedBefore)
+        {
+            try
+            {
+                foreach (var piece in template.Pieces)
+                {
+                    if (piece == null || !piece.IsValid || piece.IsHiddenOnDesigner || openedBefore.Contains(piece))
+                    {
+                        continue;
+                    }
+
+                    bool isOpened;
+                    try
+                    {
+                        isOpened = behavior.IsOpened(piece, template);
+                    }
+                    catch
+                    {
+                        isOpened = false;
+                    }
+
+                    if (isOpened)
+                    {
+                        var name = (piece.Name?.ToString() ?? piece.StringId) + " [" + piece.StringId + ", tier " + piece.PieceTier + "]";
+                        if (!ResearchUnlocked.Contains(name))
+                        {
+                            ResearchUnlocked.Add(name);
+                            DebugLogger.Test("[TBG ORDER] dagger part unlocked: " + name, showInGame: false);
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private static string JsonStringArray(IEnumerable<string> values)
+        {
+            var list = values == null ? new List<string>() : values.Where(v => v != null).ToList();
+            return "[" + string.Join(", ", list.Select(J)) + "]";
         }
 
         // ------------------------------------------------------------------
@@ -1318,7 +1935,16 @@ namespace BlacksmithGuild.Forge
                     sb.AppendLine(i < Deliveries.Count - 1 ? "    }," : "    }");
                 }
 
-                sb.AppendLine("  ]");
+                sb.AppendLine("  ],");
+                sb.AppendLine("  \"research\": {");
+                sb.AppendLine("    \"runs\": " + _researchRuns + ",");
+                sb.AppendLine("    \"crafted\": " + _researchCrafted + ",");
+                sb.AppendLine("    \"smelted\": " + _researchSmelted + ",");
+                sb.AppendLine("    \"unlockedParts\": " + JsonStringArray(ResearchUnlocked.Distinct()) + ",");
+                sb.AppendLine("    \"satisfiableNow\": " + B(_researchSatisfiable) + ",");
+                sb.AppendLine("    \"queuedDaggers\": " + ResearchCraftedItems.Count + ",");
+                sb.AppendLine("    \"lastDetail\": " + J(_researchLastDetail));
+                sb.AppendLine("  }");
                 sb.AppendLine("}");
                 File.WriteAllText(ReportPath, sb.ToString(), new UTF8Encoding(false));
             }

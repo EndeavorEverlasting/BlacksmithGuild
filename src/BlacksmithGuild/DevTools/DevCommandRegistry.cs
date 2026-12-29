@@ -75,6 +75,7 @@ namespace BlacksmithGuild.DevTools
                 BlacksmithingStaminaLoopService.MeasureCommand,
                 CraftingOrderService.InspectCommand,
                 CraftingOrderService.CompleteDaggerOrderCommand,
+                CraftingOrderService.ResearchDaggerCommand,
                 GuildLoopService.RunGuildLoopNowCommand,
                 CharacterDoctrineService.ShowCharacterDoctrineCommand,
                 AutoCharacterBuildService.ApplyAutoCharacterBuildCommand,

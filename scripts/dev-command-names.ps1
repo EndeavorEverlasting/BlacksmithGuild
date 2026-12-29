@@ -46,6 +46,7 @@ function Get-DevCommandNames {
         'MeasureStaminaRegenNow',
         'InspectCraftingOrdersNow',
         'CompleteDaggerOrderNow',
+        'ResearchDaggerPartsNow',
         'RunGuildLoopNow',
         'ShowCharacterDoctrine',
         'MarketSnapshotNow',

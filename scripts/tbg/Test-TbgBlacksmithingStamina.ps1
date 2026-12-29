@@ -106,6 +106,12 @@ Require-Match 'order service completes dagger order' $orderService 'CompleteDagg
 Require-Match 'order service searches design with piece combos' $orderService 'FindBestDesign'
 Require-Match 'order service tunes scales within slider bounds' $orderService 'MinScalePercent = 60'
 Require-Match 'order service crafts through native order path' $orderService 'CreateCraftedWeaponInCraftingOrderMode'
+Require-Match 'order service researches dagger parts' $orderService 'ResearchDaggerPartsNow'
+Require-Match 'order service crafts research daggers in free-build mode' $orderService 'CreateCraftedWeaponInFreeBuildMode'
+Require-Match 'order service smelts research daggers with native smelt' $orderService 'DoSmelting'
+Require-Match 'order service records newly unlocked dagger parts' $orderService 'RecordNewUnlocks'
+Require-Match 'order service exposes loop research hook' $orderService 'TryRunLoopDaggerResearch'
+Require-Match 'loop runs dagger research before normal work' $loop 'TryRunLoopDaggerResearch'
 Require-Match 'order service delivers through native complete order' $orderService 'CompleteOrder'
 Require-Match 'order service reads gang leader dagger quest' $orderService 'GangLeaderNeedsSpecialWeapons'
 Require-Match 'order service uses teleport travel first' $orderService 'TeleportService\.TryTeleportTo'
@@ -132,6 +138,8 @@ Require-Match 'entry script maps status action' $entry "'status' \{ Show-Smithin
 Require-Match 'entry script maps authorship action' $entry "'authorship' \{ Show-SmithingAuthorship \}"
 Require-Match 'entry script maps orders action' $entry "'orders' \{ Show-SmithingOrders \}"
 Require-Match 'entry script maps complete-order action' $entry "'complete-order' \{ Send-SmithingCommand -CommandName 'CompleteDaggerOrderNow'"
+Require-Match 'entry script maps research action' $entry "'research' \{ Send-SmithingCommand -CommandName 'ResearchDaggerPartsNow'"
+Require-Match 'entry script maps unlock-parts action' $entry "'unlock-parts' \{ Send-SmithingCommand -CommandName 'ResearchDaggerPartsNow'"
 Require-Match 'entry script checks gate allowed' $entry '\$decision\.allowed -ne \$true'
 
 # Interop gate and contracts.

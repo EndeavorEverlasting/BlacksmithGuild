@@ -111,6 +111,11 @@ All agents, harnesses and lifecycles use **`Smithing.cmd`** (`scripts/tbg/Invoke
 | `Smithing.cmd orders` | read `BlacksmithGuild_CraftingOrders.json` | read-only | Crafting orders, the gang leader dagger mission and delivery results |
 | `Smithing.cmd order-inspect` | `InspectCraftingOrdersNow` | read-only | Writes the crafting orders report with required stats, unlocked and locked pieces |
 | `Smithing.cmd complete-order` | `CompleteDaggerOrderNow` | mutation, gate + idle | Searches unlocked pieces + slider scales, crafts the dagger through the native order path and delivers it; travels to the order town by teleport first |
+| `Smithing.cmd research` | `ResearchDaggerPartsNow` | mutation, gate + idle | Dagger part research: craft daggers from the highest-quality unlocked pieces (highest-skill smith), then smelt them (lowest-skill smith). Both native calls grant research points, so locked dagger parts unlock lowest tier first. Up to 8 actions per call |
+
+### Dagger part research (craft-and-smelt)
+
+When the unlocked dagger parts cannot satisfy the gang leader dagger order, the loop and `Smithing.cmd research` build daggers from the **highest-quality unlocked piece per slot** in free-build mode (`CraftingCampaignBehavior.CreateCraftedWeaponInFreeBuildMode`), then smelt each one (`CraftingCampaignBehavior.DoSmelting`). Both calls add research points for the Dagger template, so `OpenNewPart` unlocks the lowest-tier locked part. The smith with the best Smithing skill and enough stamina crafts; the smith with the lowest Smithing skill and enough stamina smelts, so the grunt work levels the weakest smith. Each craft-and-smelt pair returns part of the materials, so the next dagger can be built from the same stock. The loop runs one craft+smelt step per decide (after resupply) while materials and stamina allow, and stops as soon as `FindBestDesign` satisfies the order. The `research` block in `BlacksmithGuild_CraftingOrders.json` records `runs`, `crafted`, `smelted`, `unlockedParts`, `satisfiableNow`, `queuedDaggers` and `lastDetail`.
 
 The machine-readable rule set is `.tbg/workflows/blacksmithing-stamina.contract.json`, checked by `scripts/tbg/Test-TbgBlacksmithingStamina.ps1`.
 
