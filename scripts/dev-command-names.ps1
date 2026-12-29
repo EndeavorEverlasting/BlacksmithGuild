@@ -44,6 +44,8 @@ function Get-DevCommandNames {
         'RunBlacksmithingLoopNow',
         'AbortBlacksmithingLoopNow',
         'MeasureStaminaRegenNow',
+        'InspectCraftingOrdersNow',
+        'CompleteDaggerOrderNow',
         'RunGuildLoopNow',
         'ShowCharacterDoctrine',
         'MarketSnapshotNow',

@@ -10,9 +10,10 @@
 #      trade, crafting, inventory, or unknown;
 #   3. no human authorization file and no goal-set gate: -GoalIncludesRestart and
 #      -OperatorSaved are accepted legacy no-op switches;
-#   4. verifies a save on disk: a fresh operator save, or the mod auto-save fallback
-#      PrepareReloadCloseNow saves TBG_AI_AUTHORED_Reload_<time>, verifies it, and clean-quits
-#      via Utilities.QuitGame(); an older build falls back to the newest verified save on disk;
+#   4. verifies a FRESH save created for this close request: a fresh operator save, or the mod
+#      auto-save PrepareReloadCloseNow saves TBG_AI_AUTHORED_Reload_<time>, verifies it, and
+#      clean-quits via Utilities.QuitGame(); a stale save on disk or a reload-save artifact from
+#      an earlier request never proves the close (fresh-save-only: hold, never close on it);
 #   5. otherwise closes the game window gracefully (WM_CLOSE) only after the save is verified
 #      stable; never Alt+F4 or a process kill;
 #   6. checks the restart gate (primitive RELOAD_MODS), runs ForgeContinue.cmd (build Release,
@@ -49,6 +50,7 @@ Set-Location -LiteralPath $repoRoot
 . (Join-Path $PSScriptRoot 'tbg\TbgSessionGuard.ps1')
 . (Join-Path $PSScriptRoot 'tbg\TbgInterop.ps1')
 . (Join-Path $PSScriptRoot 'tbg\TbgOperatorApprovedClose.ps1')
+. (Join-Path $PSScriptRoot 'tbg\TbgReloadSaveEvidence.ps1')
 . (Join-Path $PSScriptRoot 'tbg\TbgLifecycleProvenance.ps1')
 
 $bannerlordRoot = Get-BannerlordRootFromRepo -RepoRoot $repoRoot
@@ -65,7 +67,7 @@ $result = [ordered]@{
     exitCode     = 0
     gate         = [ordered]@{ state = ''; allowed = $false; lifecycle = 'restart-reload'; primitive = 'RELOAD_MODS' }
     closeGate    = [ordered]@{ state = ''; allowed = $false; lifecycle = 'restart-reload'; primitive = 'SAVE_VERIFIED_CLOSE'; entryPoint = 'ForgeReload.cmd' }
-    closePolicy  = [ordered]@{ requiresAuthorization = $false; idleThresholdMs = 3000; goalSetGate = $false; aiAuthoredSaveFallback = $true; saveVerified = $true }
+    closePolicy  = [ordered]@{ requiresAuthorization = $false; idleThresholdMs = 3000; goalSetGate = $false; aiAuthoredSaveFallback = $true; saveVerified = $true; freshSaveRequired = $true; staleSaveFallbackAllowed = $false; freshSaveReason = '' }
     preflight    = [ordered]@{ gameRunning = $false; gameRunningAtStart = $false; launcherPid = $null; operatorIdleMs = $null; modSelected = $false; activity = '' }
     save         = [ordered]@{ verified = $false; saveName = ''; saveFileName = ''; saveBytes = 0; saveLastWriteUtc = $null; saveSha256 = ''; operatorSaveReused = $false; aiSaveCreated = $false; source = ''; thresholdUtc = $null; modArtifactPresent = $false; modAckResult = ''; closeMethod = ''; gameExited = $false }
     steps        = @()
@@ -224,29 +226,45 @@ function Get-SaveFileInfo {
 }
 
 function Get-VerifiedSaveCandidate {
-    # Accepts a fresh operator save or a fresh TBG_AI_AUTHORED_ save (for example
-    # TBG_AI_AUTHORED_Reload_* from the mod auto-save fallback). If no save was written
-    # inside the fresh window, the newest stable save on disk is the fallback.
+    # Fresh-only: accepts a save written inside the fresh window (a fresh operator save or a
+    # TBG_AI_AUTHORED_ save created for this close request). A stale save is never a verified
+    # save: return $null so the lifecycle holds instead of closing the game on old progress.
     param([datetime]$ThresholdUtc)
     $savesRoot = Join-Path (Get-BannerlordDocsRoot) 'Game Saves'
-    if (-not (Test-Path -LiteralPath $savesRoot -PathType Container)) { return $null }
-    try {
-        $all = @(Get-ChildItem -LiteralPath $savesRoot -Filter '*.sav' -File -Recurse -ErrorAction SilentlyContinue |
-            Where-Object { $_.Length -gt 0 -and $_.LastWriteTimeUtc -le [datetime]::UtcNow.AddSeconds(60) } |
-            Sort-Object LastWriteTimeUtc -Descending)
-        if ($all.Count -eq 0) { return $null }
-        $fresh = @($all | Where-Object { $_.LastWriteTimeUtc -ge $ThresholdUtc } | Select-Object -First 1)
-        if ($fresh.Count -gt 0) { return (Get-SaveFileInfo -File $fresh[0] -Fresh $true) }
-        return (Get-SaveFileInfo -File $all[0] -Fresh $false)
-    }
-    catch { return $null }
+    $freshFile = Get-TbgFreshSaveFile -SavesRoot $savesRoot -ThresholdUtc $ThresholdUtc -NowUtc ([datetime]::UtcNow)
+    if ($null -eq $freshFile) { return $null }
+    return (Get-SaveFileInfo -File $freshFile -Fresh $true)
+}
+
+function Get-ReloadArtifactSavePath {
+    param([string]$SaveFileName)
+    if ([string]::IsNullOrWhiteSpace($SaveFileName)) { return $null }
+    $savesRoot = Join-Path (Get-BannerlordDocsRoot) 'Game Saves'
+    return @(
+        (Join-Path $savesRoot $SaveFileName),
+        (Join-Path $savesRoot ('Native\' + $SaveFileName))
+    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
 }
 
 function Send-PrepareReloadCloseNow {
     # Ask the mod to save TBG_AI_AUTHORED_Reload_<time>, verify it, and clean-quit via
-    # Utilities.QuitGame(). Older builds do not know this command; ForgeReload then falls
-    # back to the newest verified save on disk and a clean window close.
+    # Utilities.QuitGame(). Any reload-save artifact from an earlier request is deleted first.
+    # An artifact counts only when this close request asked for it AND its save file on disk is
+    # fresh (write time after request start, bytes, sha256). No fresh save means verified=$false
+    # and ForgeReload holds without closing; a stale artifact or stale save is never reused.
+    param([datetime]$RequestStartUtc = [datetime]::UtcNow)
     try {
+        $reloadSave = Join-Path $bannerlordRoot 'BlacksmithGuild_ReloadSave.json'
+        if (Test-Path -LiteralPath $reloadSave -PathType Leaf) {
+            Remove-Item -LiteralPath $reloadSave -Force -ErrorAction SilentlyContinue
+        }
+        if (Test-Path -LiteralPath $reloadSave -PathType Leaf) {
+            return [pscustomobject]@{ sent = $false; verified = $false; artifact = $null; ack = 'stale_reload_artifact_not_cleared' }
+        }
+        $ackPath = Join-Path $bannerlordRoot 'BlacksmithGuild_CommandAck.json'
+        if (Test-Path -LiteralPath $ackPath -PathType Leaf) {
+            Remove-Item -LiteralPath $ackPath -Force -ErrorAction SilentlyContinue
+        }
         $inboxPath = Join-Path $bannerlordRoot 'BlacksmithGuild_CommandInbox.json'
         $sequence = Get-NextInboxSequence
         $now = [datetime]::UtcNow.ToString('o')
@@ -257,17 +275,38 @@ function Send-PrepareReloadCloseNow {
             requestedUtc = $now
         }
         [IO.File]::WriteAllText($inboxPath, (($inbox | ConvertTo-Json -Depth 4) -replace "`r`n", "`n") + "`n", (New-Object System.Text.UTF8Encoding($false)))
-        $reloadSave = Join-Path $bannerlordRoot 'BlacksmithGuild_ReloadSave.json'
         $deadline = (Get-Date).AddSeconds([Math]::Max(5, $ModAckTimeoutSec))
+        $lastReason = 'timeout'
         while ((Get-Date) -lt $deadline) {
             if (Test-Path -LiteralPath $reloadSave -PathType Leaf) {
                 try {
                     $artifact = Get-Content -LiteralPath $reloadSave -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
-                    if ((Get-Prop $artifact 'verified') -eq $true) { return [pscustomobject]@{ sent = $true; verified = $true; artifact = $artifact; ack = 'verified' } }
+                    $artifactVerified = ((Get-Prop $artifact 'verified') -eq $true)
+                    $saveFileName = [string](Get-Prop $artifact 'saveFileName')
+                    $savePath = Get-ReloadArtifactSavePath -SaveFileName $saveFileName
+                    $evidence = Test-TbgReloadSaveEvidence `
+                        -SaveFilePath ([string]$savePath) `
+                        -ArtifactVerified $artifactVerified `
+                        -ArtifactRequestedUtc (Get-Prop $artifact 'requestedUtc') `
+                        -ArtifactSaveLastWriteUtc (Get-Prop $artifact 'saveLastWriteUtc') `
+                        -ArtifactSaveBytes ([long](Get-Prop $artifact 'saveBytes')) `
+                        -ArtifactSaveSha256 ([string](Get-Prop $artifact 'saveSha256')) `
+                        -RequestStartUtc $RequestStartUtc `
+                        -NowUtc ([datetime]::UtcNow)
+                    if ($evidence.ok) {
+                        return [pscustomobject]@{ sent = $true; verified = $true; artifact = $artifact; ack = 'verified'; reason = $evidence.reason }
+                    }
+                    $lastReason = 'artifact_rejected:' + $evidence.reason
+                    if ($artifactVerified -and $evidence.reason -eq 'save_file_missing') {
+                        Start-Sleep -Milliseconds 500
+                        continue
+                    }
+                    if ($artifactVerified) {
+                        return [pscustomobject]@{ sent = $true; verified = $false; artifact = $artifact; ack = $lastReason }
+                    }
                 }
                 catch { }
             }
-            $ackPath = Join-Path $bannerlordRoot 'BlacksmithGuild_CommandAck.json'
             if (Test-Path -LiteralPath $ackPath -PathType Leaf) {
                 try {
                     $ack = Get-Content -LiteralPath $ackPath -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
@@ -277,7 +316,7 @@ function Send-PrepareReloadCloseNow {
             }
             Start-Sleep -Milliseconds 500
         }
-        return [pscustomobject]@{ sent = $true; verified = $false; artifact = $null; ack = 'timeout' }
+        return [pscustomobject]@{ sent = $true; verified = $false; artifact = $null; ack = $lastReason }
     }
     catch { return [pscustomobject]@{ sent = $false; verified = $false; artifact = $null; ack = $_.Exception.Message } }
 }
@@ -389,9 +428,10 @@ if ($gameRunning) {
     }
     Add-ReloadStep -Name 'save-close-activity' -Status 'PASS' -Message ("activity={0} safe" -f $safeCheck.activity.activity)
 
-    # A fresh save wins. If none is fresh, ask the mod to auto-save TBG_AI_AUTHORED_Reload_*
-    # and clean-quit (PrepareReloadCloseNow). Older builds cannot answer that command, so a
-    # verified save on disk (newest stable save, operator or TBG_AI_AUTHORED_) is the fallback.
+    # Fresh-save-only contract: a save is verified only when written for THIS close request.
+    # A fresh operator save wins. If none is fresh, ask the mod to auto-save
+    # TBG_AI_AUTHORED_Reload_* and clean-quit (PrepareReloadCloseNow). Older builds or a failed
+    # auto-save never fall back to a stale save on disk: the lifecycle holds and keeps the game.
     $saveFile = Get-VerifiedSaveCandidate -ThresholdUtc $thresholdUtc
     $modAutoSaveUsed = $false
     if ($null -eq $saveFile -or -not $saveFile.fresh) {
@@ -406,8 +446,10 @@ if ($gameRunning) {
         }
         Add-ReloadStep -Name 'save-verified-close-decision' -Status 'PASS' -Message $result.closeGate.state
         Add-ReloadStep -Name 'mod-auto-save' -Status 'REQUESTED' -Message 'asking the mod to save TBG_AI_AUTHORED_Reload_* and clean-quit via Utilities.QuitGame'
-        $autoSave = Send-PrepareReloadCloseNow
+        $closeRequestStartUtc = [datetime]::UtcNow
+        $autoSave = Send-PrepareReloadCloseNow -RequestStartUtc $closeRequestStartUtc
         $result.save.modAckResult = [string]$autoSave.ack
+        $result.closePolicy.freshSaveReason = [string]$autoSave.ack
         if ($autoSave.verified -eq $true) {
             $artifact = $autoSave.artifact
             $result.save.saveName = [string](Get-Prop $artifact 'saveName')
@@ -432,21 +474,30 @@ if ($gameRunning) {
             Add-ReloadStep -Name 'save-verified-close' -Status 'PASS' -Message $result.save.closeMethod
         }
         else {
-            Add-ReloadStep -Name 'mod-auto-save' -Status 'FALLBACK' -Message ("mod did not auto-save ({0}); using newest verified save on disk" -f $autoSave.ack)
+            Add-ReloadStep -Name 'mod-auto-save' -Status 'FALLBACK' -Message ("mod did not produce a fresh verified auto-save ({0}); checking only for a fresh save on disk (never a stale save)" -f $autoSave.ack)
             $saveFile = Get-VerifiedSaveCandidate -ThresholdUtc $thresholdUtc
         }
     }
 
     if (-not $modAutoSaveUsed) {
-        if ($null -eq $saveFile) {
-            Add-ReloadStep -Name 'save-verified' -Status 'HOLD' -Message 'no save file found on disk'
-            Complete-ForgeReload -Verdict 'HOLD_RELOAD_SAVE_REQUIRED' -ExitCode 2 -NextCommand 'Save the campaign in the game, then run .\ForgeReload.cmd'
+        if ($null -eq $saveFile -or -not $saveFile.fresh) {
+            Add-ReloadStep -Name 'save-verified' -Status 'HOLD' -Message 'no fresh save for this close request on disk; stale saves never satisfy the close'
+            Complete-ForgeReload -Verdict 'HOLD_RELOAD_SAVE_REQUIRED' -ExitCode 2 -NextCommand 'Save the campaign in the game while idle, then run .\ForgeReload.cmd'
         }
         Start-Sleep -Milliseconds 1200
         $fiNow = Get-Item -LiteralPath $saveFile.path -ErrorAction SilentlyContinue
         if ($null -eq $fiNow -or [long]$fiNow.Length -ne $saveFile.bytes -or $fiNow.LastWriteTimeUtc -ne $saveFile.lastWriteUtc) {
             Add-ReloadStep -Name 'save-verified' -Status 'HOLD' -Message 'save file changed while verifying; re-run after the save finishes'
             Complete-ForgeReload -Verdict 'HOLD_SAVE_NOT_VERIFIED' -ExitCode 2 -NextCommand 'Wait for the save to finish, then run .\ForgeReload.cmd'
+        }
+        if ((Get-FileSha256Lower $saveFile.path) -ne [string]$saveFile.sha256) {
+            Add-ReloadStep -Name 'save-verified' -Status 'HOLD' -Message 'save file hash changed while verifying; re-run after the save finishes'
+            Complete-ForgeReload -Verdict 'HOLD_SAVE_NOT_VERIFIED' -ExitCode 2 -NextCommand 'Wait for the save to finish, then run .\ForgeReload.cmd'
+        }
+        $freshNow = [boolean]($fiNow.LastWriteTimeUtc -ge ([datetime]::UtcNow.AddSeconds(-[Math]::Max(0, $OperatorSaveGraceSec))))
+        if (-not $freshNow) {
+            Add-ReloadStep -Name 'save-verified' -Status 'HOLD' -Message 'save is no longer fresh at close time; stale saves never satisfy the close'
+            Complete-ForgeReload -Verdict 'HOLD_RELOAD_SAVE_REQUIRED' -ExitCode 2 -NextCommand 'Save the campaign in the game while idle, then run .\ForgeReload.cmd'
         }
         $result.save.saveName = $saveFile.name
         $result.save.saveFileName = [IO.Path]::GetFileName($saveFile.path)
@@ -491,6 +542,16 @@ if ($gameRunning) {
             Complete-ForgeReload -Verdict $result.closeGate.state -ExitCode 2 -NextCommand '.\ForgeReload.cmd'
         }
         Add-ReloadStep -Name 'save-verified-close-decision' -Status 'PASS' -Message $result.closeGate.state
+        # Final coalescence check: every close condition must still hold at the moment of close.
+        $finalIdleMs = $null
+        try { $finalIdleMs = Get-TbgOperatorIdleMs } catch { $finalIdleMs = $null }
+        $finalActivity = Get-LiveActivitySafe
+        if ($null -eq $finalIdleMs -or [long]$finalIdleMs -lt 3000 -or -not $finalActivity.safe) {
+            $finalVerdict = if (-not $finalActivity.safe -and $finalActivity.activity.observed -eq $true) { 'HOLD_OPERATOR_IN_PROGRESS' } else { 'HOLD_OPERATOR_NOT_IDLE' }
+            Add-ReloadStep -Name 'save-verified-close-recheck' -Status 'HOLD' -Message ("$finalVerdict at close time (idleMs=$finalIdleMs)")
+            Complete-ForgeReload -Verdict $finalVerdict -ExitCode 2 -NextCommand '.\ForgeReload.cmd'
+        }
+        Add-ReloadStep -Name 'save-verified-close-recheck' -Status 'PASS' -Message ("idleMs=$finalIdleMs activity=$($finalActivity.activity.activity)")
         $closeDetail = Stop-VerifiedGameWindow
         Add-ReloadStep -Name 'save-verified-close-request' -Status 'SENT' -Message $closeDetail
         $exited = Wait-GameExit -TimeoutSec $SaveCloseTimeoutSec
@@ -525,7 +586,12 @@ if (-not $gameRunning) {
                 if ($artifactSavePath) {
                     $artifactFile = Get-Item -LiteralPath $artifactSavePath
                     $artifactAgeSec = ([datetime]::UtcNow - $artifactFile.LastWriteTimeUtc).TotalSeconds
-                    if ($artifactFile.Length -gt 0 -and $artifactAgeSec -ge 0 -and $artifactAgeSec -le [Math]::Max(60, $OperatorSaveGraceSec)) {
+                    $artifactWriteUtc = ConvertTo-TbgUtcDateTime (Get-Prop $reloadArtifact 'saveLastWriteUtc')
+                    $artifactRequestedUtc = ConvertTo-TbgUtcDateTime (Get-Prop $reloadArtifact 'requestedUtc')
+                    $artifactFileAgeSec = ([datetime]::UtcNow - (Get-Item -LiteralPath $reloadArtifactPath).LastWriteTimeUtc).TotalSeconds
+                    $artifactShaOk = ((Get-FileSha256Lower $artifactSavePath) -eq ([string](Get-Prop $reloadArtifact 'saveSha256')).ToLowerInvariant())
+                    $artifactTimestampOk = ($null -ne $artifactWriteUtc -and [Math]::Abs(($artifactFile.LastWriteTimeUtc - $artifactWriteUtc.Value).TotalSeconds) -le 2)
+                    if ($artifactFile.Length -gt 0 -and $artifactAgeSec -ge 0 -and $artifactAgeSec -le [Math]::Max(60, $OperatorSaveGraceSec) -and $artifactFileAgeSec -ge 0 -and $artifactFileAgeSec -le [Math]::Max(60, $OperatorSaveGraceSec) -and $null -ne $artifactRequestedUtc -and $artifactShaOk -and $artifactTimestampOk) {
                         $savedVerified = $true
                         $result.save.verified = $true
                         $result.save.source = 'verified-reload-save-artifact'

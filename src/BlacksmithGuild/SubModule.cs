@@ -124,6 +124,7 @@ namespace BlacksmithGuild
                 AutoTravelService.OnRealtimeTick();
                 MapTradeAutonomousService.OnRealtimeTick();
                 BlacksmithingStaminaLoopService.OnRealtimeTick();
+                CraftingOrderService.OnRealtimeTick();
 
                 if (!CampaignMapReadyOrchestrator.ImmediateHooksCompleted
                     && CampaignMapReadyOrchestrator.ShouldRunOrchestratorTick())

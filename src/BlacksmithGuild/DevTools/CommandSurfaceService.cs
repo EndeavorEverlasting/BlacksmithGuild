@@ -39,6 +39,7 @@ namespace BlacksmithGuild.DevTools
             BlacksmithingService.RunCommand,
             BlacksmithingStaminaLoopService.LoopCommand,
             BlacksmithingStaminaLoopService.MeasureCommand,
+            CraftingOrderService.CompleteDaggerOrderCommand,
             TavernHeroRecruitmentService.RecruitTavernHeroVisibleNowCommand,
             CohesionExecutionDriver.RunVisibleCohesionMoveNowCommand,
             MapTradeAutonomousService.RunAutonomousVisibleTradeRouteNowCommand,

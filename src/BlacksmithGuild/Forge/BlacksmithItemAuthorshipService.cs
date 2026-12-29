@@ -30,8 +30,9 @@ namespace BlacksmithGuild.Forge
         public const string ReportFileName = "BlacksmithGuild_BlacksmithItemAuthorship.json";
         public const string LedgerFileName = "BlacksmithGuild_BlacksmithItemAuthorshipLog.jsonl";
         public const string TitleAuthorshipPhrase = " forged by ";
+        public const string TitleLevelPrefix = " (Smithing ";
         public const string TitleRule =
-            "Every smithed weapon title ends with ' forged by <Hero Name>' so the maker is written into the title itself.";
+            "Every smithed weapon title ends with ' forged by <Hero Name> (Smithing <level>)' so the maker and their smithing level at the time of the craft are written into the title itself.";
 
         public static string ReportPath => Path.Combine(BasePath.Name, ReportFileName);
         public static string LedgerPath => Path.Combine(BasePath.Name, LedgerFileName);
@@ -39,7 +40,7 @@ namespace BlacksmithGuild.Forge
         public static int LastReportedItemCount { get; private set; }
         public static int LastReportedHeroCount { get; private set; }
 
-        public static string BuildAuthoredTitle(string baseTitle, string heroName)
+        public static string BuildAuthoredTitle(string baseTitle, string heroName, int skillLevel)
         {
             var baseName = (baseTitle ?? string.Empty).Trim();
             var markerIndex = baseName.LastIndexOf(TitleAuthorshipPhrase, StringComparison.OrdinalIgnoreCase);
@@ -54,9 +55,17 @@ namespace BlacksmithGuild.Forge
                 return baseName;
             }
 
+            var makerWithLevel = maker + TitleLevelPrefix + Math.Max(0, skillLevel).ToString(CultureInfo.InvariantCulture) + ")";
             return baseName.Length == 0
-                ? maker
-                : baseName + TitleAuthorshipPhrase + maker;
+                ? makerWithLevel
+                : baseName + TitleAuthorshipPhrase + makerWithLevel;
+        }
+
+        public static string StripAuthorship(string title)
+        {
+            var baseName = (title ?? string.Empty).Trim();
+            var markerIndex = baseName.LastIndexOf(TitleAuthorshipPhrase, StringComparison.OrdinalIgnoreCase);
+            return markerIndex >= 0 ? baseName.Substring(0, markerIndex).Trim() : baseName;
         }
 
         public static bool HasAuthoredTitle(string title)
@@ -107,14 +116,18 @@ namespace BlacksmithGuild.Forge
                     originalTitle = item.StringId;
                 }
 
-                var baseTitle = (originalTitle ?? string.Empty).Trim();
-                var markerIndex = baseTitle.LastIndexOf(TitleAuthorshipPhrase, StringComparison.OrdinalIgnoreCase);
-                if (markerIndex >= 0)
+                var baseTitle = StripAuthorship(originalTitle);
+
+                var skill = 0;
+                try
                 {
-                    baseTitle = baseTitle.Substring(0, markerIndex).Trim();
+                    skill = hero.GetSkillValue(DefaultSkills.Crafting);
+                }
+                catch
+                {
                 }
 
-                var authoredTitle = BuildAuthoredTitle(baseTitle, heroName);
+                var authoredTitle = BuildAuthoredTitle(baseTitle, heroName, skill);
                 var titleObject = new TextObject(authoredTitle);
                 var renamed = false;
                 try
@@ -167,15 +180,6 @@ namespace BlacksmithGuild.Forge
                 if (string.IsNullOrWhiteSpace(modifierName))
                 {
                     modifierName = quality.ToString();
-                }
-
-                var skill = 0;
-                try
-                {
-                    skill = hero.GetSkillValue(DefaultSkills.Crafting);
-                }
-                catch
-                {
                 }
 
                 var difficulty = 0;
@@ -244,7 +248,7 @@ namespace BlacksmithGuild.Forge
                 WriteReport(source ?? "craft");
 
                 DebugLogger.Test(
-                    $"[TBG AUTH] item={record.ItemId} hero={heroName} title={authoredTitle} quality={record.Quality} rank={qualityRank} value={value} difficulty={difficulty} renamed={renamed}",
+                    $"[TBG AUTH] item={record.ItemId} hero={heroName} level={skill} title={authoredTitle} quality={record.Quality} rank={qualityRank} value={value} difficulty={difficulty} renamed={renamed}",
                     showInGame: false);
                 InGameNotice.Info(
                     ModDisplay.CompactLine(

@@ -89,7 +89,9 @@ namespace BlacksmithGuild.DevTools
                     canRun = GameReadinessService.CanRunTavernRecruitment(out riskyBlockReason);
                 }
                 else if (commandName == BlacksmithingStaminaLoopService.LoopCommand
-                    || commandName == BlacksmithingStaminaLoopService.MeasureCommand)
+                    || commandName == BlacksmithingStaminaLoopService.MeasureCommand
+                    || commandName == CraftingOrderService.InspectCommand
+                    || commandName == CraftingOrderService.CompleteDaggerOrderCommand)
                 {
                     canRun = GameReadinessService.CanRunBlacksmithingLoop(out riskyBlockReason);
                 }
@@ -282,6 +284,7 @@ namespace BlacksmithGuild.DevTools
                 commandName == CourtshipProbeService.ProbeCourtshipApiCommand ||
                 commandName == AssistiveTownToTownProbeService.Command ||
                 commandName == AssistiveLeaveTownTravelService.Command ||
+                commandName == CraftingOrderService.InspectCommand ||
                 commandName == MapTradeForgeHandoffService.RunForgeHandoffAfterTradeNowCommand ||
                 IsTavernDoctrineCommand(commandName) ||
                 IsAutoCharacterBuildNonMutationCommand(commandName))
@@ -544,6 +547,12 @@ namespace BlacksmithGuild.DevTools
                 return BlacksmithingStaminaLoopService.LastFailReason ?? "stamina loop command failed";
             }
 
+            if (commandName == CraftingOrderService.InspectCommand
+                || commandName == CraftingOrderService.CompleteDaggerOrderCommand)
+            {
+                return CraftingOrderService.LastFailReason ?? "crafting order command failed";
+            }
+
             if (commandName == CampaignRuntimeGovernor.RunCampaignGovernorCycleNowCommand ||
                 commandName == CampaignRuntimeGovernor.ShowCampaignGovernorDecisionCommand ||
                 commandName == CampaignRuntimeGovernor.PauseCampaignGovernorAutomationCommand ||
@@ -595,6 +604,7 @@ namespace BlacksmithGuild.DevTools
                 || commandName == BlacksmithingService.RunCommand
                 || commandName == BlacksmithingStaminaLoopService.LoopCommand
                 || commandName == BlacksmithingStaminaLoopService.MeasureCommand
+                || commandName == CraftingOrderService.CompleteDaggerOrderCommand
                 || commandName == AutonomousGuildLoopService.RunAutonomousGuildLoopNowCommand;
         }
 
@@ -631,6 +641,7 @@ namespace BlacksmithGuild.DevTools
                 || commandName == BlacksmithingService.RunCommand
                 || commandName == BlacksmithingStaminaLoopService.LoopCommand
                 || commandName == BlacksmithingStaminaLoopService.MeasureCommand
+                || commandName == CraftingOrderService.CompleteDaggerOrderCommand
                 || commandName == AutonomousGuildLoopService.RunAutonomousGuildLoopNowCommand;
         }
 
@@ -829,6 +840,14 @@ namespace BlacksmithGuild.DevTools
                         : DevCommandResult.Failed;
                 case BlacksmithingStaminaLoopService.MeasureCommand:
                     return BlacksmithingStaminaLoopService.StartProbeNow(source: commandName)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Blocked;
+                case CraftingOrderService.InspectCommand:
+                    return CraftingOrderService.InspectNow(source: commandName)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Blocked;
+                case CraftingOrderService.CompleteDaggerOrderCommand:
+                    return CraftingOrderService.CompleteDaggerOrderNow(source: commandName)
                         ? DevCommandResult.Success
                         : DevCommandResult.Blocked;
                 case CharacterDoctrineService.ShowCharacterDoctrineCommand:

@@ -34,7 +34,7 @@ namespace BlacksmithGuild.Smithing
                 return state;
             }
 
-            var heroes = CompanionSmithingQueueService.GetPartyHeroesForCrafting();
+            var heroes = CompanionSmithingQueueService.GetSmithyAvailableHeroes();
             foreach (var hero in heroes)
             {
                 if (hero == null)

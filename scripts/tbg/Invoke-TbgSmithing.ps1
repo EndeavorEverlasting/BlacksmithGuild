@@ -27,17 +27,20 @@ function Write-Usage {
         '  Smithing.cmd run       Run one bounded smithing pass (RunBlacksmithingNow)',
         '  Smithing.cmd measure   Measure stamina recovery in town (MeasureStaminaRegenNow)',
         '  Smithing.cmd authorship Read item authorship and hero quality of work (BlacksmithGuild_BlacksmithItemAuthorship.json)',
+        '  Smithing.cmd orders    Inspect crafting orders and the gang leader dagger mission (InspectCraftingOrdersNow)',
+        '  Smithing.cmd complete-order  Craft and deliver the best dagger for the gang leader order (CompleteDaggerOrderNow)',
         '',
         'Loop rules (enforced in code):',
+        '  - Currency management comes first: when no smeltable weapons exist, travel to the next',
+        '    town and buy the most expensive affordable weapons (gold floor respected).',
+        '  - Lowest-skill smiths do the grunt work: refine hardwood into charcoal (automatic',
+        '    multi-click refinement) and smelt the most expensive weapons first; that levels them up.',
         '  - Spend every usable point of stamina down to the stamina lock before waiting.',
         '  - Wait until the earliest smith reaches 100% stamina; stop the wait at once.',
         '  - Stop the wait at once when a companion returns from a mission with usable stamina.',
-        '  - Smelt the most expensive weapons first to unlock the most parts and materials.',
-        '  - When no smeltable weapons remain, travel to the next town and buy the most',
-        '    expensive affordable weapons (gold floor respected) and smelt them.',
         '  - Loop travel uses the operator teleport system first (TeleportService.TryTeleportTo)',
         '    so moving to a new city does not spend game time; auto travel is the fallback.',
-        '  - Every smithed weapon title ends with " forged by <Hero Name>".',
+        '  - Every smithed weapon title ends with " forged by <Hero Name> (Smithing <level>)".',
         '  - Each hero''s quality of work is logged over time in',
         '    BlacksmithGuild_BlacksmithItemAuthorshipLog.jsonl and summarized in the authorship report.',
         '  - All game-session effects pass Invoke-InteropGate.cmd first.',
@@ -167,6 +170,47 @@ function Show-SmithingAuthorship {
     exit 0
 }
 
+function Show-SmithingOrders {
+    . (Join-Path $PSScriptRoot '..\bannerlord-paths.ps1')
+    $root = Get-BannerlordRootFromRepo -RepoRoot $RepoRoot
+    $reportPath = Join-Path $root 'BlacksmithGuild_CraftingOrders.json'
+    if (-not (Test-Path -LiteralPath $reportPath -PathType Leaf)) {
+        Write-Output "No crafting orders report found at $reportPath"
+        exit 1
+    }
+    $report = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json -ErrorAction Stop
+    [ordered]@{
+        report       = $reportPath
+        generatedUtc = $report.generatedUtc
+        mode         = $report.mode
+        detail       = $report.detail
+        daggerMission = $report.daggerMission
+        orders       = @($report.orders | ForEach-Object {
+            [ordered]@{
+                town = $_.town
+                template = $_.template
+                owner = $_.owner
+                occupation = $_.occupation
+                isCustomQuestOrder = $_.isCustomQuestOrder
+                orderDifficulty = $_.orderDifficulty
+                baseGoldReward = $_.baseGoldReward
+            }
+        })
+        deliveries   = @($report.deliveries | ForEach-Object {
+            [ordered]@{
+                town = $_.town
+                client = $_.client
+                title = $_.title
+                smith = $_.smith
+                smithLevel = $_.smithLevel
+                satisfied = $_.satisfied
+                rewardGold = $_.rewardGold
+            }
+        })
+    } | ConvertTo-Json -Depth 6
+    exit 0
+}
+
 $key = $Action.Trim().ToLowerInvariant()
 switch ($key) {
     'start' { Send-SmithingCommand -CommandName 'RunBlacksmithingLoopNow' -Primitive 'BLACKSMITHING_LOOP' }
@@ -178,6 +222,10 @@ switch ($key) {
     'measure' { Send-SmithingCommand -CommandName 'MeasureStaminaRegenNow' -Primitive 'BLACKSMITHING_LOOP' }
     'status' { Show-SmithingStatus }
     'authorship' { Show-SmithingAuthorship }
+    'orders' { Show-SmithingOrders }
+    'order-inspect' { Send-SmithingCommand -CommandName 'InspectCraftingOrdersNow' -Primitive 'READ_ONLY' }
+    'complete-order' { Send-SmithingCommand -CommandName 'CompleteDaggerOrderNow' -Primitive 'BLACKSMITHING_LOOP' }
+    'dagger' { Send-SmithingCommand -CommandName 'CompleteDaggerOrderNow' -Primitive 'BLACKSMITHING_LOOP' }
     'help' { Write-Output (Write-Usage); exit 0 }
     '-h' { Write-Output (Write-Usage); exit 0 }
     '--help' { Write-Output (Write-Usage); exit 0 }

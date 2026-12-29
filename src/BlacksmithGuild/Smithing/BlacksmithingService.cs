@@ -316,7 +316,7 @@ namespace BlacksmithGuild.Smithing
         {
             // Match by stable object id first, then by display name, so a hero is not lost when
             // the party composition or a display name changes mid-run.
-            var heroes = CompanionSmithingQueueService.GetPartyHeroesForCrafting();
+            var heroes = CompanionSmithingQueueService.GetSmithyAvailableHeroes();
             foreach (var hero in heroes)
             {
                 if (hero == null)

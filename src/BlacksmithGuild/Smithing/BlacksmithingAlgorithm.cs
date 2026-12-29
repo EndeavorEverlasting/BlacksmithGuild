@@ -326,6 +326,43 @@ namespace BlacksmithGuild.Smithing
                 }
             }
 
+            // 4b) Grunt work: refine hardwood into charcoal whenever hardwood remains above its
+            //     keep floor. The candidate repeats until the wood or the grunt stamina runs out,
+            //     which is the automatic multi-click refinement for low-skill smiths.
+            if (policy.RefineHardwoodToCharcoal && state.RefineFormulas != null)
+            {
+                SmithingRefineFormulaInfo charcoalFormula = null;
+                foreach (var formula in state.RefineFormulas)
+                {
+                    if (formula == null)
+                    {
+                        continue;
+                    }
+
+                    var outToken = NormalizeKey(formula.Output);
+                    var inToken = NormalizeKey(formula.Input1);
+                    if (outToken == "charcoal" && (inToken == "hardwood" || inToken == "wood"))
+                    {
+                        charcoalFormula = formula;
+                        break;
+                    }
+                }
+
+                if (charcoalFormula != null && FormulaInputsAvailable(charcoalFormula, inventory, state))
+                {
+                    yield return new Candidate
+                    {
+                        Tab = SmithingTab.Refine,
+                        Action = "RefineCharcoal",
+                        Target = charcoalFormula.DisplayName,
+                        Reason = "grunt work: refine hardwood into charcoal with low-skill smiths while hardwood stays above its floor; " + DescribeFormula(charcoalFormula),
+                        StaminaCost = policy.RefineStaminaCost,
+                        GruntWork = true,
+                        Formula = charcoalFormula
+                    };
+                }
+            }
+
             // 5) Unlock parts and maximize materials: smelt the most expensive loot weapon first.
             //    Value and tier are the best available proxy for the crafting levels and material
             //    yield a weapon gives when smelted, so the highest-value weapon is spent first.

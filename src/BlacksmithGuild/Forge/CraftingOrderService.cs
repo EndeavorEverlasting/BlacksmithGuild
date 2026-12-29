@@ -1,0 +1,1511 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using BlacksmithGuild.DevTools;
+using BlacksmithGuild.DevTools.Assistive;
+using BlacksmithGuild.DevTools.Reporting;
+using BlacksmithGuild.Smithing;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.CampaignBehaviors;
+using TaleWorlds.CampaignSystem.CharacterDevelopment;
+using TaleWorlds.CampaignSystem.CraftingSystem;
+using TaleWorlds.CampaignSystem.GameState;
+using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Settlements;
+using TaleWorlds.Core;
+using TaleWorlds.Library;
+using TaleWorlds.Localization;
+
+namespace BlacksmithGuild.Forge
+{
+    /// <summary>
+    /// Inspects and completes crafting orders, including the gang leader dagger quest
+    /// (Special Weapon Order). It evaluates every unlocked piece combination and slider
+    /// scale for the order template, picks the design with the best stat margin against
+    /// the client's requested weapon, crafts it through the native crafting-order path
+    /// (so the item-authorship hook and the normal stamina/materials/XP rules apply) and
+    /// delivers it with the native CompleteOrder call.
+    /// </summary>
+    public static class CraftingOrderService
+    {
+        public const string InspectCommand = "InspectCraftingOrdersNow";
+        public const string CompleteDaggerOrderCommand = "CompleteDaggerOrderNow";
+        public const string ReportFileName = "BlacksmithGuild_CraftingOrders.json";
+
+        private const string DaggerTemplateId = "Dagger";
+        private const int MinScalePercent = 60;
+        private const int MaxScalePercent = 140;
+        private const int ScaleStep = 10;
+        private const int MaxPiecesPerSlot = 6;
+        private const int MaxCombos = 1600;
+
+        private static readonly string ReportPath = Path.Combine(BasePath.Name, ReportFileName);
+
+        private static bool _pending;
+        private static string _pendingOrderTownId;
+        private static DateTime _pendingDeadlineUtc;
+        private static DateTime _lastGateAttemptUtc = DateTime.MinValue;
+
+        public static string LastFailReason { get; private set; }
+
+        public static bool IsPending => _pending;
+
+        public static string ReportPathValue => ReportPath;
+
+        // ------------------------------------------------------------------
+        // Command entry points
+        // ------------------------------------------------------------------
+
+        public static bool InspectNow(string source = InspectCommand)
+        {
+            LastFailReason = null;
+            try
+            {
+                GameSessionState.Refresh();
+                if (Campaign.Current == null || Hero.MainHero == null || MobileParty.MainParty == null)
+                {
+                    LastFailReason = "campaign is not ready; load a save first";
+                    ForgeStatus.SetTest(InspectCommand, "BLOCKED", LastFailReason);
+                    return false;
+                }
+
+                var behavior = Campaign.Current.GetCampaignBehavior<CraftingCampaignBehavior>();
+                if (behavior == null)
+                {
+                    LastFailReason = "CraftingCampaignBehavior unavailable";
+                    ForgeStatus.SetTest(InspectCommand, "BLOCKED", LastFailReason);
+                    return false;
+                }
+
+                WriteReport("inspect", source, null, null);
+                ForgeStatus.SetTest(InspectCommand, "PASS");
+                DebugLogger.Test("[TBG ORDER] inspect written: " + ReportPath, showInGame: false);
+                InGameNotice.Info(ModDisplay.CompactLine("Crafting Orders", "report=" + ReportFileName));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                LastFailReason = ex.Message;
+                ForgeStatus.SetTest(InspectCommand, "FAIL", ex.Message);
+                DebugLogger.Test("[TBG ORDER] inspect failed: " + ex.Message, showInGame: false);
+                return false;
+            }
+        }
+
+        public static bool CompleteDaggerOrderNow(string source = CompleteDaggerOrderCommand)
+        {
+            LastFailReason = null;
+            try
+            {
+                GameSessionState.Refresh();
+                if (Campaign.Current == null || Hero.MainHero == null || MobileParty.MainParty == null)
+                {
+                    return Block("campaign is not ready; load a save first");
+                }
+
+                if (GameSessionState.IsMissionActiveForTrace())
+                {
+                    return Block("mission active");
+                }
+
+                var behavior = Campaign.Current.GetCampaignBehavior<CraftingCampaignBehavior>();
+                if (behavior == null)
+                {
+                    return Block("CraftingCampaignBehavior unavailable");
+                }
+
+                var target = FindBestDaggerOrder(behavior, out var findDetail);
+                if (target == null)
+                {
+                    return Block("no dagger crafting order found (" + (findDetail ?? "none") + ")");
+                }
+
+                var party = MobileParty.MainParty;
+                if (party.CurrentSettlement == null || party.CurrentSettlement != target.Town.Settlement)
+                {
+                    if (!_pending)
+                    {
+                        if (!TryStartTravelToOrderTown(target, out var travelDetail))
+                        {
+                            return Block("cannot travel to " + SafeSettlementName(target.Town.Settlement) + ": " + (travelDetail ?? "travel failed"));
+                        }
+
+                        _pending = true;
+                        _pendingOrderTownId = target.Town.Settlement.StringId;
+                        _pendingDeadlineUtc = DateTime.UtcNow.AddSeconds(300);
+                        _lastGateAttemptUtc = DateTime.MinValue;
+                        DebugLogger.Test(
+                            "[TBG ORDER] pending travel to " + SafeSettlementName(target.Town.Settlement) + " detail=" + travelDetail,
+                            showInGame: false);
+                        WriteReport("traveling", source, null, null);
+                        InGameNotice.Info(ModDisplay.CompactLine("Crafting Orders", "traveling to " + SafeSettlementName(target.Town.Settlement) + " for the dagger order."));
+                        return true;
+                    }
+
+                    return true;
+                }
+
+                _pending = false;
+                var ok = TryCraftAndDeliver(target, behavior, source, out var detail);
+                if (!ok)
+                {
+                    LastFailReason = detail ?? "dagger order completion failed";
+                    WriteReport("failed", source, null, detail);
+                    ForgeStatus.SetTest(CompleteDaggerOrderCommand, "BLOCKED", LastFailReason);
+                    DebugLogger.Test("[TBG ORDER] complete failed: " + LastFailReason, showInGame: false);
+                    return false;
+                }
+
+                ForgeStatus.SetTest(CompleteDaggerOrderCommand, "PASS");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                LastFailReason = ex.Message;
+                WriteReport("failed", source, null, "exception: " + ex.Message);
+                ForgeStatus.SetTest(CompleteDaggerOrderCommand, "FAIL", ex.Message);
+                DebugLogger.Test("[TBG ORDER] complete exception: " + ex, showInGame: false);
+                return false;
+            }
+        }
+
+        /// <summary>Called every campaign tick by SubModule. Drives the pending travel for the dagger order.</summary>
+        public static void OnRealtimeTick()
+        {
+            if (!_pending)
+            {
+                return;
+            }
+
+            try
+            {
+                if (Campaign.Current == null || MobileParty.MainParty == null)
+                {
+                    _pending = false;
+                    return;
+                }
+
+                if (DateTime.UtcNow > _pendingDeadlineUtc)
+                {
+                    _pending = false;
+                    LastFailReason = "travel to dagger order town timed out";
+                    WriteReport("failed", "tick", null, LastFailReason);
+                    ForgeStatus.SetTest(CompleteDaggerOrderCommand, "BLOCKED", LastFailReason);
+                    DebugLogger.Test("[TBG ORDER] pending travel timed out", showInGame: false);
+                    return;
+                }
+
+                var party = MobileParty.MainParty;
+                var behavior = Campaign.Current.GetCampaignBehavior<CraftingCampaignBehavior>();
+                if (behavior == null)
+                {
+                    _pending = false;
+                    return;
+                }
+
+                var target = FindBestDaggerOrder(behavior, out _);
+                if (target == null)
+                {
+                    _pending = false;
+                    LastFailReason = "dagger order disappeared while traveling";
+                    WriteReport("failed", "tick", null, LastFailReason);
+                    return;
+                }
+
+                var settlement = target.Town.Settlement;
+                if (party.CurrentSettlement != null && party.CurrentSettlement == settlement)
+                {
+                    _pending = false;
+                    var ok = TryCraftAndDeliver(target, behavior, CompleteDaggerOrderCommand, out var detail);
+                    if (!ok)
+                    {
+                        LastFailReason = detail ?? "dagger order completion failed";
+                        WriteReport("failed", "tick", null, detail);
+                        ForgeStatus.SetTest(CompleteDaggerOrderCommand, "BLOCKED", LastFailReason);
+                        DebugLogger.Test("[TBG ORDER] complete failed after travel: " + LastFailReason, showInGame: false);
+                        return;
+                    }
+
+                    ForgeStatus.SetTest(CompleteDaggerOrderCommand, "PASS");
+                    return;
+                }
+
+                // Teleport lands the party at the settlement gate. Issue the native move-to-settlement
+                // from the gate so vanilla enters town, then complete on the next tick.
+                if (party.CurrentSettlement == null)
+                {
+                    var now = DateTime.UtcNow;
+                    if ((now - _lastGateAttemptUtc).TotalMilliseconds < 1500)
+                    {
+                        return;
+                    }
+
+                    _lastGateAttemptUtc = now;
+                    if (!AutoTravelService.HasActiveRoute || AutoTravelService.ActiveRouteDestination != settlement)
+                    {
+                        if (AutoTravelService.TryStartTravelToSettlement(settlement, CompleteDaggerOrderCommand, out var routeDetail, null))
+                        {
+                            CampaignClockResumeHelper.EnsureClockRunning(CompleteDaggerOrderCommand);
+                            try
+                            {
+                                Campaign.Current.TimeControlMode = CampaignTimeControlMode.UnstoppableFastForward;
+                            }
+                            catch
+                            {
+                            }
+
+                            DebugLogger.Test("[TBG ORDER] gate route issued to " + SafeSettlementName(settlement) + ": " + routeDetail, showInGame: false);
+                        }
+                    }
+                    else if (Campaign.Current.TimeControlMode == CampaignTimeControlMode.Stop)
+                    {
+                        CampaignClockResumeHelper.EnsureClockRunning(CompleteDaggerOrderCommand);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test("[TBG ORDER] tick exception: " + ex.Message, showInGame: false);
+            }
+        }
+
+        private static bool Block(string reason)
+        {
+            LastFailReason = reason;
+            ForgeStatus.SetTest(CompleteDaggerOrderCommand, "BLOCKED", reason);
+            DebugLogger.Test("[TBG ORDER] blocked: " + reason, showInGame: false);
+            InGameNotice.Blocked(ModDisplay.CompactLine("Crafting Orders", reason));
+            return false;
+        }
+
+        // ------------------------------------------------------------------
+        // Order discovery
+        // ------------------------------------------------------------------
+
+        private sealed class OrderRef
+        {
+            public Town Town { get; set; }
+            public CraftingOrder Order { get; set; }
+            public bool IsCustom { get; set; }
+            public string TemplateId { get; set; }
+            public string OwnerName { get; set; }
+            public string OwnerOccupation { get; set; }
+            public string TownName { get; set; }
+        }
+
+        private static OrderRef FindBestDaggerOrder(CraftingCampaignBehavior behavior, out string detail)
+        {
+            detail = null;
+            var all = EnumerateOrders(behavior, out detail);
+            var questOrder = GetQuestCurrentOrder();
+            if (questOrder != null)
+            {
+                foreach (var entry in all)
+                {
+                    if (entry.Order == questOrder)
+                    {
+                        return entry;
+                    }
+                }
+
+                // The quest holds the order but the dictionary did not contain it; still use it.
+                var owner = questOrder.OrderOwner;
+                var town = owner?.CurrentSettlement?.Town;
+                if (town != null)
+                {
+                    return new OrderRef
+                    {
+                        Town = town,
+                        Order = questOrder,
+                        IsCustom = true,
+                        TemplateId = ReadTemplateId(questOrder),
+                        OwnerName = SafeHeroName(owner),
+                        OwnerOccupation = SafeOccupation(owner),
+                        TownName = SafeSettlementName(town.Settlement)
+                    };
+                }
+            }
+
+            return all
+                .Where(e => string.Equals(e.TemplateId, DaggerTemplateId, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(e => e.IsCustom)
+                .ThenBy(e => e.TownName, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault();
+        }
+
+        private static List<OrderRef> EnumerateOrders(CraftingCampaignBehavior behavior, out string detail)
+        {
+            detail = null;
+            var list = new List<OrderRef>();
+            try
+            {
+                var ordersByTown = GetMember(behavior, "CraftingOrders") as IEnumerable;
+                if (ordersByTown == null)
+                {
+                    detail = "CraftingOrders not available";
+                    return list;
+                }
+
+                foreach (var townEntry in ordersByTown)
+                {
+                    var town = GetMember(townEntry, "Key") as Town;
+                    var slots = GetMember(townEntry, "Value");
+                    if (town == null || slots == null)
+                    {
+                        continue;
+                    }
+
+                    var townOrders = new List<Tuple<CraftingOrder, bool>>();
+                    var slotArray = GetMember(slots, "Slots") as IEnumerable;
+                    if (slotArray != null)
+                    {
+                        foreach (var slotOrder in slotArray)
+                        {
+                            if (slotOrder is CraftingOrder order)
+                            {
+                                townOrders.Add(Tuple.Create(order, false));
+                            }
+                        }
+                    }
+
+                    var customOrders = GetMember(slots, "CustomOrders") as IEnumerable;
+                    if (customOrders != null)
+                    {
+                        foreach (var customOrder in customOrders)
+                        {
+                            if (customOrder is CraftingOrder order)
+                            {
+                                townOrders.Add(Tuple.Create(order, true));
+                            }
+                        }
+                    }
+
+                    foreach (var pair in townOrders)
+                    {
+                        try
+                        {
+                            var order = pair.Item1;
+                            var owner = order.OrderOwner;
+                            list.Add(new OrderRef
+                            {
+                                Town = town,
+                                Order = order,
+                                IsCustom = pair.Item2,
+                                TemplateId = ReadTemplateId(order),
+                                OwnerName = SafeHeroName(owner),
+                                OwnerOccupation = SafeOccupation(owner),
+                                TownName = SafeSettlementName(town.Settlement)
+                            });
+                        }
+                        catch
+                        {
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                detail = ex.Message;
+            }
+
+            detail = detail ?? ("orders=" + list.Count);
+            return list;
+        }
+
+        private static string ReadTemplateId(CraftingOrder order)
+        {
+            try
+            {
+                var template = order?.WeaponDesignTemplate?.Template
+                    ?? order?.PreCraftedWeaponDesignItem?.WeaponDesign?.Template;
+                return template?.StringId ?? template?.TemplateName?.ToString() ?? string.Empty;
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Quest state
+        // ------------------------------------------------------------------
+
+        private sealed class QuestInfo
+        {
+            public object Quest { get; set; }
+            public string Title { get; set; }
+            public string GiverName { get; set; }
+            public int Requested { get; set; }
+            public int Completed { get; set; }
+            public bool Ongoing { get; set; }
+            public CraftingOrder CurrentOrder { get; set; }
+        }
+
+        private static QuestInfo FindDaggerQuest()
+        {
+            try
+            {
+                var questManager = Campaign.Current?.QuestManager;
+                var quests = GetMember(questManager, "Quests") as IEnumerable;
+                if (quests == null)
+                {
+                    return null;
+                }
+
+                foreach (var quest in quests)
+                {
+                    if (quest == null)
+                    {
+                        continue;
+                    }
+
+                    var typeName = quest.GetType().FullName ?? string.Empty;
+                    if (typeName.IndexOf("GangLeaderNeedsSpecialWeapons", StringComparison.OrdinalIgnoreCase) < 0)
+                    {
+                        continue;
+                    }
+
+                    var giver = GetMember(quest, "QuestGiver") as Hero ?? GetMember(quest, "_questGiver") as Hero;
+                    return new QuestInfo
+                    {
+                        Quest = quest,
+                        Title = (GetMember(quest, "Title") ?? GetMember(quest, "QuestTitle"))?.ToString() ?? "Special Weapon Order",
+                        GiverName = SafeHeroName(giver),
+                        Requested = ReadInt(GetMember(quest, "_numberOfDaggersRequested")),
+                        Completed = ReadInt(GetMember(quest, "_completedCraftingOrders")),
+                        Ongoing = ReadBool(GetMember(quest, "IsOngoing")),
+                        CurrentOrder = GetMember(quest, "_currentCraftingOrder") as CraftingOrder
+                    };
+                }
+            }
+            catch
+            {
+            }
+
+            return null;
+        }
+
+        private static CraftingOrder GetQuestCurrentOrder()
+        {
+            return FindDaggerQuest()?.CurrentOrder;
+        }
+
+        // ------------------------------------------------------------------
+        // Travel to the order town (teleport first, auto travel fallback)
+        // ------------------------------------------------------------------
+
+        private static bool TryStartTravelToOrderTown(OrderRef target, out string detail)
+        {
+            detail = null;
+            var settlement = target?.Town?.Settlement;
+            if (settlement == null)
+            {
+                detail = "order town unavailable";
+                return false;
+            }
+
+            var party = MobileParty.MainParty;
+            if (party == null)
+            {
+                detail = "main party unavailable";
+                return false;
+            }
+
+            if (party.CurrentSettlement != null)
+            {
+                var steps = new List<AssistiveTravelStep>();
+                SettlementLeaveHelper.TryLeaveTown(steps, out _, out _, out _);
+                GameSessionState.Refresh();
+            }
+
+            var teleported = false;
+            string teleportDetail = null;
+            try
+            {
+                teleported = TeleportService.TryTeleportTo(settlement.StringId, out teleportDetail);
+            }
+            catch (Exception ex)
+            {
+                teleportDetail = ex.Message;
+            }
+
+            if (teleported)
+            {
+                detail = "teleport to " + SafeSettlementName(settlement) + ": " + (teleportDetail ?? "ok");
+                DebugLogger.Test("[TBG ORDER] travel teleport: " + detail, showInGame: false);
+                return true;
+            }
+
+            if (!AutoTravelService.TryStartTravelToSettlement(settlement, CompleteDaggerOrderCommand, out detail, null))
+            {
+                detail = "teleport=" + (teleportDetail ?? "blocked") + "; auto=" + (detail ?? AutoTravelService.LastFailReason ?? "unknown");
+                return false;
+            }
+
+            CampaignClockResumeHelper.EnsureClockRunning(CompleteDaggerOrderCommand);
+            try
+            {
+                Campaign.Current.TimeControlMode = CampaignTimeControlMode.UnstoppableFastForward;
+            }
+            catch
+            {
+            }
+
+            return true;
+        }
+
+        // ------------------------------------------------------------------
+        // Design search + crafting + delivery
+        // ------------------------------------------------------------------
+
+        private sealed class EvalResult
+        {
+            public bool Ok { get; set; }
+            public float Margin { get; set; }
+            public float CraftedSum { get; set; }
+            public float RequiredSum { get; set; }
+            public bool SwingOk { get; set; }
+            public bool ThrustOk { get; set; }
+        }
+
+        private sealed class DesignChoice
+        {
+            public WeaponDesign Design { get; set; }
+            public EvalResult Eval { get; set; }
+            public int[] Scales { get; set; }
+            public string[] PieceIds { get; set; }
+            public string[] PieceNames { get; set; }
+            public int Difficulty { get; set; }
+            public int PreviewValue { get; set; }
+            public int CombosTried { get; set; }
+            public List<string> UnlockedPieces { get; set; } = new List<string>();
+            public List<string> MissingPieces { get; set; } = new List<string>();
+        }
+
+        private static bool TryCraftAndDeliver(OrderRef target, CraftingCampaignBehavior behavior, string source, out string detail)
+        {
+            detail = null;
+            var order = target?.Order;
+            var town = target?.Town;
+            var template = order?.WeaponDesignTemplate?.Template
+                ?? order?.PreCraftedWeaponDesignItem?.WeaponDesign?.Template;
+            if (order == null || town == null || template == null)
+            {
+                detail = "order or template unavailable";
+                return false;
+            }
+
+            // 1) Pick the smith: highest smithing skill among party heroes who can take this order
+            //    and still have stamina above the lock.
+            var heroes = CompanionSmithingQueueService.GetSmithyAvailableHeroes()
+                .Where(h => h != null)
+                .OrderByDescending(SafeCraftingSkill)
+                .ToList();
+            Hero hero = null;
+            var heroNotes = new List<string>();
+            foreach (var candidate in heroes)
+            {
+                var skill = SafeCraftingSkill(candidate);
+                int stamina;
+                int maxStamina;
+                if (!(SmithingStaminaReader.TryPeekStamina(candidate, out stamina, out maxStamina, out _)
+                    || SmithingStaminaReader.TryReadStamina(candidate, out stamina, out maxStamina)))
+                {
+                    heroNotes.Add(SafeHeroName(candidate) + ":stamina_unknown");
+                    continue;
+                }
+
+                if (stamina <= 10)
+                {
+                    heroNotes.Add(SafeHeroName(candidate) + ":stamina=" + stamina);
+                    continue;
+                }
+
+                bool available;
+                try
+                {
+                    available = order.IsOrderAvailableForHero(candidate);
+                }
+                catch
+                {
+                    available = true;
+                }
+
+                if (!available)
+                {
+                    heroNotes.Add(SafeHeroName(candidate) + ":skill=" + skill + "_too_low_for_order");
+                    continue;
+                }
+
+                hero = candidate;
+                break;
+            }
+
+            if (hero == null)
+            {
+                detail = "no smith can take the order (" + string.Join(", ", heroNotes) + ")";
+                return false;
+            }
+
+            // 2) Search the best unlocked design + slider scales for the order.
+            var choice = FindBestDesign(order, template, behavior, hero, out var designDetail);
+            if (choice == null)
+            {
+                detail = designDetail ?? "no valid dagger design found";
+                return false;
+            }
+
+            if (!choice.Eval.Ok)
+            {
+                detail = "no unlocked dagger design satisfies the client yet (best margin=" +
+                    choice.Eval.Margin.ToString("0.##", CultureInfo.InvariantCulture) + "; " + designDetail + ")";
+                return false;
+            }
+
+            // 3) Check materials and stamina for the chosen design.
+            var smithingModel = Campaign.Current.Models?.SmithingModel;
+            if (smithingModel == null)
+            {
+                detail = "SmithingModel unavailable";
+                return false;
+            }
+
+            var costs = smithingModel.GetSmithingCostsForWeaponDesign(choice.Design);
+            var roster = MobileParty.MainParty?.ItemRoster;
+            if (costs != null && roster != null)
+            {
+                var limit = Math.Min(costs.Length, (int)CraftingMaterials.NumCraftingMats);
+                for (var i = 0; i < limit; i++)
+                {
+                    if (costs[i] >= 0)
+                    {
+                        continue;
+                    }
+
+                    var material = smithingModel.GetCraftingMaterialItem((CraftingMaterials)i);
+                    if (material == null)
+                    {
+                        continue;
+                    }
+
+                    var have = roster.GetItemNumber(material);
+                    if (have + costs[i] < 0)
+                    {
+                        detail = "not enough " + (material.Name?.ToString() ?? material.StringId) + " (need " + (-costs[i]) + ", have " + have + ")";
+                        return false;
+                    }
+                }
+            }
+
+            var preview = BuildPreviewItem(choice.Design, template, heroCulture(hero));
+            if (preview != null)
+            {
+                var energy = smithingModel.GetEnergyCostForSmithing(preview, hero);
+                var staminaNow = behavior.GetHeroCraftingStamina(hero);
+                if (staminaNow < energy)
+                {
+                    detail = SafeHeroName(hero) + " has " + staminaNow + " stamina; crafting needs " + energy;
+                    return false;
+                }
+            }
+
+            // 4) Craft through the native crafting-order path so the item-authorship postfix,
+            //    stamina, material and XP rules all run as in the vanilla smithy.
+            var itemName = new TextObject("{=uZhHh7pm}Crafted {CURR_TEMPLATE_NAME}");
+            itemName.SetTextVariable("CURR_TEMPLATE_NAME", template.TemplateName);
+            var logic = CreateCraftingLogic(template, choice.Design, heroCulture(hero), itemName);
+            if (logic == null)
+            {
+                detail = "cannot create crafting logic";
+                return false;
+            }
+
+            var modifier = smithingModel.GetCraftedWeaponModifier(choice.Design, hero);
+            behavior.SetCurrentItemModifier(modifier);
+
+            var craftingState = new CraftingState();
+            craftingState.InitializeLogic(logic);
+            var manager = GameStateManager.Current ?? Game.Current?.GameStateManager;
+            var statesField = typeof(GameStateManager).GetField("_gameStates", BindingFlags.Instance | BindingFlags.NonPublic);
+            var states = statesField?.GetValue(manager) as IList;
+            if (states == null)
+            {
+                detail = "GameStateManager state list unavailable";
+                return false;
+            }
+
+            ItemObject crafted = null;
+            states.Add(craftingState);
+            try
+            {
+                crafted = behavior.CreateCraftedWeaponInCraftingOrderMode(hero, order, choice.Design);
+            }
+            catch (Exception ex)
+            {
+                detail = "crafting failed: " + (ex.InnerException?.Message ?? ex.Message);
+                return false;
+            }
+            finally
+            {
+                states.Remove(craftingState);
+            }
+
+            if (crafted == null)
+            {
+                detail = "crafting returned no item";
+                return false;
+            }
+
+            // 5) Evaluate the client's verdict and deliver through the native CompleteOrder call.
+            bool isSucceed;
+            TextObject remark;
+            TextObject result;
+            int finalReward;
+            behavior.GetOrderResult(order, crafted, out isSucceed, out remark, out result, out finalReward);
+            var completedUtc = DateTime.UtcNow.ToString("o");
+            var orderOwnerName = SafeHeroName(order.OrderOwner);
+            var orderTitle = crafted.Name?.ToString() ?? "crafted weapon";
+
+            behavior.CompleteOrder(town, order, crafted, hero);
+
+            detail =
+                "crafted " + orderTitle + " for " + orderOwnerName +
+                "; pieces=" + string.Join("/", choice.PieceNames) +
+                "; scales=" + string.Join("/", choice.Scales) +
+                "; margin=" + choice.Eval.Margin.ToString("0.##", CultureInfo.InvariantCulture) +
+                "; satisfied=" + isSucceed +
+                "; reward=" + finalReward +
+                "; smith=" + SafeHeroName(hero) + " (Smithing " + SafeCraftingSkill(hero) + ")";
+
+            DebugLogger.Test("[TBG ORDER] complete: " + detail, showInGame: false);
+            WriteReport("completed", source, new DeliveryRecord
+            {
+                AtUtc = completedUtc,
+                Town = SafeSettlementName(town.Settlement),
+                Client = orderOwnerName,
+                Occupation = target.OwnerOccupation,
+                IsCustom = target.IsCustom,
+                Title = orderTitle,
+                Smith = SafeHeroName(hero),
+                SmithLevel = SafeCraftingSkill(hero),
+                Pieces = string.Join("/", choice.PieceNames),
+                Scales = string.Join("/", choice.Scales),
+                CraftedSum = choice.Eval.CraftedSum,
+                RequiredSum = choice.Eval.RequiredSum,
+                Margin = choice.Eval.Margin,
+                Satisfied = isSucceed,
+                ResultText = result?.ToString(),
+                Remark = remark?.ToString(),
+                Reward = finalReward,
+                Difficulty = choice.Difficulty,
+                CombosTried = choice.CombosTried
+            }, detail);
+
+            InGameNotice.Success(
+                ModDisplay.CompactLine(
+                    "Crafting Orders",
+                    (isSucceed ? "client satisfied: " : "delivered: ") + orderTitle + " for " + orderOwnerName + " (+" + finalReward + " gold)"));
+            return true;
+        }
+
+        private static BasicCultureObject heroCulture(Hero hero)
+        {
+            try
+            {
+                return Settlement.CurrentSettlement?.Culture ?? hero?.Culture ?? Hero.MainHero?.Culture;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static Crafting CreateCraftingLogic(CraftingTemplate template, WeaponDesign design, BasicCultureObject culture, TextObject name)
+        {
+            try
+            {
+                var logic = new Crafting(template, culture, name);
+                logic.Init();
+                var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+                var designProp = typeof(Crafting).GetProperty("CurrentWeaponDesign", flags);
+                designProp?.SetValue(logic, design);
+                var groupProp = typeof(Crafting).GetProperty("CurrentItemModifierGroup", flags);
+                groupProp?.SetValue(logic, template.ItemModifierGroup);
+                logic.ReIndex(true);
+                return logic;
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test("[TBG ORDER] CreateCraftingLogic failed: " + ex.Message, showInGame: false);
+                return null;
+            }
+        }
+
+        private static ItemObject BuildPreviewItem(WeaponDesign design, CraftingTemplate template, BasicCultureObject culture)
+        {
+            try
+            {
+                ItemObject item = null;
+                var name = new TextObject("{=uZhHh7pm}Crafted {CURR_TEMPLATE_NAME}");
+                name.SetTextVariable("CURR_TEMPLATE_NAME", template.TemplateName);
+                Crafting.GenerateItem(design, name, culture, template.ItemModifierGroup, ref item, null);
+                return item;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static EvalResult EvaluateDesign(CraftingOrder order, CraftingTemplate template, BasicCultureObject culture, WeaponDesignElement[] elements, out ItemObject preview)
+        {
+            preview = null;
+            try
+            {
+                var name = new TextObject("{=uZhHh7pm}Crafted {CURR_TEMPLATE_NAME}");
+                name.SetTextVariable("CURR_TEMPLATE_NAME", template.TemplateName);
+                var clones = new WeaponDesignElement[elements.Length];
+                for (var i = 0; i < elements.Length; i++)
+                {
+                    clones[i] = elements[i]?.GetCopy() ?? WeaponDesignElement.GetInvalidPieceForType((CraftingPiece.PieceTypes)i);
+                }
+
+                var design = new WeaponDesign(template, name, clones, template.StringId + "_eval");
+                preview = BuildPreviewItem(design, template, culture);
+                if (preview == null)
+                {
+                    return new EvalResult { Ok = false, Margin = -99999f };
+                }
+
+                order.CheckForBonusesAndPenalties(preview, null, out var craftedSum, out var requiredSum, out var thrustOk, out var swingOk);
+                var ok = craftedSum >= requiredSum && thrustOk && swingOk;
+                return new EvalResult
+                {
+                    Ok = ok,
+                    Margin = craftedSum - requiredSum,
+                    CraftedSum = craftedSum,
+                    RequiredSum = requiredSum,
+                    SwingOk = swingOk,
+                    ThrustOk = thrustOk
+                };
+            }
+            catch
+            {
+                return new EvalResult { Ok = false, Margin = -99999f };
+            }
+        }
+
+        private static float Score(EvalResult eval)
+        {
+            if (eval == null)
+            {
+                return -99999f;
+            }
+
+            return (eval.Ok ? 100000f : 0f) + eval.Margin;
+        }
+
+        private static DesignChoice FindBestDesign(CraftingOrder order, CraftingTemplate template, CraftingCampaignBehavior behavior, Hero hero, out string detail)
+        {
+            detail = null;
+            var culture = heroCulture(hero);
+            var name = new TextObject("{=uZhHh7pm}Crafted {CURR_TEMPLATE_NAME}");
+            name.SetTextVariable("CURR_TEMPLATE_NAME", template.TemplateName);
+
+            var pieceTypes = new List<CraftingPiece.PieceTypes>();
+            if (template.BuildOrders != null)
+            {
+                foreach (var buildOrder in template.BuildOrders)
+                {
+                    if (!pieceTypes.Contains(buildOrder.PieceType))
+                    {
+                        pieceTypes.Add(buildOrder.PieceType);
+                    }
+                }
+            }
+
+            if (pieceTypes.Count == 0)
+            {
+                detail = "template has no build orders";
+                return null;
+            }
+
+            var choice = new DesignChoice();
+            var slotCandidates = new List<List<CraftingPiece>>();
+            var slotTypeIndexes = new List<int>();
+            var unlockedAll = new List<string>();
+            var missingAll = new List<string>();
+
+            foreach (var pieceType in pieceTypes)
+            {
+                slotTypeIndexes.Add((int)pieceType);
+                var candidates = new List<CraftingPiece>();
+                var unlocked = new List<CraftingPiece>();
+                foreach (var piece in template.Pieces)
+                {
+                    if (piece == null || !piece.IsValid || piece.PieceType != pieceType || piece.IsHiddenOnDesigner)
+                    {
+                        continue;
+                    }
+
+                    bool isOpened;
+                    try
+                    {
+                        isOpened = behavior.IsOpened(piece, template);
+                    }
+                    catch
+                    {
+                        isOpened = piece.IsGivenByDefault;
+                    }
+
+                    if (isOpened)
+                    {
+                        unlocked.Add(piece);
+                    }
+                    else
+                    {
+                        missingAll.Add(piece.Name?.ToString() ?? piece.StringId);
+                    }
+                }
+
+                if (unlocked.Count == 0)
+                {
+                    detail = "no unlocked piece for slot " + pieceType + "; locked=" + string.Join(",", missingAll);
+                    choice.MissingPieces = missingAll;
+                    return null;
+                }
+
+                // Rank pieces: higher tier first, then higher total stat bonuses, then the
+                // order template's reference piece, then name for deterministic output.
+                var reference = order.WeaponDesignTemplate?.UsedPieces?.FirstOrDefault(e => e != null && e.CraftingPiece != null && e.CraftingPiece.PieceType == pieceType)?.CraftingPiece;
+                candidates = unlocked
+                    .OrderByDescending(p => p == reference ? 1 : 0)
+                    .ThenByDescending(p => p.PieceTier)
+                    .ThenByDescending(p => (long)p.SwingDamageBonus + p.ThrustDamageBonus + p.SwingSpeedBonus + p.ThrustSpeedBonus + p.HandlingBonus + p.AccuracyBonus)
+                    .ThenBy(p => p.StringId, StringComparer.Ordinal)
+                    .Take(MaxPiecesPerSlot)
+                    .ToList();
+
+                slotCandidates.Add(candidates);
+                unlockedAll.AddRange(unlocked.Select(p => (p.Name?.ToString() ?? p.StringId) + "(tier " + p.PieceTier + ")"));
+                choice.UnlockedPieces = unlockedAll.Distinct().ToList();
+                choice.MissingPieces = missingAll.Distinct().ToList();
+            }
+
+            // Enumerate piece combinations (bounded) and evaluate each at scale 100.
+            var bestElements = (WeaponDesignElement[])null;
+            var bestEval = (EvalResult)null;
+            var bestPieceList = (CraftingPiece[])null;
+            var combosTried = 0;
+            var indexes = new int[slotCandidates.Count];
+
+            while (combosTried < MaxCombos)
+            {
+                var elements = new WeaponDesignElement[4];
+                for (var s = 0; s < 4; s++)
+                {
+                    elements[s] = WeaponDesignElement.GetInvalidPieceForType((CraftingPiece.PieceTypes)s);
+                }
+
+                var pieces = new CraftingPiece[slotCandidates.Count];
+                for (var s = 0; s < slotCandidates.Count; s++)
+                {
+                    var piece = slotCandidates[s][indexes[s]];
+                    pieces[s] = piece;
+                    elements[slotTypeIndexes[s]] = WeaponDesignElement.CreateUsablePiece(piece, 100);
+                }
+
+                combosTried++;
+                var eval = EvaluateDesign(order, template, culture, elements, out _);
+                if (bestEval == null || Score(eval) > Score(bestEval))
+                {
+                    bestEval = eval;
+                    bestElements = elements;
+                    bestPieceList = pieces;
+                }
+
+                var inc = slotCandidates.Count - 1;
+                while (inc >= 0)
+                {
+                    indexes[inc]++;
+                    if (indexes[inc] < slotCandidates[inc].Count)
+                    {
+                        break;
+                    }
+
+                    indexes[inc] = 0;
+                    inc--;
+                }
+
+                if (inc < 0)
+                {
+                    break;
+                }
+            }
+
+            if (bestElements == null || bestEval == null)
+            {
+                detail = "design evaluation failed";
+                return null;
+            }
+
+            // Tune the sliders (piece scales) with coordinate ascent inside the safe slider range.
+            var scales = new int[4];
+            for (var s = 0; s < 4; s++)
+            {
+                scales[s] = bestElements[s] != null && bestElements[s].IsValid ? 100 : 0;
+            }
+
+            var scaleValues = new List<int>();
+            for (var p = MinScalePercent; p <= MaxScalePercent; p += ScaleStep)
+            {
+                scaleValues.Add(p);
+            }
+
+            if (!scaleValues.Contains(100))
+            {
+                scaleValues.Add(100);
+            }
+
+            for (var pass = 0; pass < 2; pass++)
+            {
+                var improved = false;
+                foreach (var slot in slotTypeIndexes)
+                {
+                    var original = scales[slot];
+                    var localBest = original;
+                    var localScore = Score(bestEval);
+                    foreach (var p in scaleValues)
+                    {
+                        if (p == original)
+                        {
+                            continue;
+                        }
+
+                        var trial = (WeaponDesignElement[])bestElements.Clone();
+                        trial[slot] = WeaponDesignElement.CreateUsablePiece(bestElements[slot].CraftingPiece, p);
+                        var eval = EvaluateDesign(order, template, culture, trial, out _);
+                        var score = Score(eval);
+                        if (score > localScore + 0.0001f)
+                        {
+                            localScore = score;
+                            localBest = p;
+                            bestEval = eval;
+                            improved = true;
+                        }
+                    }
+
+                    if (localBest != original)
+                    {
+                        scales[slot] = localBest;
+                        var updated = (WeaponDesignElement[])bestElements.Clone();
+                        updated[slot] = WeaponDesignElement.CreateUsablePiece(bestElements[slot].CraftingPiece, localBest);
+                        bestElements = updated;
+                    }
+                }
+
+                if (!improved)
+                {
+                    break;
+                }
+            }
+
+            // Final design with the tuned scales.
+            var finalElements = new WeaponDesignElement[4];
+            for (var s = 0; s < 4; s++)
+            {
+                var element = bestElements[s];
+                if (element == null || !element.IsValid)
+                {
+                    finalElements[s] = WeaponDesignElement.GetInvalidPieceForType((CraftingPiece.PieceTypes)s);
+                }
+                else
+                {
+                    finalElements[s] = WeaponDesignElement.CreateUsablePiece(element.CraftingPiece, scales[s] > 0 ? scales[s] : 100);
+                }
+            }
+
+            var finalDesign = new WeaponDesign(template, name, finalElements, template.StringId + "_order");
+            var finalEval = EvaluateDesign(order, template, culture, finalElements, out var finalPreview);
+            var difficulty = 0;
+            try
+            {
+                difficulty = Campaign.Current.Models.SmithingModel.CalculateWeaponDesignDifficulty(finalDesign);
+            }
+            catch
+            {
+            }
+
+            choice.Design = finalDesign;
+            choice.Eval = finalEval;
+            choice.Scales = slotTypeIndexes.Select(i => scales[i] > 0 ? scales[i] : 100).ToArray();
+            choice.PieceIds = bestPieceList.Select(p => p.StringId ?? string.Empty).ToArray();
+            choice.PieceNames = bestPieceList.Select(p => p.Name?.ToString() ?? p.StringId ?? string.Empty).ToArray();
+            choice.Difficulty = difficulty;
+            choice.PreviewValue = finalPreview?.Value ?? 0;
+            choice.CombosTried = combosTried;
+            detail =
+                "combos=" + combosTried + "; pieces=" + string.Join("/", choice.PieceIds) +
+                "; scales=" + string.Join("/", choice.Scales) +
+                "; margin=" + finalEval.Margin.ToString("0.##", CultureInfo.InvariantCulture) +
+                "; satisfied=" + finalEval.Ok +
+                "; unlocked=[" + string.Join(",", choice.UnlockedPieces) + "]" +
+                "; locked=[" + string.Join(",", choice.MissingPieces) + "]";
+            return choice;
+        }
+
+        // ------------------------------------------------------------------
+        // Report
+        // ------------------------------------------------------------------
+
+        private sealed class DeliveryRecord
+        {
+            public string AtUtc { get; set; }
+            public string Town { get; set; }
+            public string Client { get; set; }
+            public string Occupation { get; set; }
+            public bool IsCustom { get; set; }
+            public string Title { get; set; }
+            public string Smith { get; set; }
+            public int SmithLevel { get; set; }
+            public string Pieces { get; set; }
+            public string Scales { get; set; }
+            public float CraftedSum { get; set; }
+            public float RequiredSum { get; set; }
+            public float Margin { get; set; }
+            public bool Satisfied { get; set; }
+            public string ResultText { get; set; }
+            public string Remark { get; set; }
+            public int Reward { get; set; }
+            public int Difficulty { get; set; }
+            public int CombosTried { get; set; }
+        }
+
+        private static readonly List<DeliveryRecord> Deliveries = new List<DeliveryRecord>();
+
+        private static void WriteReport(string mode, string source, DeliveryRecord delivery, string detail)
+        {
+            try
+            {
+                if (delivery != null)
+                {
+                    Deliveries.Add(delivery);
+                }
+
+                var behavior = Campaign.Current?.GetCampaignBehavior<CraftingCampaignBehavior>();
+                var orders = behavior != null ? EnumerateOrders(behavior, out _) : new List<OrderRef>();
+                var quest = FindDaggerQuest();
+
+                var sb = new StringBuilder();
+                sb.AppendLine("{");
+                sb.AppendLine("  \"schema\": \"tbg.crafting-orders/v1\",");
+                sb.AppendLine("  \"generatedUtc\": " + J(DateTime.UtcNow.ToString("o")) + ",");
+                sb.AppendLine("  \"mode\": " + J(mode) + ",");
+                sb.AppendLine("  \"source\": " + J(source) + ",");
+                sb.AppendLine("  \"detail\": " + J(detail) + ",");
+                sb.AppendLine("  \"pending\": " + B(_pending) + ",");
+                sb.AppendLine("  \"reportFile\": " + J(ReportFileName) + ",");
+                sb.AppendLine("  \"daggerMission\": {");
+                if (quest != null)
+                {
+                    var giver = GetMember(quest.Quest, "QuestGiver") as Hero ?? GetMember(quest.Quest, "_questGiver") as Hero;
+                    sb.AppendLine("    \"active\": " + B(quest.Ongoing) + ",");
+                    sb.AppendLine("    \"title\": " + J(quest.Title) + ",");
+                    sb.AppendLine("    \"questGiver\": " + J(quest.GiverName) + ",");
+                    sb.AppendLine("    \"questGiverTown\": " + J(SafeSettlementName(giver?.CurrentSettlement)) + ",");
+                    sb.AppendLine("    \"daggersRequested\": " + quest.Requested + ",");
+                    sb.AppendLine("    \"daggersCompleted\": " + quest.Completed + ",");
+                    sb.AppendLine("    \"awaitingReturn\": " + B(quest.Ongoing && quest.CurrentOrder == null && quest.Completed >= quest.Requested) + ",");
+                    sb.AppendLine("    \"currentOrderTemplate\": " + J(quest.CurrentOrder != null ? ReadTemplateId(quest.CurrentOrder) : null));
+                }
+                else
+                {
+                    sb.AppendLine("    \"active\": false,");
+                    sb.AppendLine("    \"title\": \"Special Weapon Order\",");
+                    sb.AppendLine("    \"note\": \"no gang leader special weapon order quest is active\"");
+                }
+
+                sb.AppendLine("  },");
+                sb.AppendLine("  \"heroes\": [");
+                var heroes = CompanionSmithingQueueService.GetSmithyAvailableHeroes()
+                    .Where(h => h != null)
+                    .OrderByDescending(SafeCraftingSkill)
+                    .ToList();
+                for (var i = 0; i < heroes.Count; i++)
+                {
+                    var hero = heroes[i];
+                    int stamina = 0;
+                    int maxStamina = 0;
+                    SmithingStaminaReader.TryPeekStamina(hero, out stamina, out maxStamina, out _);
+                    sb.AppendLine(
+                        "    { \"name\": " + J(SafeHeroName(hero)) +
+                        ", \"craftingSkill\": " + SafeCraftingSkill(hero) +
+                        ", \"stamina\": " + stamina +
+                        ", \"maxStamina\": " + maxStamina +
+                        ", \"isMainHero\": " + B(hero == Hero.MainHero) + " }" + (i < heroes.Count - 1 ? "," : string.Empty));
+                }
+
+                sb.AppendLine("  ],");
+                sb.AppendLine("  \"orders\": [");
+                for (var i = 0; i < orders.Count; i++)
+                {
+                    var entry = orders[i];
+                    var order = entry.Order;
+                    sb.AppendLine("    {");
+                    sb.AppendLine("      \"town\": " + J(entry.TownName) + ",");
+                    sb.AppendLine("      \"template\": " + J(entry.TemplateId) + ",");
+                    sb.AppendLine("      \"owner\": " + J(entry.OwnerName) + ",");
+                    sb.AppendLine("      \"occupation\": " + J(entry.OwnerOccupation) + ",");
+                    sb.AppendLine("      \"isCustomQuestOrder\": " + B(entry.IsCustom) + ",");
+                    sb.AppendLine("      \"difficultyLevel\": " + ReadInt(GetMember(order, "DifficultyLevel")) + ",");
+                    sb.AppendLine("      \"orderDifficulty\": " + F(ReadFloat(GetMember(order, "OrderDifficulty"))) + ",");
+                    sb.AppendLine("      \"baseGoldReward\": " + ReadInt(GetMember(order, "BaseGoldReward")) + ",");
+                    sb.AppendLine("      \"requiredStats\": {");
+                    try
+                    {
+                        var required = order.PreCraftedWeaponDesignItem;
+                        if (required != null)
+                        {
+                            var stats = order.GetStatDataForItem(required, out _);
+                            for (var s = 0; s < stats.Count; s++)
+                            {
+                                var stat = stats[s];
+                                sb.AppendLine(
+                                    "        " + J(stat.Type.ToString()) + ": { \"required\": " + F(stat.CurValue) + ", \"max\": " + F(stat.MaxValue) + " }" +
+                                    (s < stats.Count - 1 ? "," : string.Empty));
+                            }
+                        }
+                    }
+                    catch
+                    {
+                    }
+
+                    sb.AppendLine("      },");
+                    sb.AppendLine("      \"referencePieces\": " + J(DescribeDesign(order.WeaponDesignTemplate)));
+                    sb.AppendLine(i < orders.Count - 1 ? "    }," : "    }");
+                }
+
+                sb.AppendLine("  ],");
+                sb.AppendLine("  \"deliveries\": [");
+                for (var i = 0; i < Deliveries.Count; i++)
+                {
+                    var d = Deliveries[i];
+                    sb.AppendLine("    {");
+                    sb.AppendLine("      \"atUtc\": " + J(d.AtUtc) + ",");
+                    sb.AppendLine("      \"town\": " + J(d.Town) + ",");
+                    sb.AppendLine("      \"client\": " + J(d.Client) + ",");
+                    sb.AppendLine("      \"occupation\": " + J(d.Occupation) + ",");
+                    sb.AppendLine("      \"isCustomQuestOrder\": " + B(d.IsCustom) + ",");
+                    sb.AppendLine("      \"title\": " + J(d.Title) + ",");
+                    sb.AppendLine("      \"smith\": " + J(d.Smith) + ",");
+                    sb.AppendLine("      \"smithLevel\": " + d.SmithLevel + ",");
+                    sb.AppendLine("      \"pieces\": " + J(d.Pieces) + ",");
+                    sb.AppendLine("      \"scales\": " + J(d.Scales) + ",");
+                    sb.AppendLine("      \"craftedStatsSum\": " + F(d.CraftedSum) + ",");
+                    sb.AppendLine("      \"requiredStatsSum\": " + F(d.RequiredSum) + ",");
+                    sb.AppendLine("      \"margin\": " + F(d.Margin) + ",");
+                    sb.AppendLine("      \"satisfied\": " + B(d.Satisfied) + ",");
+                    sb.AppendLine("      \"resultText\": " + J(d.ResultText) + ",");
+                    sb.AppendLine("      \"remark\": " + J(d.Remark) + ",");
+                    sb.AppendLine("      \"rewardGold\": " + d.Reward + ",");
+                    sb.AppendLine("      \"difficulty\": " + d.Difficulty + ",");
+                    sb.AppendLine("      \"combosTried\": " + d.CombosTried);
+                    sb.AppendLine(i < Deliveries.Count - 1 ? "    }," : "    }");
+                }
+
+                sb.AppendLine("  ]");
+                sb.AppendLine("}");
+                File.WriteAllText(ReportPath, sb.ToString(), new UTF8Encoding(false));
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test("[TBG ORDER] report write failed: " + ex.Message, showInGame: false);
+            }
+        }
+
+        private static string DescribeDesign(WeaponDesign design)
+        {
+            if (design == null || design.UsedPieces == null)
+            {
+                return string.Empty;
+            }
+
+            var parts = new List<string>();
+            foreach (var element in design.UsedPieces)
+            {
+                if (element == null || !element.IsValid || element.CraftingPiece == null)
+                {
+                    continue;
+                }
+
+                parts.Add((element.CraftingPiece.Name?.ToString() ?? element.CraftingPiece.StringId) +
+                    " [" + element.CraftingPiece.StringId + ", tier " + element.CraftingPiece.PieceTier + ", scale " + element.ScalePercentage + "]");
+            }
+
+            return string.Join("; ", parts);
+        }
+
+        // ------------------------------------------------------------------
+        // Helpers
+        // ------------------------------------------------------------------
+
+        private static int SafeCraftingSkill(Hero hero)
+        {
+            try
+            {
+                return hero != null ? hero.GetSkillValue(DefaultSkills.Crafting) : 0;
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
+        private static string SafeHeroName(Hero hero)
+        {
+            try
+            {
+                var name = hero?.Name?.ToString();
+                return string.IsNullOrWhiteSpace(name) ? (hero?.StringId ?? "unknown") : name;
+            }
+            catch
+            {
+                return "unknown";
+            }
+        }
+
+        private static string SafeOccupation(Hero hero)
+        {
+            try
+            {
+                return hero?.Occupation.ToString() ?? "Unknown";
+            }
+            catch
+            {
+                return "Unknown";
+            }
+        }
+
+        private static string SafeSettlementName(Settlement settlement)
+        {
+            try
+            {
+                return settlement?.Name?.ToString() ?? settlement?.StringId ?? string.Empty;
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+
+        private static object GetMember(object target, string name)
+        {
+            if (target == null || string.IsNullOrEmpty(name))
+            {
+                return null;
+            }
+
+            try
+            {
+                var type = target.GetType();
+                var property = type.GetProperty(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (property != null && property.GetIndexParameters().Length == 0)
+                {
+                    return property.GetValue(target);
+                }
+
+                var field = type.GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                return field?.GetValue(target);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static int ReadInt(object value)
+        {
+            if (value == null)
+            {
+                return 0;
+            }
+
+            try
+            {
+                return Convert.ToInt32(value);
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
+        private static float ReadFloat(object value)
+        {
+            if (value == null)
+            {
+                return 0f;
+            }
+
+            try
+            {
+                return Convert.ToSingle(value);
+            }
+            catch
+            {
+                return 0f;
+            }
+        }
+
+        private static bool ReadBool(object value)
+        {
+            if (value == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                return Convert.ToBoolean(value);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static string J(string value)
+        {
+            if (value == null)
+            {
+                return "null";
+            }
+
+            return "\"" + value
+                .Replace("\\", "\\\\")
+                .Replace("\"", "\\\"")
+                .Replace("\r", "\\r")
+                .Replace("\n", "\\n") + "\"";
+        }
+
+        private static string F(float value)
+        {
+            if (float.IsNaN(value) || float.IsInfinity(value))
+            {
+                return "0";
+            }
+
+            return value.ToString("0.###", CultureInfo.InvariantCulture);
+        }
+
+        private static string B(bool value)
+        {
+            return value ? "true" : "false";
+        }
+    }
+}

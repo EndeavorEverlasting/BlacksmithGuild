@@ -20,6 +20,21 @@
     "syntheticOptOut": "-UseSuppliedObservation",
     "rule": "Invoke-InteropGate.cmd is the single enforcement point for every agent and lifecycle. Unless a synthetic test passes -UseSuppliedObservation, the gate probes the real Windows operator idle time and the live BlacksmithGuild_Status.json activity itself and replaces caller-supplied idle and game-screen claims for game-session primitives before deciding."
   },
+  "freshSaveCloseCoalescence": {
+    "schema": "tbg.fresh-save-close-coalescence/v1",
+    "incident": "2026-12-29 ForgeReload accepted a reload-save artifact that was not written for the current close request and closed the game while the operator was playing a tournament and trading at Lycaron; the reload lost that play.",
+    "rule": "SAVE_VERIFIED_CLOSE is one coalesced decision: gate allowed (SAVE_VERIFIED_CLOSE, entry ForgeReload.cmd), operator idle >= 3000 ms, safe game screen, and a fresh save written for THIS close request (fresh operator save, or the mod auto-save PrepareReloadCloseNow whose artifact requestedUtc matches this request and whose save file on disk matches bytes, write time at or after request start, and sha256). Every condition is re-checked at close time. A stale save, a stale reload-save artifact, or a fallback to the newest save on disk never proves the close: the lifecycle holds and leaves the game running.",
+    "freshSaveRequired": true,
+    "staleSaveFallbackAllowed": false,
+    "staleArtifactReuseAllowed": false,
+    "artifactMustMatchRequest": true,
+    "saveWriteTimeAfterRequestStart": true,
+    "saveSha256MustMatch": true,
+    "conditionRecheckAtClose": true,
+    "evidenceLibrary": "scripts/tbg/TbgReloadSaveEvidence.ps1",
+    "enforcedBy": ["scripts/forge-reload.ps1", "scripts/tbg/TbgReloadSaveEvidence.ps1", "scripts/tbg/Test-TbgInteropEnforcement.ps1"],
+    "repoWideRule": "No lifecycle, script, workflow, mod command, or agent may close, quit, or kill Bannerlord outside the registered ForgeReload.cmd save-verified close path; lifecycle entry points route every game-session effect through Invoke-InteropGate.cmd; any other close primitive is a contract violation caught by the enforcement test."
+  },
   "purpose": "Enforce the MoonWake interoperability standard across every TBG lifecycle: operator-first cooperative idle arbitration, host-effect boundary, per-primitive window admission, hard-denied close/destructive primitives, parent-objective continuity, closeout refusal, the RGL console overlay ban (internal transport only, started from the TBG console, closed after every command), and gameplay-state/UI-affordance admission (yield for battles, dialogue, trade, crafting, inventory; activate only a visible enabled control from the current screen; never click a disabled/grayed item; never select an NPC dialogue option). One deterministic gate decides; no lifecycle invents its own rule.",
   "consoleOverlayPolicy": {
     "schema": "tbg.console-overlay-policy/v1",

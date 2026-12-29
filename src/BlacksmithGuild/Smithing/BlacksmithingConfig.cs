@@ -49,6 +49,7 @@ namespace BlacksmithGuild.Smithing
                     CharcoalFloor = Clamp(ReadInt(raw, "charcoalFloor", 2), 0, 100000),
                     HardwoodFloor = Clamp(ReadInt(raw, "hardwoodFloor", 4), 0, 100000),
                     PreferDoubleRefreshFirst = ReadBool(raw, "preferDoubleRefreshFirst", false),
+                    RefineHardwoodToCharcoal = ReadBool(raw, "refineHardwoodToCharcoal", true),
                     ResupplyWhenNoSmeltables = ReadBool(raw, "resupplyWhenNoSmeltables", true),
                     ResupplyGoldFloor = Clamp(ReadInt(raw, "resupplyGoldFloor", 1000), 0, 100000000),
                     ResupplyMaxWeaponsPerTown = Clamp(ReadInt(raw, "resupplyMaxWeaponsPerTown", 12), 1, 200)

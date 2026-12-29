@@ -29,6 +29,9 @@
 - When no executable smeltable work remains, the loop enters the **Resupply** phase: it travels to the next unvisited town that has an affordable weapon, buys the most expensive affordable weapons (highest price, then tier, then value; `value` is the best proxy for parts and material yield), and smelts them. `resupplyGoldFloor` (default 1000) is kept in reserve; `resupplyMaxWeaponsPerTown` (default 12) bounds one visit. If no town has an affordable weapon, the loop finishes (`Complete`).
 - A smelt target that fails with an engine exception (for example the NullReference seen on stacked ammo) is skipped for the rest of the loop instead of blocking the queue.
 
+- **Operator-first: never fight the operator.** The operator can stop the wait or leave town at any time. If the operator closes the town wait, opens another screen (smithy, tavern, arena, character sheet, inventory), opens a map menu, or leaves the town, the loop stops at once (`Aborted`, "operator took over; loop yielded and stopped") and leaves the game exactly where the operator put it. It never re-enters the wait menu after the operator closed it and never forces the town menu over the operator's screen. `Smithing.cmd abort` always stops any town wait and fast-forward, even if the loop already yielded.
+- **Smithy hero parity.** The loop's smith list is the smithy screen's list: `CompanionSmithingQueueService.GetSmithyAvailableHeroes()` merges the native `Helpers.CraftingHelper.GetAvailableHeroesForCrafting` list (with the companion queue postfix) with all living, non-prisoner heroes in the main party. The loop never uses a narrower availability contract, so every hero with usable stamina is spent before any wait begins.
+
 The default action stamina costs (refine 5, smelt 10, forge 15) are starting estimates. Each executed step records real before/after stamina and currency deltas in the report. Tune the costs in the config once the exact per-action numbers are confirmed.
 
 ## Decision priority
@@ -37,7 +40,10 @@ The default action stamina costs (refine 5, smelt 10, forge 15) are starting est
 2. Targeted currencies below their target amount. Refine formulas run first; smelt yields run when refining is not possible.
 3. Targeted items to forge, with the highest-skill able smith.
 4. Currency floors that must stay in reserve (charcoal and hardwood by default).
-5. Smelt the **highest-value / highest-tier** loot weapon first (`Value` descending, then `Tier`), to unlock the most parts and give the most materials.
+5. Grunt work: refine **hardwood into charcoal** whenever hardwood remains above its keep floor. The candidate repeats until the wood or the low-skill smiths' stamina runs out, so the loop performs the multi-click Refine action for the operator. `refineHardwoodToCharcoal` (default true) turns this on.
+6. Smelt the **highest-value / highest-tier** loot weapon first (`Value` descending, then `Tier`), to unlock the most parts and give the most materials.
+
+The loop decision layer adds the currency rule before grunt work: when the party has **no smeltable weapons at all** and another unvisited town has an affordable weapon, the loop travels there and buys weapons first (`HasResupplyCandidate`), then refines charcoal and smelts the new weapons, then waits for full stamina. That is the town-to-town lifecycle.
 
 Grunt work (refine, smelt) goes to the lowest-skill able hero. Targeted items and quest orders go to the highest-skill able hero that meets the skill gate. Ties prefer the hero whose stamina will leave the least stranded above the lock, so more movements fit before rest.
 
@@ -55,6 +61,7 @@ Optional file in the Bannerlord game root: `BlacksmithGuild_SmithingTargets.json
   "maxActionsPerRun": 10,
   "charcoalFloor": 2,
   "hardwoodFloor": 4,
+  "refineHardwoodToCharcoal": true,
   "preferDoubleRefreshFirst": false,
   "resupplyWhenNoSmeltables": true,
   "resupplyGoldFloor": 1000,
@@ -66,9 +73,15 @@ Optional file in the Bannerlord game root: `BlacksmithGuild_SmithingTargets.json
 }
 ```
 
+## Low-skill grunt work and automatic charcoal refinement
+
+- Grunt work (refine and smelt) always goes to the **lowest-skill able hero** first (`SelectWorker`). That hero gains Smithing XP from charcoal refinement and smelting while the high-skill smiths keep their stamina for crafting orders.
+- While hardwood is above its keep floor (`hardwoodFloor`, default 4), the planner keeps yielding the **hardwood → charcoal** refine step before any smelt step. `RunBlacksmithingNow` executes it click by click (up to `maxActionsPerRun` per call) and the stamina loop calls it again until the wood or the low-skill stamina is gone. This is the automatic multi-click Refine action.
+- Currency management comes before grunt work: when the party has no smeltable weapons, the loop resupplies (teleport travel to the next town, buy the most expensive affordable weapons above `resupplyGoldFloor`) before refining or waiting.
+
 ## Item authorship and hero quality of work
 
-- Every weapon a hero smiths gets the maker in its title: **`<base title> forged by <Hero Name>`**. The title itself carries the authorship, so the player can tell who made each weapon without opening a separate report.
+- Every weapon a hero smiths gets the maker and the hero's smithing level at craft time in its title: **`<base title> forged by <Hero Name> (Smithing <level>)`**. The title itself carries the authorship and the level, so the player can tell who made each weapon and what level they were when they made it, without opening a separate report.
 - The hook is a Harmony postfix on `CraftingCampaignBehavior.CreateCraftedWeaponInternal` (`BlacksmithItemAuthorshipPatches`), which covers free-build and crafting-order weapons. `BlacksmithItemAuthorshipService.ApplyAuthorship` renames the item through the crafting behavior and `ItemObject.Name`.
 - Every authored item appends a record to `BlacksmithGuild_BlacksmithItemAuthorshipLog.jsonl`: hero, hero id, item id, authored title, quality (`ItemQuality`), quality rank, modifier, value, tier, crafting skill, difficulty, campaign day and UTC time.
 - `BlacksmithGuild_BlacksmithItemAuthorship.json` summarizes the log: per-hero `itemsCrafted`, `averageQualityRank`, `bestQuality`, `latestQuality`, `qualityCounts`, `qualityOverTime`, `qualityTrend` and `qualityRankDelta`. This tracks each hero's quality of work over time. It also scans the party inventory for crafted items and reports `hasAuthorshipTitle` and `makerFromLedger`.
@@ -94,7 +107,10 @@ All agents, harnesses and lifecycles use **`Smithing.cmd`** (`scripts/tbg/Invoke
 | `Smithing.cmd plan` | `PlanBlacksmithingNow` | read-only | `BlacksmithGuild_BlacksmithingPlan.json` with steps, forecasts and orders |
 | `Smithing.cmd run` | `RunBlacksmithingNow` | mutation, gate + idle | Executes up to `maxActionsPerRun` planned Smelt/Refine steps, skipping failed smelt targets |
 | `Smithing.cmd measure` | `MeasureStaminaRegenNow` | mutation, gate + idle | Measures in-town stamina recovery |
-| `Smithing.cmd authorship` | read `BlacksmithGuild_BlacksmithItemAuthorship.json` | read-only | Item authorship titles and each hero's quality of work over time |
+| `Smithing.cmd authorship` | read `BlacksmithGuild_BlacksmithItemAuthorship.json` | read-only | Item authorship titles (maker + Smithing level) and each hero's quality of work over time |
+| `Smithing.cmd orders` | read `BlacksmithGuild_CraftingOrders.json` | read-only | Crafting orders, the gang leader dagger mission and delivery results |
+| `Smithing.cmd order-inspect` | `InspectCraftingOrdersNow` | read-only | Writes the crafting orders report with required stats, unlocked and locked pieces |
+| `Smithing.cmd complete-order` | `CompleteDaggerOrderNow` | mutation, gate + idle | Searches unlocked pieces + slider scales, crafts the dagger through the native order path and delivers it; travels to the order town by teleport first |
 
 The machine-readable rule set is `.tbg/workflows/blacksmithing-stamina.contract.json`, checked by `scripts/tbg/Test-TbgBlacksmithingStamina.ps1`.
 
@@ -110,7 +126,8 @@ The machine-readable rule set is `.tbg/workflows/blacksmithing-stamina.contract.
 - `src/BlacksmithGuild/Smithing/BlacksmithingStaminaLoopService.cs` — stamina loop: full-stamina wait stop, mission-return interrupt, resupply phase.
 - `src/BlacksmithGuild/Smithing/BlacksmithingResupplyService.cs` — town weapon offers (price/tier/value), budgeted buying of the most expensive weapons.
 - `src/BlacksmithGuild/Forge/SmithingSmeltService.cs` — selected-hero, selected-weapon smelt.
-- `src/BlacksmithGuild/Forge/BlacksmithItemAuthorshipService.cs` — `forged by <Hero Name>` titles, authorship ledger and hero quality-over-time report.
+- `src/BlacksmithGuild/Forge/BlacksmithItemAuthorshipService.cs` — `forged by <Hero Name> (Smithing <level>)` titles, authorship ledger and hero quality-over-time report.
+- `src/BlacksmithGuild/Forge/CraftingOrderService.cs` — crafting order inspection, dagger design/slider search, native order crafting and delivery.
 - `src/BlacksmithGuild/Forge/BlacksmithItemAuthorshipPatches.cs` — Harmony postfix on `CraftingCampaignBehavior.CreateCraftedWeaponInternal`.
 - `Smithing.cmd` / `scripts/tbg/Invoke-TbgSmithing.ps1` — the single enforced entry point for smithing and stamina management.
 

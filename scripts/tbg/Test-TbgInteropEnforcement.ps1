@@ -19,6 +19,7 @@ if (-not [IO.Path]::IsPathRooted($OutputPath)) {
 . (Join-Path $PSScriptRoot 'TbgInterop.ps1')
 . (Join-Path $PSScriptRoot 'TbgSessionGuard.ps1')
 . (Join-Path $PSScriptRoot 'TbgOperatorApprovedClose.ps1')
+. (Join-Path $PSScriptRoot 'TbgReloadSaveEvidence.ps1')
 
 $failures = [System.Collections.Generic.List[string]]::new()
 $passes = 0
@@ -1065,6 +1066,95 @@ Assert-True 'cli: malformed request exits 1 with HOLD_INVALID_REQUEST' ($cli.Exi
     $gateSource = Get-Text 'scripts/tbg/TbgInterop.ps1'
     Assert-True 'gate has no human restart authorization file' ($gateSource -notmatch 'Test-TbgOperatorRestartAuthorization|TbgRestartAuthorization')
     Assert-True 'gate no longer gates restart on GoalIncludesRestart' ($gateSource -notmatch 'if \(-not \(\$GoalIncludesRestart')
+
+    # ---------------- Regression guards: fresh-save close coalescence (2026-12-29 incident) ----------------
+    $reloadFreshSource = Get-Text 'scripts/forge-reload.ps1'
+    $evidenceLibSource = Get-Text 'scripts/tbg/TbgReloadSaveEvidence.ps1'
+    Require-Match 'ForgeReload loads the shared reload-save evidence library' $reloadFreshSource 'TbgReloadSaveEvidence\.ps1'
+    Require-Match 'ForgeReload validates auto-save evidence with the shared check' $reloadFreshSource 'Test-TbgReloadSaveEvidence'
+    Require-Match 'ForgeReload uses the fresh-only save lookup' $reloadFreshSource 'Get-TbgFreshSaveFile'
+    Require-Match 'ForgeReload deletes any stale reload-save artifact before requesting a save' $reloadFreshSource 'Remove-Item -LiteralPath \$reloadSave'
+    Require-Match 'ForgeReload passes the close request start to the mod auto-save' $reloadFreshSource 'Send-PrepareReloadCloseNow -RequestStartUtc \$closeRequestStartUtc'
+    Require-Match 'ForgeReload re-checks idle and safe screen at close time' $reloadFreshSource 'save-verified-close-recheck'
+    Assert-True 'ForgeReload never returns a non-fresh save candidate' ($reloadFreshSource -notmatch '-Fresh \$false' -and $reloadFreshSource -notmatch '\$all\[0\]') ''
+    Assert-True 'ForgeReload never falls back to the newest save on disk' ($reloadFreshSource -notmatch 'return \(Get-SaveFileInfo -File \$all') ''
+    Assert-True 'ForgeReload close policy requires a fresh save and forbids stale fallback' ($reloadFreshSource -match 'freshSaveRequired = \$true' -and $reloadFreshSource -match 'staleSaveFallbackAllowed = \$false') ''
+    $masterFresh = Get-JsonFile '.tbg/workflows/interoperability-enforcement.contract.json'
+    Assert-True 'contract defines fresh-save close coalescence' ($null -ne $masterFresh -and $null -ne $masterFresh.PSObject.Properties['freshSaveCloseCoalescence'] -and $masterFresh.freshSaveCloseCoalescence.freshSaveRequired -eq $true -and $masterFresh.freshSaveCloseCoalescence.staleSaveFallbackAllowed -eq $false -and $masterFresh.freshSaveCloseCoalescence.staleArtifactReuseAllowed -eq $false -and $masterFresh.freshSaveCloseCoalescence.artifactMustMatchRequest -eq $true -and $masterFresh.freshSaveCloseCoalescence.saveSha256MustMatch -eq $true -and $masterFresh.freshSaveCloseCoalescence.conditionRecheckAtClose -eq $true) ''
+    Require-Match 'doc states fresh-save close coalescence' (Get-Text 'docs/conventions/interoperability-enforcement.md') 'Fresh-save close coalescence'
+    Assert-True 'reload evidence library carries every rejection reason' ($evidenceLibSource -match 'save_predates_close_request' -and $evidenceLibSource -match 'artifact_stale_from_earlier_request' -and $evidenceLibSource -match 'artifact_requested_utc_missing' -and $evidenceLibSource -match 'save_sha_mismatch' -and $evidenceLibSource -match 'save_bytes_mismatch' -and $evidenceLibSource -match 'save_timestamp_mismatch') ''
+
+    # Synthetic proof of the shared evidence decision (temp files only; no game, save, or PID touched)
+    $evidenceDir = Join-Path ([IO.Path]::GetTempPath()) ('tbg-reload-evidence-' + [guid]::NewGuid().ToString('N'))
+    try {
+        New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null
+        $save1 = Join-Path $evidenceDir 'TBG_AI_AUTHORED_Reload_synth.sav'
+        [IO.File]::WriteAllText($save1, 'synthetic-save-payload')
+        $hash1 = (Get-FileHash -LiteralPath $save1 -Algorithm SHA256).Hash.ToLowerInvariant()
+        $saveItem = Get-Item -LiteralPath $save1
+        $written1 = $saveItem.LastWriteTimeUtc
+        $requestStart = [datetime]::UtcNow.AddSeconds(-5)
+        $freshNowIso = [datetime]::UtcNow.ToString('o')
+        $fresh1 = Test-TbgReloadSaveEvidence -SaveFilePath $save1 -ArtifactVerified $true -ArtifactRequestedUtc $freshNowIso -ArtifactSaveLastWriteUtc ($written1.ToString('o')) -ArtifactSaveBytes ([long]$saveItem.Length) -ArtifactSaveSha256 $hash1 -RequestStartUtc $requestStart -NowUtc ([datetime]::UtcNow)
+        Assert-True 'evidence: fresh save for this request is accepted' ($fresh1.ok -eq $true) $fresh1.reason
+        $futureStart = [datetime]::UtcNow.AddSeconds(10)
+        $staleSave = Test-TbgReloadSaveEvidence -SaveFilePath $save1 -ArtifactVerified $true -ArtifactRequestedUtc ($futureStart.ToString('o')) -ArtifactSaveLastWriteUtc ($written1.ToString('o')) -ArtifactSaveBytes ([long]$saveItem.Length) -ArtifactSaveSha256 $hash1 -RequestStartUtc $futureStart -NowUtc ([datetime]::UtcNow)
+        Assert-True 'evidence: save older than the close request is rejected' ($staleSave.ok -eq $false -and $staleSave.reason -eq 'save_predates_close_request') $staleSave.reason
+        $staleArtifact = Test-TbgReloadSaveEvidence -SaveFilePath $save1 -ArtifactVerified $true -ArtifactRequestedUtc ([datetime]::UtcNow.AddMinutes(-10).ToString('o')) -ArtifactSaveLastWriteUtc ($written1.ToString('o')) -ArtifactSaveBytes ([long]$saveItem.Length) -ArtifactSaveSha256 $hash1 -RequestStartUtc $requestStart -NowUtc ([datetime]::UtcNow)
+        Assert-True 'evidence: reload artifact requested by an earlier request is rejected' ($staleArtifact.ok -eq $false -and $staleArtifact.reason -eq 'artifact_stale_from_earlier_request') $staleArtifact.reason
+        $noRequest = Test-TbgReloadSaveEvidence -SaveFilePath $save1 -ArtifactVerified $true -ArtifactRequestedUtc $null -ArtifactSaveLastWriteUtc ($written1.ToString('o')) -ArtifactSaveBytes ([long]$saveItem.Length) -ArtifactSaveSha256 $hash1 -RequestStartUtc $requestStart -NowUtc ([datetime]::UtcNow)
+        Assert-True 'evidence: artifact without requestedUtc is rejected' ($noRequest.ok -eq $false -and $noRequest.reason -eq 'artifact_requested_utc_missing') $noRequest.reason
+        $badSha = Test-TbgReloadSaveEvidence -SaveFilePath $save1 -ArtifactVerified $true -ArtifactRequestedUtc $freshNowIso -ArtifactSaveLastWriteUtc ($written1.ToString('o')) -ArtifactSaveBytes ([long]$saveItem.Length) -ArtifactSaveSha256 ('0' * 64) -RequestStartUtc $requestStart -NowUtc ([datetime]::UtcNow)
+        Assert-True 'evidence: save sha256 mismatch is rejected' ($badSha.ok -eq $false -and $badSha.reason -eq 'save_sha_mismatch') $badSha.reason
+        $badBytes = Test-TbgReloadSaveEvidence -SaveFilePath $save1 -ArtifactVerified $true -ArtifactRequestedUtc $freshNowIso -ArtifactSaveLastWriteUtc ($written1.ToString('o')) -ArtifactSaveBytes 12345 -ArtifactSaveSha256 $hash1 -RequestStartUtc $requestStart -NowUtc ([datetime]::UtcNow)
+        Assert-True 'evidence: save byte count mismatch is rejected' ($badBytes.ok -eq $false -and $badBytes.reason -eq 'save_bytes_mismatch') $badBytes.reason
+        $badTime = Test-TbgReloadSaveEvidence -SaveFilePath $save1 -ArtifactVerified $true -ArtifactRequestedUtc $freshNowIso -ArtifactSaveLastWriteUtc ([datetime]::UtcNow.AddMinutes(-30).ToString('o')) -ArtifactSaveBytes ([long]$saveItem.Length) -ArtifactSaveSha256 $hash1 -RequestStartUtc $requestStart -NowUtc ([datetime]::UtcNow)
+        Assert-True 'evidence: artifact timestamp mismatch is rejected' ($badTime.ok -eq $false -and $badTime.reason -eq 'save_timestamp_mismatch') $badTime.reason
+        $notVerified = Test-TbgReloadSaveEvidence -SaveFilePath $save1 -ArtifactVerified $false -ArtifactRequestedUtc $freshNowIso -ArtifactSaveLastWriteUtc ($written1.ToString('o')) -ArtifactSaveBytes ([long]$saveItem.Length) -ArtifactSaveSha256 $hash1 -RequestStartUtc $requestStart -NowUtc ([datetime]::UtcNow)
+        Assert-True 'evidence: unverified artifact is rejected' ($notVerified.ok -eq $false -and $notVerified.reason -eq 'artifact_not_verified') $notVerified.reason
+        $freshLookup = Get-TbgFreshSaveFile -SavesRoot $evidenceDir -ThresholdUtc ([datetime]::UtcNow.AddMinutes(-1)) -NowUtc ([datetime]::UtcNow)
+        Assert-True 'fresh lookup returns a save written inside the window' ($null -ne $freshLookup -and $freshLookup.FullName -eq $saveItem.FullName) ''
+        $staleLookup = Get-TbgFreshSaveFile -SavesRoot $evidenceDir -ThresholdUtc ([datetime]::UtcNow.AddSeconds(60)) -NowUtc ([datetime]::UtcNow)
+        Assert-True 'fresh lookup never returns a stale save' ($null -eq $staleLookup) ''
+    }
+    finally {
+        Remove-Item -LiteralPath $evidenceDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    # Repo-wide close/quit boundary: only ForgeReload.cmd -> forge-reload.ps1 (through the gate), its
+    # close library, and the human-only forge-stop force path may close Bannerlord. Lifecycle entry
+    # scripts must not close, quit or kill a process outside that boundary.
+    $closeScanAllowlist = @(
+        'scripts/forge-reload.ps1',
+        'scripts/tbg/TbgReloadSaveEvidence.ps1',
+        'scripts/tbg/TbgOperatorApprovedClose.ps1',
+        'scripts/forge-stop.ps1',
+        'scripts/tbg/TbgSessionGuard.ps1'
+    )
+    $lifecycleEntryFiles = @()
+    $lifecycleEntryFiles += @(Get-ChildItem -LiteralPath $RepoRoot -Filter '*.cmd' -File -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+    $lifecycleEntryFiles += @(Get-ChildItem -LiteralPath (Join-Path $RepoRoot 'scripts/tbg') -Filter 'Invoke-*.ps1' -File -ErrorAction SilentlyContinue | ForEach-Object { 'scripts/tbg/' + $_.Name })
+    $closeViolations = @()
+    foreach ($rel in ($lifecycleEntryFiles | Sort-Object -Unique)) {
+        if ($closeScanAllowlist -contains $rel) { continue }
+        $path = Join-Path $RepoRoot $rel
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+        $text = Get-Content -LiteralPath $path -Raw -Encoding UTF8
+        $bad = ($text -match 'Close-TbgOperatorApprovedGameWindow|CloseMainWindow\s*\(') -or
+            ($text -match '(?s)(Stop-Process|taskkill|Utilities\.QuitGame).{0,200}(Bannerlord|TaleWorlds\.MountAndBlade)') -or
+            ($text -match '(?s)(Bannerlord|TaleWorlds\.MountAndBlade).{0,200}(Stop-Process|taskkill|Utilities\.QuitGame)')
+        if ($bad) { $closeViolations += $rel }
+    }
+    Assert-True 'no lifecycle entry point closes or kills Bannerlord outside the save-verified close boundary' ($closeViolations.Count -eq 0) ("violations: " + ($closeViolations -join ', '))
+    $workflowContracts = @(Get-ChildItem -LiteralPath (Join-Path $RepoRoot '.tbg/workflows') -Filter '*.contract.json' -File -ErrorAction SilentlyContinue)
+    $ungatedEntries = @()
+    foreach ($wf in $workflowContracts) {
+        $wtxt = Get-Content -LiteralPath $wf.FullName -Raw -Encoding UTF8
+        if ($wtxt -match 'Utilities\.QuitGame|CloseMainWindow') {
+            if ($wtxt -notmatch 'SAVE_VERIFIED_CLOSE' -or $wtxt -notmatch 'ForgeReload\.cmd') { $ungatedEntries += $wf.Name }
+        }
+    }
+    Assert-True 'no workflow contract grants its own close/quit effect outside SAVE_VERIFIED_CLOSE' ($ungatedEntries.Count -eq 0) ("review: " + ($ungatedEntries -join ', '))
 
 $result = [ordered]@{
     schema     = 'tbg.interoperability-enforcement.result.v1'

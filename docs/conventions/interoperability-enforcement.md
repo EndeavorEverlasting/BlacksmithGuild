@@ -104,6 +104,20 @@ When the operator is active on another screen or app (for example playing The Si
 - **Authorship is semantic.** Every save written by the mod, a script, a runner, or a clone helper uses the prefix `TBG_AI_AUTHORED_` (for example `TBG_AI_AUTHORED_DevStart` or `TBG_AI_AUTHORED_...`). Legacy human and approved disposable saves remain readable but are never renamed or overwritten. Central helpers: `scripts/tbg/TbgSessionGuard.ps1`; runtime mirror: `DevSaveResolver.EnsureAiAuthoredSaveName` and `SaveSafetyClassifier`.
 - **3-second idle before any game effect.** Scripted game commands and desktop effects wait for 3000 ms of continuous operator input idle (`Get-TbgOperatorIdleMs`); active input yields instead of acting.
 
+### 3.1.1 Fresh-save close coalescence (2026-12-29)
+
+**Incident:** `ForgeReload.cmd` accepted a reload-save artifact left by an earlier close request and closed the game while the operator was playing a tournament and trading at Lycaron. The reload then resumed from an old save and that play was lost.
+
+**Rule:** `SAVE_VERIFIED_CLOSE` is one coalesced decision, and all of its conditions must hold at the moment of close:
+
+- the interop gate allows `SAVE_VERIFIED_CLOSE` for entry `ForgeReload.cmd` (live idle probe);
+- the operator has been idle for at least 3000 ms and the game shows a safe screen;
+- the save was **written for this close request**: a fresh operator save inside the grace window, or the mod auto-save `PrepareReloadCloseNow` whose artifact `requestedUtc` belongs to this request, and whose save file on disk has a write time at or after the request start and matches the artifact bytes and sha256;
+- `ForgeReload` deletes any stale reload-save artifact before it asks the mod to save, never reuses an artifact from an earlier request, and never falls back to the newest save on disk;
+- idle, safe screen, gate decision and save freshness are re-checked immediately before the window close.
+
+When any condition fails the lifecycle holds (`HOLD_RELOAD_SAVE_REQUIRED`, `HOLD_SAVE_NOT_VERIFIED`, `HOLD_OPERATOR_NOT_IDLE`, `HOLD_OPERATOR_IN_PROGRESS`) and leaves the game running. The shared evidence check lives in `scripts/tbg/TbgReloadSaveEvidence.ps1`; `scripts/forge-reload.ps1` uses it and `scripts/tbg/Test-TbgInteropEnforcement.ps1` proves it with synthetic saves (fresh accepted; stale save, stale artifact, missing request time, sha mismatch, byte mismatch and timestamp mismatch rejected). The contract block is `freshSaveCloseCoalescence` in `.tbg/workflows/interoperability-enforcement.contract.json`. Repo-wide, only `ForgeReload.cmd` -> `scripts/forge-reload.ps1` (through the gate), its close library, and the human-only `forge-stop.ps1 force` path may close Bannerlord; lifecycle entry scripts must not close, quit or kill a process.
+
 ### 3.2 RGL console is internal transport only — never a user-facing overlay
 
 **Incident (2026-12-27):** an agent typed live commands directly into the raw **RGL Command line console** over the game screen and left that overlay visible as the receipt. That breaks the game experience and the interoperability contracts. The RGL console is an internal transport only and is hidden by default. Default TBG native commands use the hidden mod-side backend (`RunNativeConsoleCommands`), which calls Bannerlord's command dispatcher directly and never opens, focuses, or leaves RGL on screen. Only an explicit `-ShowConsole` opt-in may force the visible RGL console for one bounded transaction.

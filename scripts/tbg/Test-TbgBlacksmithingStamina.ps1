@@ -78,6 +78,8 @@ Require-Match 'loop tracks teleport travel flag' $loop '_travelByTeleport'
 Require-Match 'loop records travels in report' $loop '\\"travels\\"'
 Require-Match 'loop report includes authorship block' $loop 'BlacksmithItemAuthorshipService\.WriteReport'
 Require-Match 'authorship embeds maker in title' $aAuthorship 'TitleAuthorshipPhrase = \" forged by \"'
+Require-Match 'authorship embeds hero smithing level in title' $aAuthorship 'TitleLevelPrefix = \" \(Smithing \"'
+Require-Match 'authorship builds title with skill level' $aAuthorship 'BuildAuthoredTitle\(baseTitle, heroName, skill\)'
 Require-Match 'authorship records ItemQuality' $aAuthorship 'ItemQuality'
 Require-Match 'authorship writes durable ledger' $aAuthorship 'BlacksmithGuild_BlacksmithItemAuthorshipLog\.jsonl'
 Require-Match 'authorship summarizes quality over time' $aAuthorship 'qualityOverTime'
@@ -94,6 +96,21 @@ Require-Match 'config reads resupplyWhenNoSmeltables' $config 'resupplyWhenNoSme
 Require-Match 'config reads resupplyGoldFloor' $config 'resupplyGoldFloor'
 Require-Match 'config reads resupplyMaxWeaponsPerTown' $config 'resupplyMaxWeaponsPerTown'
 Require-Match 'service skips failed smelt targets' $service 'SkippedSmeltItemIds'
+Require-Match 'algorithm refines hardwood into charcoal continuously' $algorithm 'RefineCharcoal'
+Require-Match 'models expose refineHardwoodToCharcoal policy' $models 'RefineHardwoodToCharcoal'
+Require-Match 'config reads refineHardwoodToCharcoal' $config 'refineHardwoodToCharcoal'
+Require-Match 'loop resupplies first when no smeltables exist' $loop 'HasResupplyCandidate'
+$orderService = Get-Text 'src/BlacksmithGuild/Forge/CraftingOrderService.cs'
+Require-Match 'order service inspects orders' $orderService 'InspectCraftingOrdersNow'
+Require-Match 'order service completes dagger order' $orderService 'CompleteDaggerOrderNow'
+Require-Match 'order service searches design with piece combos' $orderService 'FindBestDesign'
+Require-Match 'order service tunes scales within slider bounds' $orderService 'MinScalePercent = 60'
+Require-Match 'order service crafts through native order path' $orderService 'CreateCraftedWeaponInCraftingOrderMode'
+Require-Match 'order service delivers through native complete order' $orderService 'CompleteOrder'
+Require-Match 'order service reads gang leader dagger quest' $orderService 'GangLeaderNeedsSpecialWeapons'
+Require-Match 'order service uses teleport travel first' $orderService 'TeleportService\.TryTeleportTo'
+Require-Match 'order service registered in command registry' (Get-Text 'src/BlacksmithGuild/DevTools/DevCommandRegistry.cs') 'CraftingOrderService\.CompleteDaggerOrderCommand'
+Require-Match 'order service tick wired in submodule' $submodule 'CraftingOrderService\.OnRealtimeTick'
 Require-Match 'service exposes skipped smelt check' $service 'IsSmeltTargetSkipped'
 
 # Resupply service.
@@ -113,6 +130,8 @@ Require-Match 'entry script maps start action' $entry "'start' \{ Send-SmithingC
 Require-Match 'entry script maps abort action' $entry "'abort' \{ Send-SmithingCommand -CommandName 'AbortBlacksmithingLoopNow'"
 Require-Match 'entry script maps status action' $entry "'status' \{ Show-SmithingStatus \}"
 Require-Match 'entry script maps authorship action' $entry "'authorship' \{ Show-SmithingAuthorship \}"
+Require-Match 'entry script maps orders action' $entry "'orders' \{ Show-SmithingOrders \}"
+Require-Match 'entry script maps complete-order action' $entry "'complete-order' \{ Send-SmithingCommand -CommandName 'CompleteDaggerOrderNow'"
 Require-Match 'entry script checks gate allowed' $entry '\$decision\.allowed -ne \$true'
 
 # Interop gate and contracts.
@@ -130,12 +149,29 @@ Require-Match 'doc states mission return interrupt' $doc 'mission_return'
 Require-Match 'doc states expensive weapons first' $doc 'highest-value'
 Require-Match 'doc states resupply travel and buy' $doc 'Resupply'
 Require-Match 'doc states single entry point' $doc 'Smithing\.cmd'
-Require-Match 'doc states authorship title rule' $doc 'forged by <Hero Name>'
+Require-Match 'doc states authorship title rule' $doc 'forged by <Hero Name> \(Smithing <level>\)'
 Require-Match 'doc states quality over time' $doc 'qualityOverTime'
 Require-Match 'doc states teleport travel first' $doc 'TeleportService\.TryTeleportTo'
 if ($contract) {
     if ($contract.authorshipRules -and $contract.travelRules -and $contract.singleEntryPoint.actions.authorship) { Add-Pass 'contract defines authorship and teleport travel rules' } else { Add-Failure 'contract defines authorship and teleport travel rules' }
+    $completeOrderAction = $contract.singleEntryPoint.actions.PSObject.Properties['complete-order']
+    if ($contract.gruntRules -and $contract.orderRules -and $null -ne $completeOrderAction) { Add-Pass 'contract defines grunt, order and complete-order rules' } else { Add-Failure 'contract defines grunt, order and complete-order rules' }
+    if ($contract.operatorYieldRules -and $contract.operatorYieldRules.neverReenterWaitOnOperatorAction -eq $true -and $contract.operatorYieldRules.neverForceTownMenu -eq $true -and $contract.operatorYieldRules.abortAlwaysStopsWait -eq $true) { Add-Pass 'contract defines operator yield rules' } else { Add-Failure 'contract defines operator yield rules' }
+    if ($contract.smithyHeroParityRule -and $contract.smithyHeroParityRule.helper -eq 'CompanionSmithingQueueService.GetSmithyAvailableHeroes') { Add-Pass 'contract defines smithy hero parity rule' } else { Add-Failure 'contract defines smithy hero parity rule' }
 }
+$loopSource = Get-Text 'src/BlacksmithGuild/Smithing/BlacksmithingStaminaLoopService.cs'
+$queueSource = Get-Text 'src/BlacksmithGuild/Forge/CompanionSmithingQueueService.cs'
+$stateSource = Get-Text 'src/BlacksmithGuild/Smithing/BlacksmithingStateBuilder.cs'
+Require-Match 'loop uses the smithy hero list helper' $loopSource 'GetSmithyAvailableHeroes'
+Require-Match 'state builder uses the smithy hero list helper' $stateSource 'GetSmithyAvailableHeroes'
+Require-Match 'queue helper queries the native smithy hero list' $queueSource 'GetAvailableHeroesForCrafting'
+$ensureWaitBody = [regex]::Match($loopSource, 'private static bool EnsureWaitRunning.*?private static void StopSettlementWait', 'Singleline').Value
+if ($ensureWaitBody -and $ensureWaitBody -notmatch 'SwitchToMenu') { Add-Pass 'loop never re-enters the wait menu after the operator closed it' } else { Add-Failure 'loop never re-enters the wait menu after the operator closed it' }
+Require-Match 'wait interrupted by operator yields instead of fighting' $loopSource 'operator took over: " \+ waitDetail \+ "; waiting stopped and loop yielded'
+Require-Match 'loop never switches to town menu over an operator screen' $loopSource 'loop yielded and stopped'
+Require-Match 'abort always stops town wait and fast-forward' $loopSource 'no loop active; town wait and fast-forward stopped'
+$docYield = Get-Text 'docs/conventions/blacksmithing-algorithm.md'
+Require-Match 'doc states operator yield rule' $docYield 'Operator-first: never fight the operator'
 
 $result = [ordered]@{
     schema     = 'tbg.blacksmithing-stamina.result.v1'

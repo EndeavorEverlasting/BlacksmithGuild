@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using BlacksmithGuild.DevTools;
 using BlacksmithGuild.DevTools.Reporting;
@@ -75,6 +76,51 @@ namespace BlacksmithGuild.Forge
             if (IsEligibleHero(mainHero))
             {
                 AddUnique(heroes, seen, mainHero);
+            }
+
+            return heroes;
+        }
+
+        /// <summary>
+        /// The smiths the algorithm may use: the same list the smithy screen offers (the native
+        /// Helpers.CraftingHelper.GetAvailableHeroesForCrafting list, which our postfix reconciles)
+        /// merged with every living, non-prisoner hero in the main party. The loop and the planner
+        /// never invent a narrower availability contract: if a hero is selectable at the smithy,
+        /// the loop sees that hero's stamina and spends it before any wait begins.
+        /// </summary>
+        public static List<Hero> GetSmithyAvailableHeroes()
+        {
+            var heroes = new List<Hero>();
+            var seen = new HashSet<Hero>();
+            try
+            {
+                var helperType = HarmonyLib.AccessTools.TypeByName("Helpers.CraftingHelper");
+                var method = helperType?.GetMethod(
+                    "GetAvailableHeroesForCrafting",
+                    BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+                if (method != null)
+                {
+                    var result = method.Invoke(null, null) as System.Collections.IEnumerable;
+                    if (result != null)
+                    {
+                        foreach (var item in result)
+                        {
+                            var hero = item as Hero;
+                            if (IsEligibleHero(hero))
+                            {
+                                AddUnique(heroes, seen, hero);
+                            }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            foreach (var hero in GetPartyHeroesForCrafting())
+            {
+                AddUnique(heroes, seen, hero);
             }
 
             return heroes;

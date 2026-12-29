@@ -169,15 +169,26 @@ namespace BlacksmithGuild.Smithing
 
         public static bool AbortNow(string source = AbortLoopCommand)
         {
+            // Always stop any town wait / fast-forward left behind, even if the loop already yielded
+            // or finished. Abort must never leave the operator stuck in the wait screen.
+            StopSettlementWait();
             if (_mode == RunMode.None)
             {
-                InGameNotice.Info(ModDisplay.CompactLine("Blacksmith Loop", "no loop active."));
-                ForgeStatus.SetTest(AbortLoopCommand, "PASS", "no loop active");
+                if (string.Equals(_status, "Running", StringComparison.OrdinalIgnoreCase))
+                {
+                    _status = "Aborted";
+                    _detail = "aborted by " + source;
+                    _completedUtc = DateTime.UtcNow;
+                    _phase = LoopPhase.Done;
+                    WriteLoopReport();
+                }
+
+                InGameNotice.Info(ModDisplay.CompactLine("Blacksmith Loop", "no loop active; town wait and fast-forward stopped."));
+                ForgeStatus.SetTest(AbortLoopCommand, "PASS", "no loop active; town wait stopped");
                 return true;
             }
 
             var was = _mode;
-            StopSettlementWait();
             if (was == RunMode.Probe)
             {
                 _status = "Aborted";
@@ -439,45 +450,25 @@ namespace BlacksmithGuild.Smithing
             var settlement = party.CurrentSettlement;
             if (settlement != null)
             {
-                if (!settlement.IsTown)
-                {
-                    var steps = new List<AssistiveTravelStep>();
-                    bool attempted;
-                    bool succeeded;
-                    string leaveReason;
-                    if (!SettlementLeaveHelper.TryLeaveTown(steps, out attempted, out succeeded, out leaveReason))
-                    {
-                        FinishLoop("Blocked", "cannot leave " + SafeSettlementName(settlement) + ": " + (leaveReason ?? "leave failed"));
-                        return;
-                    }
-
-                    _detail = "left " + SafeSettlementName(settlement) + "; traveling to nearest smithy town";
-                    WriteLoopReport();
-                    return;
-                }
-
                 var menuId = GetCurrentMenuId();
-                if (menuId == TownMenuId)
+                if (menuId == TownMenuId && settlement.IsTown)
                 {
                     _phase = _resupplyActive ? LoopPhase.Resupply : LoopPhase.Decide;
                     return;
                 }
 
-                try
-                {
-                    GameMenu.SwitchToMenu(TownMenuId);
-                }
-                catch (Exception ex)
-                {
-                    FinishLoop("Blocked", "cannot open town menu: " + ex.Message);
-                }
-
+                // The operator is in a town service (smithy, tavern, arena, character screen) or a
+                // non-town settlement. Never switch, close, or leave the operator's screen: stop
+                // the loop and leave the game exactly where the operator put it.
+                FinishLoop(
+                    "Aborted",
+                    "operator took over at " + SafeSettlementName(settlement) + " (screen=" + (menuId ?? "interior") + "); loop yielded and stopped");
                 return;
             }
 
             if (GameSessionState.IsMapMenuOpen)
             {
-                FinishLoop("Blocked", "map menu open (" + (GetCurrentMenuId() ?? "unknown") + "); close it or leave the settlement first");
+                FinishLoop("Aborted", "operator opened the map menu '" + (GetCurrentMenuId() ?? "unknown") + "'; loop yielded and stopped");
                 return;
             }
 
@@ -626,7 +617,7 @@ namespace BlacksmithGuild.Smithing
 
             if (GameSessionState.IsMapMenuOpen)
             {
-                FinishLoop("Blocked", "travel interrupted by menu '" + (GetCurrentMenuId() ?? "unknown") + "'");
+                FinishLoop("Aborted", "operator opened the map menu '" + (GetCurrentMenuId() ?? "unknown") + "'; loop yielded and stopped");
                 return;
             }
 
@@ -761,6 +752,20 @@ namespace BlacksmithGuild.Smithing
             var canAct = state.Heroes.Any(h => h.StaminaKnown && policy.CanSpend(h.Stamina));
             var hasStep = plan.Steps.Any(IsExecutableStep);
 
+            // Currency management comes first: when the party has no smeltable weapons at all,
+            // travel to the next town to buy weapons before spending stamina on grunt work
+            // (charcoal refinement) or waiting.
+            if (policy.ResupplyWhenNoSmeltables
+                && state.SmeltOptions.Count == 0
+                && HasResupplyCandidate(MobileParty.MainParty, policy))
+            {
+                DebugLogger.Test(
+                    "[TBG LOOP] decide resupply first: no smeltable weapons; affordable weapons available",
+                    showInGame: false);
+                TryStartResupply(state, policy, now);
+                return;
+            }
+
             // Use every point of usable stamina before any waiting begins.
             if (canAct && hasStep)
             {
@@ -797,6 +802,37 @@ namespace BlacksmithGuild.Smithing
             }
 
             StartLoopWait(hours, now);
+        }
+
+        private static bool HasResupplyCandidate(MobileParty party, BlacksmithingPolicy policy)
+        {
+            if (party == null || policy == null)
+            {
+                return false;
+            }
+
+            var current = party.CurrentSettlement;
+            var currentKey = current?.StringId ?? (current == null ? null : SafeSettlementName(current));
+            foreach (var settlement in Settlement.All)
+            {
+                if (settlement == null || !settlement.IsTown)
+                {
+                    continue;
+                }
+
+                var key = settlement.StringId ?? SafeSettlementName(settlement);
+                if (_resupplyVisited.Contains(key) || (currentKey != null && key == currentKey))
+                {
+                    continue;
+                }
+
+                if (BlacksmithingResupplyService.TryHasAffordableWeapon(settlement, policy, out _))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static void TryStartResupply(BlacksmithingState state, BlacksmithingPolicy policy, DateTime now)
@@ -907,18 +943,11 @@ namespace BlacksmithGuild.Smithing
             }
 
             var menuId = GetCurrentMenuId();
-            if (menuId != TownMenuId && menuId != TownWaitMenuId)
+            if (menuId != TownMenuId)
             {
-                try
-                {
-                    GameMenu.SwitchToMenu(TownMenuId);
-                }
-                catch (Exception ex)
-                {
-                    FinishLoop("Blocked", "cannot open town menu for resupply: " + ex.Message);
-                    return;
-                }
-
+                // Never force the town menu over an operator screen (smithy, tavern, character
+                // sheet, etc.). Yield to the operator and stop.
+                FinishLoop("Aborted", "operator opened screen '" + (menuId ?? "none") + "'; loop yielded and stopped");
                 return;
             }
 
@@ -1034,7 +1063,9 @@ namespace BlacksmithGuild.Smithing
 
             if (!EnsureWaitRunning(out var waitDetail))
             {
-                FinishLoop("Blocked", "wait interrupted: " + waitDetail);
+                // Operator-first: if the operator closed the wait, opened another screen, or left
+                // the town, stop at once. Never re-open the wait menu or fight the operator.
+                FinishLoop("Aborted", "operator took over: " + waitDetail + "; waiting stopped and loop yielded");
                 return;
             }
 
@@ -1129,6 +1160,13 @@ namespace BlacksmithGuild.Smithing
 
         private static void TickLoopRun(DateTime now)
         {
+            var runParty = MobileParty.MainParty;
+            if (runParty == null || runParty.CurrentSettlement == null || !runParty.CurrentSettlement.IsTown || GetCurrentMenuId() != TownMenuId)
+            {
+                FinishLoop("Aborted", "operator opened another screen; loop yielded and stopped");
+                return;
+            }
+
             var ok = BlacksmithingService.RunNow(LoopCommand);
             var executed = BlacksmithingService.LastExecutedCount;
             _cycles++;
@@ -1188,6 +1226,10 @@ namespace BlacksmithGuild.Smithing
             if (status == "Complete")
             {
                 InGameNotice.Success(ModDisplay.CompactLine("Blacksmith Loop", line + " (" + detail + ")"));
+            }
+            else if (status == "Aborted")
+            {
+                InGameNotice.Info(ModDisplay.CompactLine("Blacksmith Loop", line + " (" + detail + ")"));
             }
             else
             {
@@ -1277,6 +1319,13 @@ namespace BlacksmithGuild.Smithing
                 return false;
             }
 
+            var party = MobileParty.MainParty;
+            if (party == null || party.CurrentSettlement == null || !party.CurrentSettlement.IsTown)
+            {
+                detail = "operator left the town";
+                return false;
+            }
+
             var menuId = GetCurrentMenuId();
             if (menuId == TownWaitMenuId)
             {
@@ -1296,21 +1345,14 @@ namespace BlacksmithGuild.Smithing
                 return true;
             }
 
+            // Never re-enter the wait menu after the operator closed it or opened another screen.
             if (menuId == TownMenuId)
             {
-                try
-                {
-                    GameMenu.SwitchToMenu(TownWaitMenuId);
-                    return true;
-                }
-                catch (Exception ex)
-                {
-                    detail = "cannot restart town wait: " + ex.Message;
-                    return false;
-                }
+                detail = "operator closed the town wait";
+                return false;
             }
 
-            detail = "wait menu replaced by '" + (menuId ?? "none") + "'";
+            detail = "operator opened screen '" + (menuId ?? "none") + "'";
             return false;
         }
 
@@ -1633,7 +1675,7 @@ namespace BlacksmithGuild.Smithing
             var list = new List<HeroSample>();
             try
             {
-                var heroes = CompanionSmithingQueueService.GetPartyHeroesForCrafting();
+                var heroes = CompanionSmithingQueueService.GetSmithyAvailableHeroes();
                 foreach (var hero in heroes)
                 {
                     if (hero == null)
@@ -1908,7 +1950,7 @@ namespace BlacksmithGuild.Smithing
                 sb.AppendLine("  \"policy\": {");
                 sb.AppendLine("    \"staminaLock\": " + _waitLockThreshold + ",");
                 sb.AppendLine("    \"travelMode\": \"teleport first (TeleportService.TryTeleportTo), auto travel fallback\",");
-                sb.AppendLine("    \"restartRule\": \"spend every usable point of stamina down to the stamina lock; wait in the town wait menu (fast-forward) until the earliest smith reaches 100% stamina; stop the wait at once when a companion returns from a mission with usable stamina; when no smeltable work remains, travel by teleport to the next town and buy the most expensive affordable weapons to smelt\"");
+                sb.AppendLine("    \"restartRule\": \"currency management first: when no smeltable weapons exist, travel by teleport to the next town and buy the most expensive affordable weapons; then spend every usable point of stamina down to the stamina lock; lowest-skill smiths refine hardwood into charcoal (multi-click grunt work) and smelt the highest-value weapons first; wait in the town wait menu (fast-forward) until the earliest smith reaches 100% stamina; stop the wait at once when a companion returns from a mission with usable stamina\"");
                 sb.AppendLine("  },");
                 sb.AppendLine("  \"authorship\": {");
                 sb.AppendLine("    \"report\": \"" + BlacksmithItemAuthorshipService.ReportFileName + "\",");

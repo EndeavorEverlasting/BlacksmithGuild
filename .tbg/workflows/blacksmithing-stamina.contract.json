@@ -22,7 +22,10 @@
       "plan": "PlanBlacksmithingNow",
       "run": "RunBlacksmithingNow",
       "measure": "MeasureStaminaRegenNow",
-      "authorship": "read BlacksmithGuild_BlacksmithItemAuthorship.json"
+      "authorship": "read BlacksmithGuild_BlacksmithItemAuthorship.json",
+      "orders": "read BlacksmithGuild_CraftingOrders.json",
+      "order-inspect": "InspectCraftingOrdersNow",
+      "complete-order": "CompleteDaggerOrderNow"
     },
     "rule": "All agents, harnesses and lifecycles call Smithing.cmd for blacksmithing and blacksmith stamina management. Direct RunBlacksmithingNow, PlanBlacksmithingNow, RunBlacksmithingLoopNow, AbortBlacksmithingLoopNow or MeasureStaminaRegenNow calls outside Smithing.cmd are an error. The gate holds with HOLD_SMITHING_ENTRYPOINT_REQUIRED when the entry point is not Smithing.cmd and HOLD_OPERATOR_NOT_IDLE when the operator is not idle for 3000 ms.",
     "enforcedBy": [
@@ -83,8 +86,33 @@
       "TickLoopResupply"
     ]
   },
+  "gruntRules": {
+    "lowestSkillFirst": "grunt work (refine and smelt) goes to the lowest-skill able smith so their smithing level rises; targeted items and quest orders go to the highest-skill able smith that meets the skill gate",
+    "refineHardwoodToCharcoal": "while hardwood remains above its keep floor the lifecycle continuously refines hardwood into charcoal (automatic multi-click refinement for low-skill smiths), before smelting",
+    "priority": "currency management first (resupply to a new town when no smeltable weapons exist), then refine hardwood into charcoal, then smelt the highest-value weapons, then wait for full stamina",
+    "sourceAnchors": [
+      "RefineHardwoodToCharcoal",
+      "RefineCharcoal",
+      "HasResupplyCandidate",
+      "SelectWorker"
+    ]
+  },
+  "orderRules": {
+    "daggerMission": "gang leader Special Weapon Order quest (GangLeaderNeedsSpecialWeaponsIssueQuest): each completed custom Dagger crafting order advances the quest; return to the quest giver when all requested daggers are done",
+    "satisfaction": "a crafted item satisfies the client when the summed differing stats are at least the order template's stats and the swing/thrust damage types match (CraftingOrder.CheckForBonusesAndPenalties)",
+    "designSearch": "try every unlocked piece combination for the Dagger template, then tune piece scales (sliders) within 60..140 to maximize the stat margin",
+    "craftPath": "native CraftingCampaignBehavior.CreateCraftedWeaponInCraftingOrderMode (so the item-authorship hook, stamina, materials and XP rules run), then native CompleteOrder",
+    "travel": "when the order town is not the current settlement the service uses TeleportService.TryTeleportTo first and AutoTravelService at the gate as fallback",
+    "report": "BlacksmithGuild_CraftingOrders.json",
+    "sourceAnchors": [
+      "CraftingOrderService",
+      "FindBestDesign",
+      "CreateCraftedWeaponInCraftingOrderMode",
+      "CompleteOrder"
+    ]
+  },
   "authorshipRules": {
-    "titleRule": "Every smithed weapon title ends with ' forged by <Hero Name>' so the maker is written into the title itself.",
+    "titleRule": "Every smithed weapon title ends with ' forged by <Hero Name> (Smithing <level>)' so the maker and their smithing level at craft time are written into the title itself.",
     "hook": "Harmony postfix on CraftingCampaignBehavior.CreateCraftedWeaponInternal (free-build and crafting-order weapons)",
     "report": "BlacksmithGuild_BlacksmithItemAuthorship.json",
     "ledger": "BlacksmithGuild_BlacksmithItemAuthorshipLog.jsonl",
@@ -95,6 +123,7 @@
       "BlacksmithItemAuthorshipPatches",
       "CreateCraftedWeaponInternal",
       "forged by",
+      "TitleLevelPrefix",
       "ItemQuality",
       "qualityOverTime",
       "BlacksmithGuild_BlacksmithItemAuthorshipLog.jsonl",
@@ -109,6 +138,32 @@
       "TickLoopTeleportArrival",
       "_travelByTeleport",
       "\"travels\""
+    ]
+  },
+  "operatorYieldRules": {
+    "rule": "Operator-first: the operator can stop the wait and leave town whenever they want. If the operator closes the town wait, opens any other screen (smithy, tavern, arena, character sheet, inventory), opens a map menu, or leaves the town, the loop stops at once with status Aborted and leaves the game exactly where the operator put it. The loop never re-enters the wait menu after the operator closed it, never forces the town menu over the operator's screen, and never travels after the operator took over. AbortBlacksmithingLoopNow always stops any town wait and fast-forward, even when the loop already yielded.",
+    "stopOnWaitMenuClosed": true,
+    "stopOnOtherScreen": true,
+    "stopOnOperatorLeavesTown": true,
+    "neverReenterWaitOnOperatorAction": true,
+    "neverForceTownMenu": true,
+    "abortAlwaysStopsWait": true,
+    "statusOnOperatorYield": "Aborted",
+    "sourceAnchors": [
+      "operator closed the town wait",
+      "operator took over",
+      "loop yielded and stopped",
+      "no loop active; town wait and fast-forward stopped",
+      "EnsureWaitRunning"
+    ]
+  },
+  "smithyHeroParityRule": {
+    "rule": "The loop's smith list is the smithy screen's list: native Helpers.CraftingHelper.GetAvailableHeroesForCrafting (with the companion queue postfix) merged with all living, non-prisoner heroes in the main party. The loop never uses a narrower availability contract, so every hero with usable stamina is spent before any wait begins.",
+    "helper": "CompanionSmithingQueueService.GetSmithyAvailableHeroes",
+    "sourceAnchors": [
+      "GetSmithyAvailableHeroes",
+      "GetAvailableHeroesForCrafting",
+      "GetHeroCraftingStamina"
     ]
   },
   "proofBoundary": "This contract and its validator enforce source, entry-point and gate wiring. Live stamina, smelt, purchase, teleport and item authorship behavior needs a live game run to prove; the validator does not touch any running Bannerlord process.",

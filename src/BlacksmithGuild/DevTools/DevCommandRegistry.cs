@@ -73,6 +73,8 @@ namespace BlacksmithGuild.DevTools
                 BlacksmithingStaminaLoopService.LoopCommand,
                 BlacksmithingStaminaLoopService.AbortLoopCommand,
                 BlacksmithingStaminaLoopService.MeasureCommand,
+                CraftingOrderService.InspectCommand,
+                CraftingOrderService.CompleteDaggerOrderCommand,
                 GuildLoopService.RunGuildLoopNowCommand,
                 CharacterDoctrineService.ShowCharacterDoctrineCommand,
                 AutoCharacterBuildService.ApplyAutoCharacterBuildCommand,

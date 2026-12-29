@@ -117,6 +117,12 @@ namespace BlacksmithGuild.Smithing
         /// <summary>When true, double-refresh heroes are spent first so their faster recovery is never idle.</summary>
         public bool PreferDoubleRefreshFirst { get; set; }
 
+        /// <summary>
+        /// When true the lifecycle continuously refines hardwood into charcoal with the lowest-skill
+        /// smiths (grunt work that levels them up) while hardwood remains above its keep floor.
+        /// </summary>
+        public bool RefineHardwoodToCharcoal { get; set; } = true;
+
         /// <summary>When true, the loop travels to the next town and buys weapons when no smeltable work remains.</summary>
         public bool ResupplyWhenNoSmeltables { get; set; } = true;
 
