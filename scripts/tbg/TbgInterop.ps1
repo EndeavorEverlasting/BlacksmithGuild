@@ -41,6 +41,7 @@ $script:TbgInteropDesktopEffectPrimitives = @(
 $script:TbgInteropAllowedWindowProcesses = @('Bannerlord', 'TaleWorlds.MountAndBlade.Launcher', 'TaleWorlds.MountAndBlade', 'MountAndBlade')
 $script:TbgInteropRegisteredLaunchEntries = @('Forge.cmd', 'ForgeContinue.cmd', 'RunCharacterBuildAttach.cmd')
 $script:TbgInteropSmithingEntry = 'Smithing.cmd'
+$script:TbgInteropHideoutPinEntry = 'Pin-Hideout.cmd'
 $script:TbgInteropUiAffordancePrimitives = @('CLICK', 'DOUBLE_CLICK', 'RIGHT_CLICK', 'KEY', 'HOTKEY', 'TYPE', 'PASTE', 'MOVE', 'SCROLL', 'DRAG', 'SEND_KEYS')
 $script:TbgInteropSafeGameActivities = @('LAUNCHER', 'LAUNCHER_DIALOG', 'MAIN_MENU', 'CHARACTER_CREATION', 'CAMPAIGN_MAP', 'PAUSE_MENU', 'SETTLEMENT_MENU', 'SAVE_DIALOG', 'EXIT_CONFIRMATION', 'IN_GAME_NOTICE')
 $script:TbgInteropOperatorInProgressActivities = @('MISSION', 'BATTLE', 'TRADE', 'CRAFTING', 'INVENTORY')
@@ -51,6 +52,7 @@ $script:TbgInteropLifecycleSafeActivities = @{
     'main-menu-new-campaign' = @('MAIN_MENU')
     'character-creation' = @('CHARACTER_CREATION')
     'campaign-map' = @('CAMPAIGN_MAP', 'PAUSE_MENU', 'SETTLEMENT_MENU')
+    'tbg-computer-use' = @('CAMPAIGN_MAP', 'PAUSE_MENU', 'SETTLEMENT_MENU')
     'menus-dialogs' = @('SAVE_DIALOG', 'EXIT_CONFIRMATION', 'IN_GAME_NOTICE', 'PAUSE_MENU', 'SETTLEMENT_MENU')
 }
 
@@ -62,6 +64,8 @@ $script:TbgInteropLifecycleTable = [ordered]@{
     'character-creation' = @{ kind = 'desktop'; ownerDoc = 'docs/conventions/live-game-computer-use.md'; interop = @('operator-idle-interop', 'host-effect-boundary', 'desktop-window-admission', 'parent-objective-continuity') }
     'campaign-map' = @{ kind = 'desktop'; ownerDoc = 'docs/conventions/live-game-computer-use.md'; interop = @('operator-idle-interop', 'host-effect-boundary', 'desktop-window-admission', 'parent-objective-continuity') }
     'menus-dialogs' = @{ kind = 'desktop'; ownerDoc = 'docs/conventions/live-game-computer-use.md'; interop = @('operator-idle-interop', 'host-effect-boundary', 'desktop-window-admission', 'parent-objective-continuity') }
+    'tbg-computer-use' = @{ kind = 'desktop'; ownerDoc = 'docs/conventions/tbg-computer-use-adapters.md'; interop = @('operator-idle-interop', 'host-effect-boundary', 'desktop-window-admission', 'parent-objective-continuity') }
+    'hideout-pinning' = @{ kind = 'host-entry'; ownerDoc = 'docs/conventions/hideout-discovery.md'; interop = @('operator-idle-interop', 'host-effect-boundary', 'parent-objective-continuity') }
     'session-stop' = @{ kind = 'host-entry'; ownerDoc = 'docs/conventions/execution-entry-points.md'; interop = @('host-effect-boundary', 'parent-objective-continuity') }
     'restart-reload' = @{ kind = 'host-entry'; ownerDoc = 'docs/conventions/live-game-computer-use.md'; interop = @('operator-idle-interop', 'host-effect-boundary', 'desktop-window-admission', 'parent-objective-continuity') }
     'game-screen-config' = @{ kind = 'host-entry'; ownerDoc = 'docs/in-game-surfaces.md'; interop = @('host-effect-boundary', 'parent-objective-continuity') }
@@ -75,7 +79,8 @@ $script:TbgInteropLifecycleTable = [ordered]@{
 # operator-idle probe at the single enforcement point (Invoke-InteropGate.cmd).
 $script:TbgInteropGameSessionPrimitives = @(
     'CLICK', 'DOUBLE_CLICK', 'RIGHT_CLICK', 'KEY', 'HOTKEY', 'TYPE', 'PASTE', 'MOVE', 'SCROLL', 'DRAG', 'SEND_KEYS',
-    'RGL_CONSOLE_TRANSPORT', 'SAVE_VERIFIED_CLOSE', 'RELOAD_MODS', 'RESTART_GAME', 'FORGE_STOP_FORCE', 'BLACKSMITHING_LOOP'
+    'RGL_CONSOLE_TRANSPORT', 'SAVE_VERIFIED_CLOSE', 'RELOAD_MODS', 'RESTART_GAME', 'FORGE_STOP_FORCE', 'BLACKSMITHING_LOOP',
+    'HIDEOUT_PIN'
 )
 
 function Test-TbgInteropInt {
@@ -443,6 +448,13 @@ function Get-TbgHostEffectDecision {
             if ($entry -ne $script:TbgInteropSmithingEntry) { $decision.state = 'HOLD_SMITHING_ENTRYPOINT_REQUIRED'; return $decision }
             if (-not $OperatorIdle) { $decision.state = 'HOLD_OPERATOR_NOT_IDLE'; return $decision }
             $decision.state = 'ALLOW_SMITHING_ENTRYPOINT'; $decision.allowed = $true; $decision.exitCode = 0; return $decision
+        }
+        'HIDEOUT_PIN' {
+            # Pin-only hideout command. The registered Pin-Hideout.cmd entry may pin a revealed
+            # hideout after 3000 ms operator input idle. It never unpins and never closes.
+            if ($entry -ne $script:TbgInteropHideoutPinEntry) { $decision.state = 'HOLD_HIDEOUT_PIN_ENTRYPOINT_REQUIRED'; return $decision }
+            if (-not $OperatorIdle) { $decision.state = 'HOLD_OPERATOR_NOT_IDLE'; return $decision }
+            $decision.state = 'ALLOW_HIDEOUT_PIN'; $decision.allowed = $true; $decision.exitCode = 0; return $decision
         }
         'OBSERVE' { $decision.state = 'ALLOW_READ_ONLY'; $decision.allowed = $true; $decision.exitCode = 0; return $decision }
         'READ_ONLY' { $decision.state = 'ALLOW_READ_ONLY'; $decision.allowed = $true; $decision.exitCode = 0; return $decision }
@@ -845,7 +857,7 @@ function Get-TbgInteropGateDecision {
 
     # Restart and save-verified close are gated by save verification, 3000 ms operator idle,
     # and safe game activity only. There is no human authorization file and no goal-set gate.
-    if ($LiveProbe -and $gameRunning -and ($primitive -in @('SAVE_VERIFIED_CLOSE', 'RELOAD_MODS', 'RESTART_GAME', 'FORGE_STOP_FORCE'))) {
+    if ($LiveProbe -and $gameRunning -and ($primitive -in @('SAVE_VERIFIED_CLOSE', 'RELOAD_MODS', 'RESTART_GAME', 'FORGE_STOP_FORCE', 'HIDEOUT_PIN'))) {
         $liveContextDecision = Get-TbgLiveGameContextDecision -GameContext $liveProbeContext -Lifecycle $lifecycle
         if ($liveContextDecision.state -ne 'GAME_CONTEXT_SAFE') {
             $contextYield = $script:TbgInteropYieldDispositions -contains $liveContextDecision.state

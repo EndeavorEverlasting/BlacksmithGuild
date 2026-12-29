@@ -1,4 +1,4 @@
-﻿{
+{
   "schema": "tbg.skills.manifest.v2",
   "repo": "EndeavorEverlasting/BlacksmithGuild",
   "purpose": "Deterministic lane router for targeted agent brush-up. AGENTS.md is the safe bootloader; this manifest selects the narrowest skill, executable authority, validators, expected artifacts, proof ceiling, and path boundary.",
@@ -1567,7 +1567,10 @@
           ".tbg/workflows/hideout-discovery.contract.json",
           ".tbg/skills/hideout-discovery/**"
         ],
-        "commands": [],
+        "commands": [
+          "Pin-Hideout.cmd",
+          "tbg.pin_hideout"
+        ],
         "artifacts": [
           "hideout",
           "hideout marker"

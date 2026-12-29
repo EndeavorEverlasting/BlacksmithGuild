@@ -19,8 +19,9 @@ Skill card: `.tbg/skills/hideout-discovery/SKILL.md`.
 | Where can I land on terrain? | Only on terrain the native campaign cursor accepts: any party, any town/castle/village, or traversable ground. The teleport code uses the game's own check (`NavigationHelper.CanPlayerNavigateToPosition`), the same rule that makes the map cursor `Default` or `Disabled`. Mountains, rocks, and water are refused; do not click them. |
 | How do I check terrain without clicking? | Run `Teleport-Tbg.cmd -ProbeCursor` (or `tbg.cursor_target`). It reports the party, settlement, or terrain under the live cursor and whether it is traversable, writes `BlacksmithGuild_CursorTarget.json`, and moves nothing. Then `Teleport-Tbg.cmd -Cursor` or the hotkey teleports to that target. |
 | Where should I travel? | Hideout hotspots, in this order: (1) far west coast from Drapand and Drapand Castle down to Galend; (2) the coastline near Ostican (operator: "Ostakam"); (3) the top-right corner of the map. See section 3. |
-| How do I pin a new hideout? | Click the small circle to the right of the word "Hideout" on its red nameplate. That is the pin button. Click the circle, not the banner icon. |
-| What must I never click? | Any hideout marker that is already pinned, or that the operator says is pinned. Clicking its circle unpins it and removes it from the operator's screen. |
+| How do I pin a new hideout? | Three safe ways, pin-only: (1) native Bannerlord console: `tbg.pin_hideout` (nearest revealed hideout) or `tbg.pin_hideout <string-id-or-name>`; (2) wrapper `Pin-Hideout.cmd` (same command through the hidden backend, interop gate enforced by default); (3) on screen: hover over the red banner (where "Hideout" is written) until the circle appears at the right end, then click that circle. Never click the banner icon or the rock on the map. |
+| Why did clicking the circle move the camera before? | Nameplate click glitch: the hover-only circle sits inside the nameplate capsule, so a click near the right end could fall through to the capsule and run the native camera move. The mod now pins an unpinned hideout when its nameplate capsule is clicked instead of moving the camera; a pinned hideout keeps the native camera move and is never unpinned by this fix. The console command and `Pin-Hideout.cmd` skip the UI click path completely. |
+| What must I never click? | Any hideout marker that is already pinned, or that the operator says is pinned. Clicking its circle toggles it off and removes it from the operator's screen. `Pin-Hideout.cmd` and `tbg.pin_hideout` never unpin. |
 
 ---
 
@@ -35,7 +36,8 @@ Skill card: `.tbg/skills/hideout-discovery/SKILL.md`.
 
 ### Pin marker facts
 
-- The pin button is the round circle at the right end of the red hideout nameplate, beside the word "Hideout".
+- The pin circle is hidden until hover. Move the real pointer over the red banner where "Hideout" is written and wait about 0.5-0.6 s. The circle then appears at the right end of the banner. Click the circle center.
+- The pin button is the round circle at the right end of the red hideout nameplate, beside the word "Hideout". The banner icon on the left and the rock on the map are not the pin button.
 - A pinned hideout stays on screen at the screen edge (clamped) when its map position is off-screen.
 - A hideout the operator already pinned is rendered at its true map position when it is inside the current view, and at a screen edge when it is outside the view.
 - Do not infer "new" from the marker looking different alone. Prefer the edge test: pinned markers from the operator's set show at screen edges on every screen; a hideout whose marker sits at its true map position in the middle of the map, far from every screen edge, is a candidate new one only when the operator's pinned set is fully accounted for at the edges or in view.
@@ -63,7 +65,16 @@ Use `BlacksmithGuild_Settlements.json` (written by `Teleport-Tbg.cmd -List`) for
 - A click on the circle toggles: pinned becomes unpinned. There is no undo prompt.
 - If a pinned hideout's true location is in view, it looks like a normal marker. Do not click it just because it is in the middle of the screen. Check it against the operator's pinned set and the edge-clamped markers first.
 - Click the pin circle only for a hideout that is newly revealed since the hunt started.
-- After pinning a new hideout, verify it: move the party or camera so its true position leaves the view. A pinned hideout stays visible clamped at the screen edge. If it disappears, the click did not pin it or it was already pinned and got unpinned: stop and tell the operator.
+- Prefer `tbg.pin_hideout` / `Pin-Hideout.cmd` for pinning. The command is idempotent and pin-only: an already-pinned hideout returns `AlreadyPinned` and is left unchanged; no unpin path exists.
+- After pinning a new hideout, verify it: move the party or camera so its true position leaves the view. A pinned hideout stays visible clamped at the screen edge. If it disappears, stop and tell the operator.
+
+### 4.1 Pin command, wrapper, and nameplate UI fix
+
+- Native Bannerlord console (open with `~` or `` ` ``): `tbg.pin_hideout` pins the revealed hideout closest to the main party. `tbg.pin_hideout <string-id>` or `tbg.pin_hideout <name>` pins a specific revealed hideout; an ambiguous name is refused and the receipt lists ids.
+- Wrapper: `Pin-Hideout.cmd` (optionally `Pin-Hideout.cmd <name-or-id>`, or `-DryRun`). It passes `Invoke-InteropGate.cmd` with lifecycle `hideout-pinning`, primitive `HIDEOUT_PIN`, entry point `Pin-Hideout.cmd`, and the live 3000 ms operator-idle probe, then sends `tbg.pin_hideout` through the hidden backend. It never unpins.
+- Mod side: `HideoutPinService` uses `Campaign.Current.VisualTrackerManager.RegisterObject(settlement)` — the same native call as the nameplate track button. It checks `CheckTracked` first. It requires a revealed hideout (`IsVisible`) on a safe campaign screen, writes `BlacksmithGuild_HideoutPin.json` (`status` Ok/AlreadyPinned/Blocked/Failed, target id/name, `wasTracked`, `nowTracked`, distance), and logs `ForgeStatus`.
+- Nameplate UI fix: `HideoutPinUiPatch` prefixes `SettlementNameplateVM.ExecuteSetCameraPosition`. For an untracked hideout nameplate, it pins the hideout and skips the native camera move (the click glitch is gone). For a tracked hideout, it keeps the native camera move and never unpins.
+- Repo-local computer use: `ComputerUse-Tbg.cmd window-state` and `ComputerUse-Tbg.cmd run-steps` handle screen observation and gated hover/click steps. See `docs/conventions/tbg-computer-use-adapters.md`.
 
 ---
 
@@ -73,7 +84,7 @@ Use `BlacksmithGuild_Settlements.json` (written by `Teleport-Tbg.cmd -List`) for
 2. Capture the screen and list every hideout nameplate: its label box and the pin circle to the right of the word "Hideout".
 3. Separate markers into operator-pinned (known set, screen-edge clamped or accounted for) and candidate new ones.
 4. Teleport or auto-travel the party to a hotspot candidate. For a terrain hop, point the cursor at clearly traversable ground (flat/plains/snow/steppe, away from mountain rock and water), check it with `-ProbeCursor` when unsure, then use `-Cursor` or Alt+Click. A refused `Blocked` point means non-traversable terrain: pick another spot; do not repeat clicks on mountains. After each hop, capture the screen and check for newly revealed markers. A short teleport hop is instant; auto-travel covers a road.
-5. For each new hideout, click only its pin circle. Confirm with the edge test after moving away.
+5. For each new hideout, pin it with `Pin-Hideout.cmd` (or `tbg.pin_hideout`), or hover the banner and click the circle that appears at the right end. Confirm with the edge test after moving away. Never click a pinned hideout.
 6. Never click an operator-pinned marker. When in doubt, do not click; ask the operator.
 7. Report each new hideout found and pinned, and any candidate that could not be pinned.
 
@@ -84,7 +95,7 @@ Use `BlacksmithGuild_Settlements.json` (written by `Teleport-Tbg.cmd -List`) for
 - Level 0: this file's title and quick card.
 - Level 1: `.tbg/skills/hideout-discovery/SKILL.md`.
 - Level 2: this convention (mechanic, hotspots, pin safety, loop).
-- Level 3: `.tbg/workflows/hideout-discovery.contract.json`, `docs/conventions/teleport.md`, `docs/conventions/live-game-computer-use.md`, `docs/player-command-guide.md`.
+- Level 3: `.tbg/workflows/hideout-discovery.contract.json`, `docs/conventions/teleport.md`, `docs/conventions/live-game-computer-use.md`, `docs/conventions/tbg-computer-use-adapters.md`, `docs/player-command-guide.md`.
 
 Traversal lanes point here: `route-visible-trade` (campaign/route/travel), teleport, and live game computer use. The skill router sends hideout intents to `hideout-discovery`.
 

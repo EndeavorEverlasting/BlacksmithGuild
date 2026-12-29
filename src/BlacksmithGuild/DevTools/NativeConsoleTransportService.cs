@@ -55,6 +55,7 @@ namespace BlacksmithGuild.DevTools
         public const string TeleportBackCommand = "tbg.teleport_back";
         public const string TeleportCursorCommand = "tbg.teleport_cursor";
         public const string CursorTargetCommand = "tbg.cursor_target";
+        public const string PinHideoutCommand = HideoutPinService.PinHideoutConsoleCommand;
 
         private const int MaxCommandsPerRequest = 64;
         private const int MaxCommandLength = 512;
@@ -112,7 +113,7 @@ namespace BlacksmithGuild.DevTools
                 string teleportBlockReason = null;
                 var teleportAllowed = false;
                 if (TryReadRequest(out _, out var probeCommands, out _)
-                    && IsTeleportOnlyRequest(probeCommands))
+                    && (IsTeleportOnlyRequest(probeCommands) || IsHideoutPinOnlyRequest(probeCommands)))
                 {
                     teleportAllowed = TeleportService.CanUseTeleportSurface(out teleportBlockReason);
                 }
@@ -315,6 +316,14 @@ namespace BlacksmithGuild.DevTools
                 return TeleportService.TryDescribeCursorTarget(out detail);
             }
 
+            if (string.Equals(name, PinHideoutCommand, StringComparison.OrdinalIgnoreCase))
+            {
+                var target = arguments == null
+                    ? string.Empty
+                    : string.Join(" ", arguments.FindAll(a => !string.IsNullOrWhiteSpace(a)).ConvertAll(a => a.Trim()));
+                return HideoutPinService.TryPinHideout(target, out detail);
+            }
+
             if (!string.Equals(name, SetClanRenownCommand, StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(name, SetClanTierCommand, StringComparison.OrdinalIgnoreCase))
             {
@@ -351,6 +360,19 @@ namespace BlacksmithGuild.DevTools
             }
 
             return ClanTierTrainerService.TrySetPlayerClanTier(tier, out detail);
+        }
+
+        private static bool IsHideoutPinOnlyRequest(List<string> commands)
+        {
+            if (commands == null || commands.Count != 1)
+            {
+                return false;
+            }
+
+            var command = (commands[0] ?? string.Empty).Trim();
+            var separator = command.IndexOf(' ');
+            var name = separator < 0 ? command : command.Substring(0, separator);
+            return string.Equals(name, PinHideoutCommand, StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool IsTeleportOnlyRequest(List<string> commands)

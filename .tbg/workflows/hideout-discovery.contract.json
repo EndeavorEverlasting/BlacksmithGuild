@@ -49,21 +49,36 @@
     "clickToggles": true,
     "neverClick": "any hideout marker the operator already pinned",
     "allowedClick": "pin circle of a newly revealed hideout only",
-    "verify": "after pinning, move away and confirm the marker stays clamped at a screen edge"
+    "verify": "after pinning, move away and confirm the marker stays clamped at a screen edge",
+    "circleHiddenUntilHover": true,
+    "hoverTarget": "red hideout banner where Hideout is written",
+    "hoverWaitMs": 600,
+    "clickToggleNative": true,
+    "command": "tbg.pin_hideout [nearest|string-id|name]",
+    "wrapper": "Pin-Hideout.cmd",
+    "wrapperEnforcesInteropGateByDefault": true,
+    "interopLifecycle": "hideout-pinning",
+    "interopPrimitive": "HIDEOUT_PIN",
+    "idempotentPinOnly": true,
+    "neverUnpins": true,
+    "receipt": "BlacksmithGuild_HideoutPin.json",
+    "uiFix": "HideoutPinUiPatch prefixes SettlementNameplateVM.ExecuteSetCameraPosition: an untracked hideout nameplate click pins and skips the camera move; a tracked hideout keeps the native camera move and is never unpinned"
   },
   "allowedScope": [
     "edit hideout discovery convention, skill card, and this contract",
     "register hideout-discovery in .tbg/skills/manifest.json",
     "point traversal lanes and root adapters at the hideout discovery convention",
     "use teleport or auto-travel hops during an authorized hideout hunt",
-    "click the pin circle of newly revealed hideouts only"
+    "click the pin circle of newly revealed hideouts only",
+    "pin newly revealed hideouts with tbg.pin_hideout or Pin-Hideout.cmd (pin-only, never unpins)"
   ],
   "forbiddenScope": [
     "clicking a hideout marker in the operator's pinned set",
     "toggling or unpinning any operator-owned marker",
     "editing product or gameplay source through this lane",
     "claiming live runtime proof from static routing validation",
-    "pressing Play only to reveal a hideout"
+    "pressing Play only to reveal a hideout",
+    "calling any unpin or untrack path for hideout markers"
   ],
   "requiredArtifacts": [
     "docs/conventions/hideout-discovery.md",
@@ -73,7 +88,8 @@
   ],
   "validationCommands": [
     "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgSkillRouting.ps1",
-    "git diff --check"
+    "git diff --check",
+    "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgInteropEnforcement.ps1"
   ],
   "terminalStates": [
     "PASS_hideout_governance_registered",
@@ -81,5 +97,12 @@
     "FAIL_registered_path_missing",
     "FAIL_pin_safety_missing"
   ],
-  "proofLevel": "static_test"
+  "proofLevel": "static_test",
+  "commands": {
+    "nativeConsole": "tbg.pin_hideout [nearest|string-id|name]",
+    "wrapper": "Pin-Hideout.cmd [name-or-id] [-DryRun]",
+    "hiddenBackend": "tbg.pin_hideout",
+    "computerUseAdapter": "ComputerUse-Tbg.cmd window-state | run-steps"
+  },
+  "interopLifecycle": "hideout-pinning"
 }

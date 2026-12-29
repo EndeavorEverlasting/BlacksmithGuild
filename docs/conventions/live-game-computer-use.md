@@ -6,13 +6,14 @@
 
 Machine-readable contract: `.tbg/workflows/live-game-computer-use.contract.json`, checked by `scripts/tbg/Test-TbgLiveGameComputerUse.ps1`.
 
-Related: [`party-disposal-governance.md`](party-disposal-governance.md) · [`hideout-discovery.md`](hideout-discovery.md) · [`interoperability-enforcement.md`](interoperability-enforcement.md) · [`execution-entry-points.md`](execution-entry-points.md) · [`launcher-foreground-doctrine.md`](launcher-foreground-doctrine.md) · [`moonwake-contract-adapters.md`](moonwake-contract-adapters.md) · `.tbg/skills/launcher-lifecycle/SKILL.md` · `.tbg/skills/moonwake-contract-adapters/SKILL.md`
+Related: [`party-disposal-governance.md`](party-disposal-governance.md) · [`hideout-discovery.md`](hideout-discovery.md) · [`tbg-computer-use-adapters.md`](tbg-computer-use-adapters.md) · [`interoperability-enforcement.md`](interoperability-enforcement.md) · [`execution-entry-points.md`](execution-entry-points.md) · [`launcher-foreground-doctrine.md`](launcher-foreground-doctrine.md) · [`moonwake-contract-adapters.md`](moonwake-contract-adapters.md) · `.tbg/skills/launcher-lifecycle/SKILL.md` · `.tbg/skills/moonwake-contract-adapters/SKILL.md`
 
 ---
 
 ## 1. Computer use inside an existing game
 
-- **Hideouts:** follow [`hideout-discovery.md`](hideout-discovery.md). Reveal hideouts by moving the main party near them; teleport arrival counts while the game is paused and no Play press is needed. Click only the pin circle of a newly revealed hideout. Never click an operator-pinned marker: its circle unpins it.
+- **Hideouts:** follow [`hideout-discovery.md`](hideout-discovery.md). Reveal hideouts by moving the main party near them; teleport arrival counts while the game is paused and no Play press is needed. Pin only a newly revealed hideout: use the native console command `tbg.pin_hideout [nearest|string-id|name]`, `Pin-Hideout.cmd`, or hover the red banner until the pin circle appears at the right end and click that circle. Never click an operator-pinned marker: its circle unpins it.
+- **Repo-local adapter:** use [`tbg-computer-use-adapters.md`](tbg-computer-use-adapters.md) (`ComputerUse-Tbg.cmd window-state` and `ComputerUse-Tbg.cmd run-steps`). `window-state` captures the Bannerlord window and prints compact live game status. `run-steps` gates every effect step through the shared interop gate (lifecycle `tbg-computer-use`, live idle probe, goal authorization, UI affordance, window admission) by default before one bounded input effect.
 - **Existing session:** one Bannerlord process (or its launcher) is already open. Computer use means screen observation plus mouse and keyboard input (move, click, key, type, scroll).
 - **Grant:** the active goal set (build goal JSON + operator instruction + task workflow) names the game work. Inside that session the agent may use computer use across **all life cycles** listed below. When a registered entry point or mod automation owns an action, the entry still owns it and the agent waits on `BlacksmithGuild_*` artifacts instead of racing it on screen.
 - **Record:** every computer-use action records the surface, the choice or result, the timestamp and the goal-set reference in the task run log or handoff.

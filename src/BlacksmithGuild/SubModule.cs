@@ -37,6 +37,7 @@ namespace BlacksmithGuild
             AgentIterationConfigService.TryLoadAtStartup();
             FocusContinuityService.OnModuleLoad();
             TeleportClickGuard.TryInstall();
+            HideoutPinUiPatch.TryInstall();
             ForgeStatus.SetStep("module_load", "PASS");
             HotkeyTraceService.LogVersionAtStartup();
             try

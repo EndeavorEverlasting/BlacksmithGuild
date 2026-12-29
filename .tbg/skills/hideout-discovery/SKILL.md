@@ -9,7 +9,7 @@ description: Find, reveal, and pin Bannerlord hideouts during map traversal. Cov
 
 - Hunting for hideouts on the campaign map while traversing with teleport hops or auto-travel.
 - Choosing the next travel target to reveal hideouts (hideout hotspots and terrain rules).
-- Pinning a newly revealed hideout marker with the circle to the right of the word "Hideout".
+- Pinning a newly revealed hideout: native console `tbg.pin_hideout [nearest|string-id|name]`, wrapper `Pin-Hideout.cmd`, or hover the red banner until the pin circle appears at the right end, then click that circle.
 - Editing hideout discovery conventions, the hideout workflow contract, or this skill.
 
 ## Do not use when
@@ -33,7 +33,7 @@ Quick card:
 - Auto-travel reveals hideouts along the road; it takes game time.
 - Hotspots: west coast from Drapand/Drapand Castle down to Galend; Ostican ("Ostakam") coastline; top-right of the map. Hideouts favour coastlines away from cities and sometimes mountains; the center is an exception, and Argoron can have hideouts near it.
 - Terrain targets use the native campaign cursor rule (`NavigationHelper.CanPlayerNavigateToPosition`): any party, any town/castle/village, or traversable ground is accepted; mountains, rocks, and water are refused. Check first with `Teleport-Tbg.cmd -ProbeCursor`, then move with `-Cursor` or Alt+Click; do not keep clicking non-traversable terrain.
-- Pin only newly revealed hideouts: click the circle to the right of the word "Hideout". Never click an operator-pinned marker.
+- Pin only newly revealed hideouts. `tbg.pin_hideout` and `Pin-Hideout.cmd` are pin-only and never unpin; the wrapper enforces the `hideout-pinning` interop gate (live 3000 ms idle probe) by default. For screen clicks, hover the red banner where "Hideout" is written until the circle appears at the right end, then click the circle. Never click an operator-pinned marker. The mod fixes the camera-jump glitch: clicking an unpinned hideout nameplate pins it instead.
 
 ## Owned scope
 
@@ -54,4 +54,4 @@ Quick card:
 - Hideout location knowledge (reveal mechanic, hotspots, pin safety, hunt loop) is recorded in `docs/conventions/hideout-discovery.md` and registered in the skill manifest under `hideout-discovery`.
 - `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgSkillRouting.ps1` reports `PASS_skill_router_valid`.
 - `git diff --check` passes.
-- Any hideout marked pinned during a hunt was newly revealed and verified to stay on screen at a screen edge after moving away; no operator-pinned marker was clicked.
+- Any hideout marked pinned during a hunt was newly revealed and verified to stay on screen at a screen edge after moving away; no operator-pinned marker was clicked. `Pin-Hideout.cmd` reports `status=Ok` or `AlreadyPinned` in `BlacksmithGuild_HideoutPin.json`.

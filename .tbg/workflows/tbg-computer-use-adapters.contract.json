@@ -1,0 +1,64 @@
+{
+  "id": "tbg-computer-use-adapters",
+  "schema": "TbgWorkflowContract.v1",
+  "schemaVersion": 1,
+  "status": "implementation_active",
+  "contextBanner": "[TBG | tbg-computer-use | tbg-computer-use-adapters | repo-local Bannerlord computer-use adapters]",
+  "purpose": "TBG repo-local computer-use adapters tailored to BlacksmithGuild/Bannerlord: window-state capture with live game status, and run-steps batches where every effect step is enforced by the shared TBG interoperability gate before one bounded native input effect. Upstream MoonWake computer-use skills are read-only and adapted later.",
+  "lane": "tbg-computer-use",
+  "lifecycle": "tbg-computer-use",
+  "lifecycleKind": "desktop",
+  "skill": "hideout-discovery",
+  "convention": "docs/conventions/tbg-computer-use-adapters.md",
+  "upstream": {
+    "repository": "EndeavorEverlasting/Moonwake",
+    "readOnly": true,
+    "note": "Improve MoonWake computer use later, after the TBG mod and TBGUX work finishes; TBG keeps its own adapters now."
+  },
+  "adapter": {
+    "entryPoint": "ComputerUse-Tbg.cmd",
+    "script": "scripts/tbg/TbgComputerUse.ps1",
+    "actions": ["window-state", "run-steps"],
+    "windowStateSchema": "tbg.computer-use.window-state/v1",
+    "runStepsSchema": "tbg.computer-use.run-steps/v1",
+    "allowlistProcesses": ["Bannerlord", "TaleWorlds.MountAndBlade.Launcher", "TaleWorlds.MountAndBlade"],
+    "screenshotPreviewMaxWidth": 1400,
+    "resultDirectory": "artifacts/latest/computer-use"
+  },
+  "gateEnforcement": {
+    "enforcedByDefault": true,
+    "bypassSwitch": false,
+    "gateCall": "Get-TbgInteropGateDecision -Request <request> -LiveProbe",
+    "lifecycle": "tbg-computer-use",
+    "gameSessionPrimitives": ["MOVE", "CLICK", "KEY", "HOTKEY"],
+    "readOnlyPrimitive": "SCREENSHOT_OBSERVE",
+    "requiresGoalAuthorizesComputerUse": true,
+    "requiresUiAffordance": true,
+    "requiresWindowAdmission": true,
+    "doubleCheckMs": 200,
+    "doubleCheckRechecksOperatorIdle": true,
+    "doubleCheckRechecksForegroundTarget": true,
+    "yieldStopsStepsWithoutInput": true,
+    "holdStopsStepsWithExitCode2": true
+  },
+  "pinOnlySafety": {
+    "neverUnpins": true,
+    "hideoutPinPreference": "tbg.pin_hideout and Pin-Hideout.cmd bypass the nameplate click path",
+    "hoverBeforeCircleClick": "move the pointer over the red banner where Hideout is written until the circle appears at the right end"
+  },
+  "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"],
+  "requiredArtifacts": [
+    "ComputerUse-Tbg.cmd",
+    "scripts/tbg/TbgComputerUse.ps1",
+    "docs/conventions/tbg-computer-use-adapters.md",
+    ".tbg/workflows/tbg-computer-use-adapters.contract.json"
+  ],
+  "validationCommands": [
+    "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgInteropEnforcement.ps1",
+    "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgLiveGameComputerUse.ps1",
+    "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgSkillRouting.ps1",
+    "git diff --check"
+  ],
+  "proofLevel": "live_verified",
+  "proofBoundary": "Static contracts plus live window-state and gated run-steps runs recorded under artifacts/latest/computer-use. No live certification is claimed from docs alone."
+}

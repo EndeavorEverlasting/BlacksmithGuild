@@ -54,6 +54,8 @@ Before telling a user to run a PowerShell inbox command directly:
 | `SmithingQueue.cmd` | `SyncCompanionSmithingQueue` / `ShowCompanionSmithingQueue` | Yes — initializes missing companion crafting stamina records and may select a valid active smith; no materials, gold or free stamina | `BlacksmithGuild_CompanionSmithingQueue.json` | Companion smithing queue sync/audit + `Health/Stamina` visibility report |
 | `Level-TbgTroop.cmd` | `LevelTroopNow` / `ShowTroopLevelingCandidates` | Yes — promotes selected party troops, grants targeted stack XP, or optionally charges gold | `BlacksmithGuild_TroopLeveling.json`, `BlacksmithGuild_TroopLevelingResult.json`, `BlacksmithGuild_PartyTroopLevels.json` | Choose any party troop stack and level it up on demand without battle RNG |
 | `Teleport-Tbg.cmd` | hidden backend `tbg.teleport_to <name-or-id>` / `tbg.teleport_cursor` / `tbg.cursor_target` / `tbg.teleport_list` / `tbg.teleport_back` (native console also supports all five) | Yes — `-To`/`-Cursor` move the player party instantly; `-ProbeCursor` is read-only; backs up changed saves first | `BlacksmithGuild_TeleportResult.json`, `BlacksmithGuild_CursorTarget.json`, `BlacksmithGuild_Settlements.json`, `BlacksmithGuild_TeleportReturn.json`, save backup root | Teleport the main party to any town, castle, village, party, or native-traversable map point under the cursor without riding across the map; `-Back` undoes the last teleport |
+| `Pin-Hideout.cmd` | hidden backend `tbg.pin_hideout [nearest|string-id|name]` (native console also supports it); passes `Invoke-InteropGate.cmd` (lifecycle `hideout-pinning`, primitive `HIDEOUT_PIN`) | Yes — pins a revealed hideout on the campaign map; pin-only, never unpins | `BlacksmithGuild_HideoutPin.json` | Pin a newly revealed hideout without clicking the nameplate; the mod also fixes the nameplate camera-jump glitch and pins untracked hideouts on nameplate click |
+| `ComputerUse-Tbg.cmd` | `window-state` (read-only capture + live game status) / `run-steps` (gated move_cursor, click, key, hotkey, sleep, capture); passes the interop gate for every effect step (lifecycle `tbg-computer-use`) | No for `window-state`; `run-steps` sends input only after the live idle probe and 200 ms double check | `artifacts/latest/computer-use/window-state.png`, `window-state.preview.jpg`, `run-steps.result.json` | Repo-local Bannerlord computer-use adapter: hover the hideout banner until the pin circle appears, capture, then click the circle center |
 | `Run-TickCostProfilerSmoke.cmd` | `ShowForgeStatus`, then `ExportTbgEvidence.cmd` | No | `BlacksmithGuild_TickCostProfiler.json` if slow ticks occurred | Confirms command polling and exports profiler/status evidence |
 | `Run-ExportEvidence.cmd` | `ExportTbgEvidence.cmd` | No | `docs/evidence/latest/README.md` | Root alias for evidence export |
 | `ExportTbgEvidence.cmd` | evidence export path | No | `docs/evidence/latest/` | Existing evidence snapshot command |
@@ -128,6 +130,20 @@ Use `Level-TbgTroop.cmd` to choose a party troop stack and level it up without w
 ```
 
 See [conventions/troop-leveling.md](conventions/troop-leveling.md). Save impact: changes party roster composition, may add troop XP, and may deduct gold with `-ChargeGold`.
+
+---
+
+## Hideout pin
+
+Use `Pin-Hideout.cmd` (or `tbg.pin_hideout` in the native Bannerlord console) to pin the nearest revealed hideout without clicking the nameplate:
+
+```powershell
+.\Pin-Hideout.cmd
+.\Pin-Hideout.cmd hideout_123
+.\Pin-Hideout.cmd -DryRun
+```
+
+It is pin-only: an already-pinned hideout returns `AlreadyPinned` and is left unchanged. The wrapper passes the interop gate (lifecycle `hideout-pinning`, primitive `HIDEOUT_PIN`, live 3000 ms idle probe) before it sends the hidden backend command. The mod fixes the nameplate click glitch: clicking an unpinned hideout nameplate pins it instead of jumping the camera, and a pinned hideout is never unpinned by that fix. On screen, hover the red banner where "Hideout" is written until the pin circle appears at the right end, then click the circle. See [conventions/hideout-discovery.md](conventions/hideout-discovery.md) and [conventions/tbg-computer-use-adapters.md](conventions/tbg-computer-use-adapters.md).
 
 ---
 

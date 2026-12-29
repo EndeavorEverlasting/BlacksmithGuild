@@ -134,13 +134,19 @@ if ($null -ne $master) {
     Assert-True 'smithing loop requires Smithing.cmd entry point' ([string]$smithingWrongEntry.state -eq 'HOLD_SMITHING_ENTRYPOINT_REQUIRED' -and [int]$smithingWrongEntry.exitCode -eq 2)
     $smithingNotIdle = Get-TbgInteropGateDecision ([pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'blacksmithing-stamina'; primitive = 'BLACKSMITHING_LOOP'; entryPoint = 'Smithing.cmd'; goalSet = [pscustomobject]@{ operatorIdle = $false } })
     Assert-True 'smithing loop holds when operator not idle' ([string]$smithingNotIdle.state -eq 'HOLD_OPERATOR_NOT_IDLE' -and [int]$smithingNotIdle.exitCode -eq 2)
+    $hideoutWrongEntry = Get-TbgInteropGateDecision ([pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'hideout-pinning'; primitive = 'HIDEOUT_PIN'; entryPoint = 'Teleport-Tbg.cmd'; goalSet = [pscustomobject]@{ operatorIdle = $true } })
+    Assert-True 'hideout pin requires Pin-Hideout.cmd entry point' ([string]$hideoutWrongEntry.state -eq 'HOLD_HIDEOUT_PIN_ENTRYPOINT_REQUIRED' -and [int]$hideoutWrongEntry.exitCode -eq 2)
+    $hideoutNotIdle = Get-TbgInteropGateDecision ([pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'hideout-pinning'; primitive = 'HIDEOUT_PIN'; entryPoint = 'Pin-Hideout.cmd'; goalSet = [pscustomobject]@{ operatorIdle = $false } })
+    Assert-True 'hideout pin holds when operator not idle' ([string]$hideoutNotIdle.state -eq 'HOLD_OPERATOR_NOT_IDLE' -and [int]$hideoutNotIdle.exitCode -eq 2)
+    $hideoutAllowed = Get-TbgInteropGateDecision ([pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'hideout-pinning'; primitive = 'HIDEOUT_PIN'; entryPoint = 'Pin-Hideout.cmd'; goalSet = [pscustomobject]@{ operatorIdle = $true } })
+    Assert-True 'hideout pin allows the registered Pin-Hideout.cmd entry when idle' ([string]$hideoutAllowed.state -eq 'ALLOW_HIDEOUT_PIN' -and [int]$hideoutAllowed.exitCode -eq 0 -and $hideoutAllowed.allowed -eq $true)
     Assert-True 'master contract declares read-only MoonWake upstream' ([string]$master.upstreamStandard.repository -eq 'EndeavorEverlasting/Moonwake' -and $master.upstreamStandard.readOnly -eq $true)
     Assert-True 'master contract binds at least six upstream interop contracts' (@($master.upstreamStandard.contracts).Count -ge 6)
     Assert-True 'master contract binds four local interop contracts' (@($master.interopContracts).Count -eq 4)
     Assert-True 'master contract ontology reuses idle signal term' (@($master.upstreamStandard.ontology.terms | ForEach-Object { $_.id }) -contains 'desktop-idle-signal')
     Assert-True 'master contract binding does not fuse authority' ([string]$master.upstreamStandard.rule -match 'never fuses')
     $lifecycleIds = @($master.lifecycleEnforcement | ForEach-Object { [string]$_.id })
-    $expectedLifecycles = @('launcher-start', 'launcher-dialogs', 'main-menu-new-campaign', 'character-creation', 'campaign-map', 'menus-dialogs', 'session-stop', 'restart-reload', 'game-screen-config', 'blacksmithing-stamina', 'upstream-contract-walk', 'git-evidence-commit-push', 'closeout-report')
+    $expectedLifecycles = @('launcher-start', 'launcher-dialogs', 'main-menu-new-campaign', 'character-creation', 'campaign-map', 'menus-dialogs', 'tbg-computer-use', 'hideout-pinning', 'session-stop', 'restart-reload', 'game-screen-config', 'blacksmithing-stamina', 'upstream-contract-walk', 'git-evidence-commit-push', 'closeout-report')
     $smithingLifecycle = @($master.lifecycleEnforcement | Where-Object { [string]$_.id -eq 'blacksmithing-stamina' })
     Assert-True 'master contract binds single smithing lifecycle to Smithing.cmd' ($smithingLifecycle.Count -eq 1 -and [string]$smithingLifecycle[0].entryPoint -eq 'Smithing.cmd' -and [string]$smithingLifecycle[0].contract -eq '.tbg/workflows/blacksmithing-stamina.contract.json')
     Assert-True 'master contract declares single smithing entry point invariant' ([string]$master.globalInvariants.singleSmithingEntryPoint -match 'Smithing\.cmd' -and [string]$master.globalInvariants.singleSmithingEntryPoint -match 'single entry point')
@@ -719,6 +725,7 @@ function New-DesktopRequest {
             'character-creation' { $activity = 'CHARACTER_CREATION' }
             'campaign-map' { $activity = 'CAMPAIGN_MAP' }
             'menus-dialogs' { $activity = 'SAVE_DIALOG' }
+            'tbg-computer-use' { $activity = 'CAMPAIGN_MAP' }
         }
         $GameContext = New-GameContext -Activity $activity
     }
@@ -948,6 +955,7 @@ foreach ($lifecycle in $registryIds) {
                 'launcher-start' { [pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = $lifecycle; primitive = 'LAUNCH_GAME'; entryPoint = 'Forge.cmd'; gameRunning = $false } }
                 'session-stop' { [pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = $lifecycle; primitive = 'FORGE_STOP'; entryPoint = 'ForgeStop.cmd' } }
                 'blacksmithing-stamina' { [pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = $lifecycle; primitive = 'BLACKSMITHING_LOOP'; entryPoint = 'Smithing.cmd'; goalSet = [pscustomobject]@{ operatorIdle = $true } } }
+                'hideout-pinning' { [pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = $lifecycle; primitive = 'HIDEOUT_PIN'; entryPoint = 'Pin-Hideout.cmd'; goalSet = [pscustomobject]@{ operatorIdle = $true } } }
                 default { [pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = $lifecycle; primitive = 'RESTART_GAME'; entryPoint = 'ForgeStop.cmd'; goalSet = [pscustomobject]@{ operatorSaved = $true; operatorIdle = $true; restartWithLatestMods = $true } } }
             }
             $r = Get-TbgInteropGateDecision $reqObj
