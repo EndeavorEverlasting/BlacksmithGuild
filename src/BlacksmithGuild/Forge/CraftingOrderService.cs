@@ -333,6 +333,7 @@ namespace BlacksmithGuild.Forge
                 _researchLastDetail = detail;
                 if (!ok)
                 {
+                    WriteReport("research-blocked", source, null, detail);
                     return BlockResearch(detail);
                 }
 
@@ -367,29 +368,31 @@ namespace BlacksmithGuild.Forge
                     return false;
                 }
 
-                var quest = FindDaggerQuest();
-                if (quest == null || !quest.Ongoing || quest.CurrentOrder == null)
-                {
-                    return false;
-                }
-
                 var behavior = Campaign.Current.GetCampaignBehavior<CraftingCampaignBehavior>();
                 if (behavior == null)
                 {
                     return false;
                 }
 
-                var order = quest.CurrentOrder;
-                var template = order.WeaponDesignTemplate?.Template
-                    ?? order.PreCraftedWeaponDesignItem?.WeaponDesign?.Template;
+                var order = (FindDaggerQuest())?.CurrentOrder;
+                var template = order?.WeaponDesignTemplate?.Template
+                    ?? order?.PreCraftedWeaponDesignItem?.WeaponDesign?.Template
+                    ?? FindDaggerTemplate();
                 if (template == null)
                 {
                     return false;
                 }
 
-                if (TryCheckOrderSatisfiable(behavior, out var satDetail))
+                if (order != null && TryCheckOrderSatisfiable(behavior, out var satDetail))
                 {
                     detail = satDetail;
+                    return false;
+                }
+
+                var lockedRemaining = CountLockedPieces(behavior, template);
+                if (lockedRemaining == 0)
+                {
+                    detail = "all dagger parts unlocked (0 locked remain)";
                     return false;
                 }
 
@@ -820,6 +823,41 @@ namespace BlacksmithGuild.Forge
                 detail = "research smelt exception: " + (ex.InnerException?.Message ?? ex.Message);
                 return false;
             }
+        }
+
+        private static int CountLockedPieces(CraftingCampaignBehavior behavior, CraftingTemplate template)
+        {
+            var locked = 0;
+            try
+            {
+                foreach (var piece in template.Pieces)
+                {
+                    if (piece == null || !piece.IsValid || piece.IsHiddenOnDesigner)
+                    {
+                        continue;
+                    }
+
+                    bool opened;
+                    try
+                    {
+                        opened = behavior.IsOpened(piece, template);
+                    }
+                    catch
+                    {
+                        opened = piece.IsGivenByDefault;
+                    }
+
+                    if (!opened)
+                    {
+                        locked++;
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            return locked;
         }
 
         private static HashSet<CraftingPiece> SnapshotOpenedPieces(CraftingCampaignBehavior behavior, CraftingTemplate template)
