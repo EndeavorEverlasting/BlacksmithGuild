@@ -24,6 +24,7 @@ param(
     [string]$ActionKind = 'UI_BUTTON',
     [switch]$GoalAuthorizesComputerUse,
     [switch]$CaptureBefore,
+    [string]$ObservedCaptureFile = '',
     [string]$ResultFile = ''
 )
 
@@ -342,12 +343,21 @@ function ConvertTo-TbgKeyVk {
     throw "Unsupported key name: $KeyName"
 }
 
+function Test-TbgCurrentObservationReady {
+    param([string]$Path, $ObservedUtc)
+    if ([string]::IsNullOrWhiteSpace($Path) -or $null -eq $ObservedUtc) { return $false }
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+    $ageMs = ([DateTime]::UtcNow - [DateTime]$ObservedUtc).TotalMilliseconds
+    return ($ageMs -ge 0 -and $ageMs -le 300000)
+}
+
 function Get-TbgGateDecisionForStep {
     param(
         [string]$Primitive,
         [string]$EntryControlName,
         [string]$EntryControlState,
         [string]$EntryActionKind,
+        [bool]$ObservedFromCurrentScreen = $false,
         $TargetInfo
     )
     $fgShape = Get-TbgForegroundShape
@@ -360,7 +370,7 @@ function Get-TbgGateDecisionForStep {
             controlName = $EntryControlName
             controlState = $EntryControlState
             actionKind = $EntryActionKind
-            observedFromCurrentScreen = $true
+            observedFromCurrentScreen = $ObservedFromCurrentScreen
         }
         target   = [ordered]@{
             processName = $TargetInfo.ProcessName
@@ -456,7 +466,17 @@ function Invoke-TbgRunSteps {
     $exitCode = 0
     $capturedBefore = $false
     $beforeCapturePath = ''
+    $observedCapturePath = ''
+    $observedCaptureUtc = $null
     $index = -1
+
+    if (-not [string]::IsNullOrWhiteSpace($ObservedCaptureFile)) {
+        $obsPath = $ObservedCaptureFile
+        if (-not [IO.Path]::IsPathRooted($obsPath)) { $obsPath = Join-Path $repoRoot $obsPath }
+        if (-not (Test-Path -LiteralPath $obsPath -PathType Leaf)) { throw "ObservedCaptureFile not found: $obsPath" }
+        $observedCapturePath = $obsPath
+        $observedCaptureUtc = (Get-Item -LiteralPath $obsPath).LastWriteTimeUtc
+    }
 
     foreach ($step in $steps) {
         $index++
@@ -485,6 +505,8 @@ function Invoke-TbgRunSteps {
                     $entry.screenshotPath = $capPath
                     $entry.previewPath = $capPreview
                     $entry.sha256 = $cap.Sha256
+                    $observedCapturePath = $capPath
+                    $observedCaptureUtc = [DateTime]::UtcNow
                 }
                 { $_ -in @('move_cursor', 'click', 'key', 'hotkey') } {
                     $primitive = switch ($tool) {
@@ -497,6 +519,29 @@ function Invoke-TbgRunSteps {
                     $stepControlState = [string](Get-TbgStepProp $step 'controlState' $ControlState)
                     $stepActionKind = [string](Get-TbgStepProp $step 'actionKind' $ActionKind)
 
+                    if ($tool -eq 'hotkey') {
+                        $chordNames = @(Get-TbgStepProp $step 'keys' @()) | ForEach-Object { ([string]$_).Trim().ToLowerInvariant() }
+                        $chordVks = @()
+                        try {
+                            $chordVks = @($chordNames | ForEach-Object { [uint16](ConvertTo-TbgKeyVk -KeyName $_) })
+                        }
+                        catch {
+                            $chordVks = @()
+                        }
+                        # Resolve aliases to virtual keys before the hard-denied chord check:
+                        # alt and menu both map to VK 0x12, f4 maps to VK 0x73.
+                        if (($chordVks -contains [uint16]0x12) -and ($chordVks -contains [uint16]0x73)) {
+                            $entry.status = 'Held'
+                            $entry.primitive = 'HOTKEY'
+                            $entry.gateState = 'HOLD_DESTRUCTIVE_PRIMITIVE_DENIED'
+                            $entry.gateExitCode = 2
+                            $entry.detail = 'hard-denied hotkey chord alt+f4 refused before the gate; no input sent'
+                            $overall = 'Held'
+                            $exitCode = 2
+                            break
+                        }
+                    }
+
                     if ($CaptureBefore -and -not $capturedBefore) {
                         $beforeCapturePath = Join-Path $runDir 'before-first-effect.png'
                         $beforePreviewPath = [IO.Path]::ChangeExtension($beforeCapturePath, '.preview.jpg')
@@ -504,7 +549,9 @@ function Invoke-TbgRunSteps {
                         $capturedBefore = $true
                     }
 
-                    $gate = Get-TbgGateDecisionForStep -Primitive $primitive -EntryControlName $stepControlName -EntryControlState $stepControlState -EntryActionKind $stepActionKind -TargetInfo $target
+                    $observationReady = Test-TbgCurrentObservationReady -Path $observedCapturePath -ObservedUtc $observedCaptureUtc
+                    $entry.observedFromCurrentScreen = $observationReady
+                    $gate = Get-TbgGateDecisionForStep -Primitive $primitive -EntryControlName $stepControlName -EntryControlState $stepControlState -EntryActionKind $stepActionKind -ObservedFromCurrentScreen $observationReady -TargetInfo $target
                     $entry.primitive = $primitive
                     $entry.gateState = [string]$gate.state
                     $entry.gateExitCode = [int]$gate.exitCode
@@ -559,22 +606,31 @@ function Invoke-TbgRunSteps {
                         'key' {
                             $vk = ConvertTo-TbgKeyVk -KeyName ([string](Get-TbgStepProp $step 'key' ''))
                             if (-not [TbgComputerUseNative]::Key($vk, $true)) { throw 'SendInput key down failed' }
-                            Start-Sleep -Milliseconds 40
-                            if (-not [TbgComputerUseNative]::Key($vk, $false)) { throw 'SendInput key up failed' }
+                            try {
+                                Start-Sleep -Milliseconds 40
+                            }
+                            finally {
+                                [void][TbgComputerUseNative]::Key($vk, $false)
+                            }
                             $entry.detail = "pressed key vk=$vk"
                         }
                         'hotkey' {
                             $names = @(Get-TbgStepProp $step 'keys' @())
                             if ($names.Count -eq 0) { throw 'hotkey needs keys: ["alt","l"]' }
                             $vks = @($names | ForEach-Object { ConvertTo-TbgKeyVk -KeyName ([string]$_) })
-                            foreach ($vk in $vks) {
-                                if (-not [TbgComputerUseNative]::Key([uint16]$vk, $true)) { throw "SendInput hotkey down failed vk=$vk" }
-                                Start-Sleep -Milliseconds 30
+                            $pressed = @()
+                            try {
+                                foreach ($vk in $vks) {
+                                    if (-not [TbgComputerUseNative]::Key([uint16]$vk, $true)) { throw "SendInput hotkey down failed vk=$vk" }
+                                    $pressed += [uint16]$vk
+                                    Start-Sleep -Milliseconds 30
+                                }
                             }
-                            [array]::Reverse($vks)
-                            foreach ($vk in $vks) {
-                                if (-not [TbgComputerUseNative]::Key([uint16]$vk, $false)) { throw "SendInput hotkey up failed vk=$vk" }
-                                Start-Sleep -Milliseconds 30
+                            finally {
+                                for ($i = $pressed.Count - 1; $i -ge 0; $i--) {
+                                    [void][TbgComputerUseNative]::Key([uint16]$pressed[$i], $false)
+                                    Start-Sleep -Milliseconds 30
+                                }
                             }
                             $entry.detail = "pressed hotkey $($names -join '+')"
                         }

@@ -157,7 +157,8 @@ $manifestIds = @()
 if ($null -ne $manifest) { $manifestIds = @($manifest.skills | ForEach-Object { [string]$_.id }) }
 Add-Check 'manifest registers workflow-strangler skill' ($manifestIds -contains 'workflow-strangler')
 Add-Check 'manifest registers boot-lifecycle skill' ($manifestIds -contains 'boot-lifecycle')
-Add-Check 'manifest has 21 skills' ($manifestIds.Count -eq 21) "count=$($manifestIds.Count)"
+$skillDirs = @(Get-ChildItem -LiteralPath (Join-Path $RepoRoot '.tbg/skills') -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'SKILL.md') -PathType Leaf })
+Add-Check 'manifest matches repo skill directories' ($manifestIds.Count -eq $skillDirs.Count -and $manifestIds.Count -ge 21) "manifest=$($manifestIds.Count) dirs=$($skillDirs.Count)"
 $stranglerSkill = Read-Text '.tbg/skills/workflow-strangler/SKILL.md'
 $bootSkill = Read-Text '.tbg/skills/boot-lifecycle/SKILL.md'
 foreach ($section in @('## Use when', '## Do not use when', '## Read first', '## Owned scope', '## Forbidden scope', '## Done gate')) {

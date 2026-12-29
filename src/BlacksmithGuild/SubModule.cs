@@ -85,6 +85,7 @@ namespace BlacksmithGuild
         {
             base.OnApplicationTick(dt);
 
+            HideoutPinUiPatch.TryInstall();
             PendingReloadWatcher.Poll(dt);
             ReloadSaveService.Poll(dt);
             FocusContinuityService.Poll(dt);

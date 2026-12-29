@@ -164,7 +164,8 @@ namespace BlacksmithGuild.DevTools
                 return Fail(receipt, "target is not a hideout", "Blocked", out detail);
             }
 
-            if (Campaign.Current == null || Campaign.Current.VisualTrackerManager == null)
+            if (Campaign.Current == null || Campaign.Current.VisualTrackerManager == null
+                || Hero.MainHero == null || MobileParty.MainParty == null)
             {
                 return Fail(receipt, "campaign is not ready; load a save first", "Blocked", out detail);
             }
@@ -186,12 +187,19 @@ namespace BlacksmithGuild.DevTools
             receipt.TargetName = settlement.Name?.ToString() ?? "Hideout";
             receipt.TargetType = "hideout";
             receipt.Discovered = settlement.IsVisible;
-            receipt.X = settlement.Position.X;
-            receipt.Y = settlement.Position.Y;
-            receipt.Distance = MobileParty.MainParty.GetPosition2D.Distance(settlement.Position.ToVec2());
 
             try
             {
+                if (Campaign.Current == null || Campaign.Current.VisualTrackerManager == null
+                    || Hero.MainHero == null || MobileParty.MainParty == null)
+                {
+                    return Fail(receipt, "campaign is not ready; load a save first", "Blocked", out detail);
+                }
+
+                receipt.X = settlement.Position.X;
+                receipt.Y = settlement.Position.Y;
+                receipt.Distance = MobileParty.MainParty.GetPosition2D.Distance(settlement.Position.ToVec2());
+
                 var tracker = Campaign.Current.VisualTrackerManager;
                 var wasTracked = tracker.CheckTracked(settlement);
                 receipt.WasTracked = wasTracked;

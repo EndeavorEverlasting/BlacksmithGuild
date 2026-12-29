@@ -18,6 +18,8 @@ namespace BlacksmithGuild.DevTools
     {
         private const string HarmonyId = "com.endeavoreverlasting.blacksmithguild.hideoutpinui";
         private static bool _patchInstalled;
+        private static bool _missingLogged;
+        private static DateTime _nextAttemptUtc = DateTime.MinValue;
 
         public static bool Installed => _patchInstalled;
 
@@ -28,6 +30,15 @@ namespace BlacksmithGuild.DevTools
                 return true;
             }
 
+            // The nameplate view model assembly may not be loaded at module load;
+            // retry once per second from OnApplicationTick until the target exists.
+            var now = DateTime.UtcNow;
+            if (now < _nextAttemptUtc)
+            {
+                return false;
+            }
+
+            _nextAttemptUtc = now.AddSeconds(1.0);
             try
             {
                 var targetType = AccessTools.TypeByName("SandBox.ViewModelCollection.Nameplate.SettlementNameplateVM");
@@ -35,7 +46,12 @@ namespace BlacksmithGuild.DevTools
                 var prefix = AccessTools.Method(typeof(HideoutPinUiPatch), nameof(ExecuteSetCameraPositionPrefix));
                 if (target == null || prefix == null)
                 {
-                    ForgeStatus.Log("[TBG HIDEOUT PIN] nameplate pin patch target missing: ExecuteSetCameraPosition");
+                    if (!_missingLogged)
+                    {
+                        ForgeStatus.Log("[TBG HIDEOUT PIN] nameplate pin patch target missing: ExecuteSetCameraPosition; will retry");
+                        _missingLogged = true;
+                    }
+
                     return false;
                 }
 
@@ -80,8 +96,14 @@ namespace BlacksmithGuild.DevTools
                     return true;
                 }
 
-                HideoutPinService.TryPinSettlement(settlement, HideoutPinService.UiNameplateSource, out _);
-                // Skip the native camera jump for an untracked hideout nameplate.
+                var pinned = HideoutPinService.TryPinSettlement(settlement, HideoutPinService.UiNameplateSource, out var pinDetail);
+                if (!pinned)
+                {
+                    ForgeStatus.Log($"[TBG HIDEOUT PIN] nameplate pin failed; native camera move allowed: {pinDetail}");
+                    return true;
+                }
+
+                // Pinned: skip the native camera jump for an untracked hideout nameplate.
                 return false;
             }
             catch
