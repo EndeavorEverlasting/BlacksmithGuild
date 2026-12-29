@@ -90,6 +90,12 @@ Use `BlacksmithGuild_Settlements.json` (written by `Teleport-Tbg.cmd -List`) for
 
 ---
 
+## 5.1 Village bandit-hideout opportunity discovery (follow-up)
+
+Hideout hunts and pinning are codified first. The next expansion is read-only discovery of village opportunities near revealed bandit hideouts, so a hunt takes out the hideout with the best nearby village value first. Proposed command `tbg.hideout_opportunities [hideout-id-or-nearest]` and wrapper `Hideout-Opportunities.cmd`; see `docs/handoff/village-hideout-opportunity-discovery.md` and issue #180. This follow-up never pins, unpins, moves the party, or mutates quest/notable state.
+
+---
+
 ## 6. Progressive disclosure
 
 - Level 0: this file's title and quick card.

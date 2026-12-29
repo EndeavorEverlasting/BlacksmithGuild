@@ -64,6 +64,19 @@
     "receipt": "BlacksmithGuild_HideoutPin.json",
     "uiFix": "HideoutPinUiPatch prefixes SettlementNameplateVM.ExecuteSetCameraPosition: an untracked hideout nameplate click pins and skips the camera move; a tracked hideout keeps the native camera move and is never unpinned"
   },
+  "villageOpportunityDiscovery": {
+    "status": "planned",
+    "issue": 180,
+    "handoff": "docs/handoff/village-hideout-opportunity-discovery.md",
+    "goal": "rank revealed bandit hideouts by nearby village quest/reward/notable value before clearing",
+    "plannedCommand": "tbg.hideout_opportunities [hideout-id-or-nearest]",
+    "plannedWrapper": "Hideout-Opportunities.cmd",
+    "plannedReceipt": "BlacksmithGuild_HideoutOpportunities.json",
+    "readOnly": true,
+    "movesParty": false,
+    "neverUnpins": true,
+    "requiresRevealedHideouts": true
+  },
   "allowedScope": [
     "edit hideout discovery convention, skill card, and this contract",
     "register hideout-discovery in .tbg/skills/manifest.json",
