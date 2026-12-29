@@ -46,6 +46,10 @@ namespace BlacksmithGuild.Smithing
         private const float LoopTravelMaxRealSeconds = 300f;
         private const double HeroReadThrottleMs = 50;
         private const int LoopMaxConsecutiveRunFailures = 3;
+        // Native crash protection: the game crashed with an access violation in VCRUNTIME140.dll
+        // after the loop hopped from town to town (teleport, buy, smelt, teleport) every ~2 s.
+        // Resupply travel now needs real time between towns and only starts when a smith can act.
+        private const double ResupplyMinTravelIntervalSeconds = 60;
 
         private enum RunMode
         {
@@ -103,6 +107,8 @@ namespace BlacksmithGuild.Smithing
         private static bool _resupplyActive;
         private static readonly HashSet<string> _resupplyVisited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly List<ResupplyRecord> _resupplies = new List<ResupplyRecord>();
+        private static DateTime _resupplyLastCompletedUtc = DateTime.MinValue;
+        private static DateTime _resupplyIdleWriteUtc = DateTime.MinValue;
         private static Settlement _travelTarget;
         private static string _targetSettlementName;
         private static DateTime _travelStartedUtc;
@@ -754,8 +760,11 @@ namespace BlacksmithGuild.Smithing
 
             // Currency management comes first: when the party has no smeltable weapons at all,
             // travel to the next town to buy weapons before spending stamina on grunt work
-            // (charcoal refinement) or waiting.
-            if (policy.ResupplyWhenNoSmeltables
+            // (charcoal refinement) or waiting. This needs a smith who can act right now and
+            // the resupply cooldown, so the loop never hops towns with every smith exhausted.
+            if (canAct
+                && ResupplyCooldownElapsed(now)
+                && policy.ResupplyWhenNoSmeltables
                 && state.SmeltOptions.Count == 0
                 && HasResupplyCandidate(MobileParty.MainParty, policy))
             {
@@ -785,18 +794,37 @@ namespace BlacksmithGuild.Smithing
             }
 
             // Only resupply when no executable work exists even with every smith at full
-            // stamina. If stamina alone blocks the remaining smelt steps, wait instead.
+            // stamina. If stamina alone blocks the remaining smelt steps, wait instead. A
+            // resupply travel also needs a smith who can act and the real-time cooldown; while
+            // the cooldown runs, the loop idles in Decide until it can travel safely.
             var fullState = CloneStateWithFullStamina(state);
             var fullPlan = BlacksmithingAlgorithm.Plan(fullState, executableOnly: true);
             if (!fullPlan.Steps.Any(IsExecutableStep))
             {
-                DebugLogger.Test(
-                    "[TBG LOOP] decide resupply: smeltables=" + state.SmeltOptions.Count
-                    + " planSteps=" + plan.Steps.Count + " fullSteps=" + fullPlan.Steps.Count
-                    + " canAct=" + canAct + " hasStep=" + hasStep,
-                    showInGame: false);
-                TryStartResupply(state, policy, now);
-                return;
+                if (canAct)
+                {
+                    if (ResupplyCooldownElapsed(now))
+                    {
+                        DebugLogger.Test(
+                            "[TBG LOOP] decide resupply: smeltables=" + state.SmeltOptions.Count
+                            + " planSteps=" + plan.Steps.Count + " fullSteps=" + fullPlan.Steps.Count
+                            + " canAct=" + canAct + " hasStep=" + hasStep,
+                            showInGame: false);
+                        TryStartResupply(state, policy, now);
+                        return;
+                    }
+
+                    if ((now - _resupplyIdleWriteUtc).TotalMilliseconds >= 1000)
+                    {
+                        _resupplyIdleWriteUtc = now;
+                        _detail = "resting after the last resupply visit: next town in "
+                            + ResupplyRemainingSeconds(now).ToString("0", CultureInfo.InvariantCulture)
+                            + " real second(s) (town-hopping protection)";
+                        WriteLoopReport();
+                    }
+
+                    return;
+                }
             }
 
             var hours = ComputeHoursToFull(ReadHeroes(force: true), policy);
@@ -812,6 +840,23 @@ namespace BlacksmithGuild.Smithing
             }
 
             StartLoopWait(hours, now);
+        }
+
+        private static bool ResupplyCooldownElapsed(DateTime now)
+        {
+            return _resupplyLastCompletedUtc == DateTime.MinValue
+                || (now - _resupplyLastCompletedUtc).TotalSeconds >= ResupplyMinTravelIntervalSeconds;
+        }
+
+        private static double ResupplyRemainingSeconds(DateTime now)
+        {
+            if (_resupplyLastCompletedUtc == DateTime.MinValue)
+            {
+                return 0;
+            }
+
+            var remaining = ResupplyMinTravelIntervalSeconds - (now - _resupplyLastCompletedUtc).TotalSeconds;
+            return remaining < 0 ? 0 : remaining;
         }
 
         private static bool HasResupplyCandidate(MobileParty party, BlacksmithingPolicy policy)
@@ -1006,6 +1051,7 @@ namespace BlacksmithGuild.Smithing
             }
 
             _resupplies.Add(record);
+            _resupplyLastCompletedUtc = DateTime.UtcNow;
             _detail = "resupply in " + SafeSettlementName(settlement) + ": " + record.Detail;
             DebugLogger.Test("[TBG LOOP] resupply " + SafeSettlementName(settlement) + " bought=" + record.Bought.Count + " detail=" + record.Detail, showInGame: false);
             if (bought && record.Bought.Count > 0)
@@ -1431,6 +1477,8 @@ namespace BlacksmithGuild.Smithing
             _resupplyActive = false;
             _resupplyVisited.Clear();
             _resupplies.Clear();
+            _resupplyLastCompletedUtc = DateTime.MinValue;
+            _resupplyIdleWriteUtc = DateTime.MinValue;
             _travelTarget = null;
             _targetSettlementName = null;
             _travelStartedUtc = default(DateTime);
@@ -1960,7 +2008,7 @@ namespace BlacksmithGuild.Smithing
                 sb.AppendLine("  \"policy\": {");
                 sb.AppendLine("    \"staminaLock\": " + _waitLockThreshold + ",");
                 sb.AppendLine("    \"travelMode\": \"teleport first (TeleportService.TryTeleportTo), auto travel fallback\",");
-                sb.AppendLine("    \"restartRule\": \"currency management first: when no smeltable weapons exist, travel by teleport to the next town and buy the most expensive affordable weapons; then spend every usable point of stamina down to the stamina lock; lowest-skill smiths refine hardwood into charcoal (multi-click grunt work) and smelt the highest-value weapons first; wait in the town wait menu (fast-forward) until the earliest smith reaches 100% stamina; stop the wait at once when a companion returns from a mission with usable stamina\"");
+                sb.AppendLine("    \"restartRule\": \"currency management first: when no smeltable weapons exist, travel by teleport to the next town and buy the most expensive affordable weapons; then spend every usable point of stamina down to the stamina lock; lowest-skill smiths refine hardwood into charcoal (multi-click grunt work) and smelt the highest-value weapons first; wait in the town wait menu (fast-forward) until the earliest smith reaches 100% stamina; stop the wait at once when a companion returns from a mission with usable stamina; resupply travel needs a smith who can act and waits at least 60 real seconds between resupply towns (town-hopping crash protection)\"");
                 sb.AppendLine("  },");
                 sb.AppendLine("  \"authorship\": {");
                 sb.AppendLine("    \"report\": \"" + BlacksmithItemAuthorshipService.ReportFileName + "\",");

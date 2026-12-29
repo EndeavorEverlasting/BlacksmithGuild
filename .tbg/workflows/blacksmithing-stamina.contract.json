@@ -76,7 +76,8 @@
       "resupplyGoldFloor": 1000,
       "resupplyMaxWeaponsPerTown": 12,
       "pickOrder": "highest buy price first, then highest tier, then highest value; only affordable weapons at or above the gold floor; only weapons the smelt path accepts (weapon items, tier <= SmithingSmeltMaxWeaponTier)",
-      "travel": "travel to the nearest unvisited town that has an affordable weapon; after buying, smelt immediately; when no unvisited town has an affordable weapon, finish Complete"
+      "travel": "travel to the nearest unvisited town that has an affordable weapon; after buying, smelt immediately; when no unvisited town has an affordable weapon, finish Complete",
+      "travelSafety": "resupply travel starts only when a smith can act (canAct) and at least 60 real seconds (ResupplyMinTravelIntervalSeconds) passed since the last resupply visit completed; while every smith is below the lock the loop waits for stamina instead of traveling; this prevents the town-to-town teleport churn that crashed the game on 2026-12-29"
     },
     "sourceAnchors": [
       "OrderByDescending(o => o.Value)",
@@ -85,7 +86,9 @@
       "TryBuyBestWeapons",
       "LoopPhase.Resupply",
       "TryStartResupply",
-      "TickLoopResupply"
+      "TickLoopResupply",
+      "ResupplyMinTravelIntervalSeconds",
+      "ResupplyCooldownElapsed"
     ]
   },
   "gruntRules": {
