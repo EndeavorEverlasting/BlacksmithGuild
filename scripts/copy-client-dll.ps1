@@ -45,10 +45,27 @@ function Copy-ModClientDll {
         New-Item -ItemType Directory -Force -Path $destDir | Out-Null
     }
 
+    # Try in-place copy first; if the destination is locked (e.g. by a running
+    # game/launcher that holds the file without FILE_SHARE_WRITE), fall back to
+    # a temp-file + rename, which Windows usually permits even for locked files.
+    $copied = $false
     try {
         Copy-Item -Force -LiteralPath $SourceDll -Destination $DestDll -ErrorAction Stop
+        $copied = $true
     } catch {
-        if (Test-DllCopyBlocked -Exception $_.Exception) {
+        if (-not (Test-DllCopyBlocked -Exception $_.Exception)) {
+            throw
+        }
+        $tempDll = "$DestDll.tmp.$([Guid]::NewGuid().ToString('N'))"
+        try {
+            Copy-Item -Force -LiteralPath $SourceDll -Destination $tempDll -ErrorAction Stop
+            Move-Item -Force -LiteralPath $tempDll -Destination $DestDll -ErrorAction Stop
+            $copied = $true
+        } catch {
+            Remove-Item -LiteralPath $tempDll -ErrorAction SilentlyContinue
+            if (-not (Test-DllCopyBlocked -Exception $_.Exception)) {
+                throw
+            }
             & (Join-Path $PSScriptRoot 'write-pending-reload.ps1') `
                 -BannerlordRoot $BannerlordRoot `
                 -Source $Source `
@@ -60,8 +77,10 @@ function Copy-ModClientDll {
                 Status = 'blockedByRunningGame'
             }
         }
+    }
 
-        throw
+    if (-not $copied) {
+        throw 'Client DLL copy did not complete.'
     }
 
     & (Join-Path $PSScriptRoot 'write-pending-reload.ps1') `
