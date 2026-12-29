@@ -279,16 +279,27 @@ namespace BlacksmithGuild.Smithing
 
         private static Hero FindHero(string name)
         {
+            // Match by stable object id first, then by display name, so a hero is not lost when
+            // the party composition or a display name changes mid-run.
             var heroes = CompanionSmithingQueueService.GetPartyHeroesForCrafting();
             foreach (var hero in heroes)
             {
-                if (hero != null && string.Equals(hero.Name?.ToString(), name, StringComparison.Ordinal))
+                if (hero == null)
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrWhiteSpace(name)
+                    && (string.Equals(hero.StringId, name, StringComparison.Ordinal)
+                        || string.Equals(hero.Name?.ToString(), name, StringComparison.Ordinal)))
                 {
                     return hero;
                 }
             }
 
-            if (Hero.MainHero != null && string.Equals(Hero.MainHero.Name?.ToString(), name, StringComparison.Ordinal))
+            if (Hero.MainHero != null && !string.IsNullOrWhiteSpace(name)
+                && (string.Equals(Hero.MainHero.StringId, name, StringComparison.Ordinal)
+                    || string.Equals(Hero.MainHero.Name?.ToString(), name, StringComparison.Ordinal)))
             {
                 return Hero.MainHero;
             }
