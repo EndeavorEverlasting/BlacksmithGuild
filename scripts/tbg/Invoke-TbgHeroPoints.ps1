@@ -195,11 +195,14 @@ foreach ($skill in $skillTargets.Keys) {
 }
 
 $commands = New-Object System.Collections.Generic.List[string]
-$commands.Add('config.cheat_mode 1')
+# Hidden TBG backend commands (tbg.*) run in-process and do not need cheat mode.
+# Only prepend config.cheat_mode when at least one native campaign command needs it.
+if (-not $IncludeCompanions) {
+    $commands.Add('config.cheat_mode 1')
+}
 if ($IncludeCompanions) {
     $commands.Add("tbg.grant_party_points $AttributePoints $FocusPoints")
-}
-else {
+} else {
     if ($AttributePoints -gt 0) {
         $commands.Add("campaign.add_attribute_points_to_hero $AttributePoints")
     }

@@ -45,6 +45,8 @@ try {
     Assert-True 'native companion points dry-run exits 0' ($companions.ExitCode -eq 0) "exit=$($companions.ExitCode) $($companions.Output)"
     Assert-True 'native companion points use tbg.grant_party_points' ($companions.Output -match 'tbg\.grant_party_points 30 30') $companions.Output
     Assert-True 'native companion points do not also send main-only attribute command' ($companions.Output -notmatch 'campaign\.add_attribute_points_to_hero') $companions.Output
+    Assert-True 'native companion points do not send config.cheat_mode' ($companions.Output -notmatch 'config\.cheat_mode') $companions.Output
+    Assert-True 'native main-hero points still enable cheat mode for campaign commands' ($combined.Output -match 'config\.cheat_mode 1') ''
 
     $companionSkillsNative = Invoke-HeroScript @('-SkillLevels', 'Steward=25', '-IncludeCompanions', '-DryRun')
     Assert-True 'native companion skill levels are rejected without ViaInbox' ($companionSkillsNative.ExitCode -ne 0 -and $companionSkillsNative.Output -match '-ViaInbox') "exit=$($companionSkillsNative.ExitCode) $($companionSkillsNative.Output)"
