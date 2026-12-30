@@ -28,18 +28,24 @@ namespace BlacksmithGuild.DevTools
             }
 
             var seen = new HashSet<Hero>();
+            void TryAddHero(Hero hero)
+            {
+                if (IsCompanionEligible(hero, mainHero) && seen.Add(hero))
+                {
+                    companions.Add(hero);
+                }
+            }
+
+            var mainParty = MobileParty.MainParty;
+
+            // Main party roster.
             try
             {
-                var party = MobileParty.MainParty;
-                if (party?.MemberRoster != null)
+                if (mainParty?.MemberRoster != null)
                 {
-                    foreach (var element in party.MemberRoster.GetTroopRoster())
+                    foreach (var element in mainParty.MemberRoster.GetTroopRoster())
                     {
-                        var hero = element.Character?.HeroObject;
-                        if (IsCompanionEligible(hero, mainHero) && seen.Add(hero))
-                        {
-                            companions.Add(hero);
-                        }
+                        TryAddHero(element.Character?.HeroObject);
                     }
                 }
             }
@@ -47,6 +53,7 @@ namespace BlacksmithGuild.DevTools
             {
             }
 
+            // Clan companion lists stay populated while a companion is away on a mission.
             try
             {
                 var clanCompanions = mainHero.Clan?.Companions;
@@ -54,10 +61,7 @@ namespace BlacksmithGuild.DevTools
                 {
                     foreach (var hero in clanCompanions)
                     {
-                        if (IsCompanionEligible(hero, mainHero) && seen.Add(hero))
-                        {
-                            companions.Add(hero);
-                        }
+                        TryAddHero(hero);
                     }
                 }
             }
@@ -72,10 +76,7 @@ namespace BlacksmithGuild.DevTools
                 {
                     foreach (var hero in playerClanCompanions)
                     {
-                        if (IsCompanionEligible(hero, mainHero) && seen.Add(hero))
-                        {
-                            companions.Add(hero);
-                        }
+                        TryAddHero(hero);
                     }
                 }
             }
@@ -83,6 +84,7 @@ namespace BlacksmithGuild.DevTools
             {
             }
 
+            // Player companions, player clan heroes (including prisoners), and main party heroes.
             try
             {
                 var aliveHeroes = Hero.AllAliveHeroes;
@@ -95,10 +97,43 @@ namespace BlacksmithGuild.DevTools
                             continue;
                         }
 
-                        var inParty = MobileParty.MainParty != null && hero.PartyBelongedTo == MobileParty.MainParty;
-                        if ((hero.Clan == mainHero.Clan || inParty) && IsCompanionEligible(hero, mainHero) && seen.Add(hero))
+                        var inMainParty = mainParty != null && hero.PartyBelongedTo == mainParty;
+                        if (hero.IsPlayerCompanion || hero.Clan == mainHero.Clan || inMainParty)
                         {
-                            companions.Add(hero);
+                            TryAddHero(hero);
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            // Every hero in a player-clan party: clan parties, caravans, and companions away on missions.
+            try
+            {
+                var playerClan = mainHero.Clan;
+                var parties = new List<MobileParty>(MobileParty.All);
+                foreach (var party in parties)
+                {
+                    if (party == null)
+                    {
+                        continue;
+                    }
+
+                    var partyIsOurs = party == mainParty
+                        || (playerClan != null && party.ActualClan == playerClan);
+                    if (!partyIsOurs)
+                    {
+                        continue;
+                    }
+
+                    TryAddHero(party.LeaderHero);
+                    if (party.MemberRoster != null)
+                    {
+                        foreach (var element in party.MemberRoster.GetTroopRoster())
+                        {
+                            TryAddHero(element.Character?.HeroObject);
                         }
                     }
                 }
@@ -137,7 +172,6 @@ namespace BlacksmithGuild.DevTools
             return hero != null
                 && hero != mainHero
                 && hero.IsAlive
-                && !hero.IsPrisoner
                 && hero.HeroDeveloper != null;
         }
 

@@ -2,7 +2,7 @@
 
 **Problem:** giving the main hero and every companion an arbitrary amount of attribute and focus points is deterministic. It must not depend on an agent dispatch, a hand-edited file, or a mod reload.
 
-**Rule:** the native Bannerlord console command `tbg.grant_party_points` grants unspent attribute and focus points to the main hero and every companion hero. The mechanism is deterministic code. It uses no model, agent, or decision step.
+**Rule:** the native Bannerlord console command `tbg.grant_party_points` grants unspent attribute and focus points to the main hero and every companion or hero in the player's party and clan, including heroes who are away on a mission, in another player-clan party, or held as a prisoner. The mechanism is deterministic code. It uses no model, agent, or decision step.
 
 ## Entry points
 
@@ -27,12 +27,13 @@ tbg.grant_party_points 10 20    +10 attribute and +20 focus
 The command targets:
 
 1. the main hero;
-2. every living, non-prisoner hero in the main party member roster;
-3. every living, non-prisoner hero attached to `MobileParty.MainParty`;
-4. every living, non-prisoner companion in `Clan.PlayerClan.Companions` or `Hero.MainHero.Clan.Companions`;
-5. every party or clan hero found in `Hero.AllAliveHeroes`.
+2. every living hero in the main party member roster;
+3. every living hero attached to `MobileParty.MainParty`;
+4. every living hero in `Clan.PlayerClan.Companions` or `Hero.MainHero.Clan.Companions`;
+5. every living hero in `Hero.AllAliveHeroes` where `Hero.IsPlayerCompanion` is true, the hero is in the player's clan, or the hero is in the main party;
+6. every living hero in a player-clan party (`MobileParty.All` where the party is the main party or `party.ActualClan` is the player's clan), including the party leader and every hero in the party roster.
 
-Duplicate targets are removed. Each target must have a `HeroDeveloper`. The command validates every target before writing any value, then reads every after total and fails if it does not match the expected value.
+Rules 4 to 6 include companions who are away on a mission, leading a player-clan party or caravan, or held as a prisoner. Duplicate targets are removed. Each target must have a `HeroDeveloper`. The command validates every target before writing any value, then reads every after total and fails if it does not match the expected value. The result JSON records `inMainParty` for each hero so a live run shows which away heroes were included.
 
 ## Boundary and safety
 

@@ -6,6 +6,7 @@ using System.Text;
 using BlacksmithGuild;
 using BlacksmithGuild.DevTools.Reporting;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.Library;
 
 namespace BlacksmithGuild.DevTools
@@ -240,20 +241,24 @@ namespace BlacksmithGuild.DevTools
                             out detail);
                     }
 
+                    var inMainParty = mainHeroTarget
+                        || (MobileParty.MainParty != null && targetHero.PartyBelongedTo == MobileParty.MainParty);
                     snapshots.Add(new HeroGrantSnapshot
                     {
                         Name = SafeHeroLabel(targetHero),
                         IsMainHero = mainHeroTarget,
+                        InMainParty = inMainParty,
                         AttributeBefore = before.UnspentAttributePoints,
                         AttributeAfter = after.UnspentAttributePoints,
                         FocusBefore = before.UnspentFocusPoints,
                         FocusAfter = after.UnspentFocusPoints
                     });
                     receiptLines.Add(
-                        $"{heroLabel}: attributes {before.UnspentAttributePoints} -> {after.UnspentAttributePoints} (+{attributePoints}), focus {before.UnspentFocusPoints} -> {after.UnspentFocusPoints} (+{focusPoints})");
+                        $"{heroLabel}: attributes {before.UnspentAttributePoints} -> {after.UnspentAttributePoints} (+{attributePoints}), focus {before.UnspentFocusPoints} -> {after.UnspentFocusPoints} (+{focusPoints})"
+                        + (inMainParty ? string.Empty : " (away from main party)"));
                 }
 
-                detail = $"Party points: +{attributePoints} attribute, +{focusPoints} focus to {snapshots.Count} hero(es) (main hero and companions).";
+                detail = $"Party points: +{attributePoints} attribute, +{focusPoints} focus to {snapshots.Count} hero(es) (main hero and companions, including heroes away from the main party).";
                 WriteResult("Ok", detail, effectiveSource, attributePoints, focusPoints, snapshots);
                 DebugLogger.Test(
                     $"PASS - {GrantPartyPointsConsoleCommand}: added attribute +{attributePoints}, focus +{focusPoints} on {snapshots.Count} hero(es) (main hero and companions; cap {HeroProgressionDevTools.MaxUnspentPoints:N0} per point pool).");
@@ -347,6 +352,7 @@ namespace BlacksmithGuild.DevTools
                         builder.Append("    {");
                         builder.Append($"\"name\": \"{Escape(hero.Name ?? string.Empty)}\", ");
                         builder.Append($"\"isMainHero\": {(hero.IsMainHero ? "true" : "false")}, ");
+                        builder.Append($"\"inMainParty\": {(hero.InMainParty ? "true" : "false")}, ");
                         builder.Append($"\"attributeBefore\": {hero.AttributeBefore}, ");
                         builder.Append($"\"attributeAfter\": {hero.AttributeAfter}, ");
                         builder.Append($"\"focusBefore\": {hero.FocusBefore}, ");
@@ -380,6 +386,7 @@ namespace BlacksmithGuild.DevTools
         {
             public string Name;
             public bool IsMainHero;
+            public bool InMainParty;
             public int AttributeBefore;
             public int AttributeAfter;
             public int FocusBefore;

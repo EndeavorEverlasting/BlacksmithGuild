@@ -174,7 +174,7 @@ Inspect `BlacksmithGuild_FoodAdvisory.json` for food runway, diversity, forecast
 ## Hero progression (attributes / focus / skills)
 
 - Instant, no reload: `Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100 -SkillLevels Steward=25,Trade=300` or `-AllSkills 250` (campaign map, settlement menu, or Character screen; TBG console transport; skills ≤ 300; waits for 3 s operator idle; RGL console is internal transport only and closes after every command; receipts stay on TBG console / in-game feed; add `-RestoreFocus` to return focus; game stays open).
-- Native console (no wrapper): type `tbg.grant_party_points` in the Bannerlord console for +30 attribute and +30 focus to the main hero and every companion (or `tbg.grant_party_points 10 20`). See [conventions/party-point-grants.md](conventions/party-point-grants.md).
+- Native console (no wrapper): type `tbg.grant_party_points` in the Bannerlord console for +30 attribute and +30 focus to the main hero and every companion or player-clan hero, including companions away on missions (or `tbg.grant_party_points 10 20`). See [conventions/party-point-grants.md](conventions/party-point-grants.md).
 - External home: `TbgHome.cmd` opens the local profile/settings app and routes its live actions through the same native-console/inbox receipt paths.
 - TBG inbox path: add `-ViaInbox` (writes `BlacksmithGuild_PointsGrant.json` with `skillTargets`, sends `GrantProgressionPoints`; skill levels 1..1000; requires reload).
 - Details: [in-game-surfaces.md](in-game-surfaces.md#choose-progression-points-and-skill-levels) and [clickable-command-surface.md](clickable-command-surface.md#hero-progression-attributes--focus--skills).
