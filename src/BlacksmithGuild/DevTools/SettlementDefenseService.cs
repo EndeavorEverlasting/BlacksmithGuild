@@ -7,6 +7,7 @@ using BlacksmithGuild.DevTools.Reporting;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
 using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Party.PartyComponents;
 using TaleWorlds.CampaignSystem.Settlements;
 using TaleWorlds.Library;
 
@@ -470,24 +471,17 @@ namespace BlacksmithGuild.DevTools
 
                 try
                 {
-                    var garrisonParty = settlement.Town.GarrisonParty;
-                    if (garrisonParty == null)
+                    var garrisonParty = EnsureGarrisonParty(settlement, out var partyNote, out var partyError);
+                    if (!string.IsNullOrWhiteSpace(partyNote))
                     {
-                        // Newly captured towns and castles can lack a garrison party until
-                        // the keep's garrison screen creates one. Create it before filling.
-                        settlement.AddGarrisonParty();
-                        garrisonParty = settlement.Town.GarrisonParty;
-                        if (garrisonParty != null)
-                        {
-                            report.Notes.Add($"{entry.Name}: created garrison party");
-                        }
+                        report.Notes.Add($"{entry.Name}: {partyNote}");
                     }
 
                     var roster = garrisonParty?.MemberRoster;
                     if (roster == null)
                     {
                         entry.Status = "Failed";
-                        entry.Detail = "garrison party unavailable";
+                        entry.Detail = string.IsNullOrWhiteSpace(partyError) ? "garrison party unavailable" : partyError;
                         report.Failures.Add($"{entry.Name}: {entry.Detail}");
                         report.Settlements.Add(entry);
                         continue;
@@ -539,6 +533,138 @@ namespace BlacksmithGuild.DevTools
 
                 report.Settlements.Add(entry);
             }
+        }
+
+        private static MobileParty EnsureGarrisonParty(Settlement settlement, out string note, out string error)
+        {
+            note = null;
+            error = null;
+            var town = settlement?.Town;
+            if (town == null)
+            {
+                error = "town unavailable";
+                return null;
+            }
+
+            var garrisonParty = town.GarrisonParty;
+            if (garrisonParty != null)
+            {
+                return garrisonParty;
+            }
+
+            // Newly captured towns and castles can lack a garrison party until the keep's
+            // garrison screen creates one. Try the native helper first.
+            try
+            {
+                settlement.AddGarrisonParty();
+            }
+            catch (Exception ex)
+            {
+                error = "AddGarrisonParty failed: " + ex.Message;
+            }
+
+            garrisonParty = town.GarrisonParty;
+            if (garrisonParty != null)
+            {
+                note = "created garrison party";
+                return garrisonParty;
+            }
+
+            // If AddGarrisonParty left the field null, reuse a component or party that already
+            // belongs to this settlement before creating another one.
+            var component = town.GarrisonPartyComponent;
+            if (component != null && component.MobileParty != null)
+            {
+                note = "recovered garrison party";
+                return component.MobileParty;
+            }
+
+            try
+            {
+                var allParties = new List<MobileParty>(MobileParty.All);
+                foreach (var candidate in allParties)
+                {
+                    if (candidate == null)
+                    {
+                        continue;
+                    }
+
+                    var candidateComponent = candidate.GarrisonPartyComponent;
+                    if (candidateComponent == null)
+                    {
+                        continue;
+                    }
+
+                    if (!ReferenceEquals(candidateComponent.Settlement, settlement)
+                        && !ReferenceEquals(candidateComponent.HomeSettlement, settlement)
+                        && !ReferenceEquals(candidate.HomeSettlement, settlement))
+                    {
+                        continue;
+                    }
+
+                    if (town.GarrisonPartyComponent == null)
+                    {
+                        town.GarrisonPartyComponent = candidateComponent;
+                    }
+
+                    garrisonParty = town.GarrisonParty ?? candidate;
+                    if (garrisonParty != null)
+                    {
+                        note = "recovered existing garrison party";
+                        return garrisonParty;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                error = "garrison party scan failed: " + ex.Message;
+            }
+
+            // Direct fallback: use the same native factory as AddGarrisonParty, but keep the
+            // returned party and attach its component. The second id avoids a collision if the
+            // vanilla id already exists without a usable Town.GarrisonParty reference.
+            var ownerClanId = settlement.OwnerClan?.StringId ?? "none";
+            var candidateIds = new[]
+            {
+                "garrison_party_" + settlement.StringId + "_" + ownerClanId + "_1",
+                "garrison_party_" + settlement.StringId + "_" + ownerClanId + "_tbg1"
+            };
+
+            foreach (var candidateId in candidateIds)
+            {
+                try
+                {
+                    var created = GarrisonPartyComponent.CreateGarrisonParty(candidateId, settlement);
+                    if (created == null)
+                    {
+                        continue;
+                    }
+
+                    var createdComponent = created.GarrisonPartyComponent;
+                    if (createdComponent != null && town.GarrisonPartyComponent == null)
+                    {
+                        town.GarrisonPartyComponent = createdComponent;
+                    }
+
+                    garrisonParty = town.GarrisonParty ?? created;
+                    if (garrisonParty != null)
+                    {
+                        note = "created garrison party directly";
+                        return garrisonParty;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    error = "direct garrison party creation failed: " + ex.Message;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(error))
+            {
+                error = "garrison party unavailable";
+            }
+
+            return null;
         }
 
         private static void ApplyCavalry(CharacterObject character, DefenseReport report)

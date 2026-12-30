@@ -123,6 +123,9 @@ try {
     $lastAttemptUtc = [DateTime]::MinValue
     $lastRunUtc = [DateTime]::MinValue
     $lastSignature = ''
+    $lastFailureUtc = [DateTime]::MinValue
+    $lastFailureSignature = ''
+    $failedSinceSuccess = $false
     $sawUnsafeSinceRun = $false
     $pendingTrigger = 'post-reload-initial'
     $noGameSince = $null
@@ -147,10 +150,13 @@ try {
         if ($safety -eq 'ready') {
             $sig = Get-TbgAutoSignature -Snapshot $snapshot
             if ($sawUnsafeSinceRun) { $pendingTrigger = 'returned-to-safe-after-unsafe' }
+            elseif ([string]::IsNullOrWhiteSpace($pendingTrigger) -and $failedSinceSuccess -and $sig -ne $lastFailureSignature) {
+                $pendingTrigger = 'left-keep-menu-after-failure'
+            }
             elseif ([string]::IsNullOrWhiteSpace($pendingTrigger) -and $sig -ne $lastSignature -and -not [string]::IsNullOrWhiteSpace($lastSignature)) {
                 $pendingTrigger = 'settlement-or-surface-change'
             }
-            elseif ([string]::IsNullOrWhiteSpace($pendingTrigger) -and $FallbackRecheckSec -gt 0 -and $lastRunUtc -ne [DateTime]::MinValue -and ([DateTime]::UtcNow - $lastRunUtc).TotalSeconds -ge $FallbackRecheckSec) {
+            elseif ([string]::IsNullOrWhiteSpace($pendingTrigger) -and $FallbackRecheckSec -gt 0 -and $lastAttemptUtc -ne [DateTime]::MinValue -and ([DateTime]::UtcNow - $lastAttemptUtc).TotalSeconds -ge $FallbackRecheckSec) {
                 $pendingTrigger = 'periodic-recheck'
             }
 
@@ -183,6 +189,8 @@ try {
                             Write-TbgAutoLog ("trigger={0} OK status={1} detail={2}" -f $trigger, $statusText, $detail)
                             $lastRunUtc = [DateTime]::UtcNow
                             $lastSignature = $sig
+                            $lastFailureSignature = ''
+                            $failedSinceSuccess = $false
                             $sawUnsafeSinceRun = $false
                             $pendingTrigger = ''
                             Save-TbgAutoState @{
@@ -196,12 +204,26 @@ try {
                             }
                         }
                         catch {
-                            Write-TbgAutoLog ("trigger={0} ERROR {1}" -f $trigger, $_.Exception.Message)
-                            # Do not spam failed commands. Retry on the next unsafe-to-safe transition,
-                            # settlement change, or the fallback recheck interval.
+                            $failureMessage = $_.Exception.Message
+                            Write-TbgAutoLog ("trigger={0} ERROR {1}" -f $trigger, $failureMessage)
+                            # Do not spam failed commands. Remember the failed safe state, then retry
+                            # once an unsafe screen (such as the keep menu) is left, the safe surface
+                            # signature changes, or the fallback recheck interval expires.
                             $pendingTrigger = ''
+                            $lastFailureUtc = [DateTime]::UtcNow
+                            $lastFailureSignature = $sig
+                            $failedSinceSuccess = $true
                             $sawUnsafeSinceRun = $false
                             $lastSignature = $sig
+                            Save-TbgAutoState @{
+                                schema = 'tbg.settlement-defense-auto.state/v1'
+                                pid = $PID
+                                updatedUtc = $lastFailureUtc.ToString('o')
+                                lastTrigger = $trigger
+                                lastStatus = 'Error'
+                                lastDetail = $failureMessage
+                                lastSignature = $lastSignature
+                            }
                         }
                     }
                 }
@@ -211,7 +233,10 @@ try {
             }
         }
         else {
-            if ($safety -match 'status_stale|battle_or_mission_active|unsafe_menu|active_state_|campaign_not_ready|map_not_ready|menu_activity_active') {
+            # Any real non-ready surface (keep/interior mission, menu, stale status, map transition)
+            # arms a clean retry once the operator returns to a safe idle screen. Operator idle
+            # and unreadable-status polling do not count as leaving a menu.
+            if ($safety -notmatch '^operator_idle_|^inbox_not_ready$|^status_unreadable$') {
                 $sawUnsafeSinceRun = $true
             }
         }
