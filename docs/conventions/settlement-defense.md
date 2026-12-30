@@ -15,7 +15,7 @@ tbg.replenish_all
 tbg.replenish_all khans guard
 ```
 
-- `tbg.auto_garrison` visits every player-owned town and castle. It adds only the deficit needed to reach the game's full garrison size limit (`CalculateGarrisonPartySizeLimit`). It never removes troops.
+- `tbg.auto_garrison` visits every player-owned town and castle. It adds only the deficit needed to reach the game's full garrison size limit (`CalculateGarrisonPartySizeLimit`). It never removes troops. If a newly captured town or castle has no garrison party yet, it calls `Settlement.AddGarrisonParty()` before filling the keep garrison.
 - `tbg.replenish_cavalry` fills only the remaining main-party capacity (`PartySizeLimit - MemberRoster.TotalManCount`) with the chosen troop. If the party is full, it changes nothing.
 - `tbg.replenish_all` runs both actions in one call.
 - The default troop is Khuzait Khan's Guard (`khuzait_khans_guard`). You can pass any Soldier/Gangster troop by exact id, display name, or alias. Bandit troops are rejected for defense. This fills every owned settlement with Khan's Guard by default.

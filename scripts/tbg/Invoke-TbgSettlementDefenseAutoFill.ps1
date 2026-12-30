@@ -87,7 +87,7 @@ function Get-TbgAutoSafety {
     if ($state.isBattle -eq $true -or $state.isMissionActive -eq $true -or $state.isTournament -eq $true) { return 'battle_or_mission_active' }
     if ($state.isConversation -eq $true -or $state.isTrading -eq $true -or $state.isSmithing -eq $true) { return 'menu_activity_active' }
     $menuId = [string]$session.settlementMenuId
-    if (-not [string]::IsNullOrWhiteSpace($menuId) -and $menuId -match '^(menu_siege|encounter|menu_loot|menu_raid)') {
+    if (-not [string]::IsNullOrWhiteSpace($menuId) -and $menuId -match '^(menu_siege|siege_aftermath|encounter|menu_loot|menu_raid)') {
         return "unsafe_menu_$menuId"
     }
     $idle = Get-TbgOperatorIdleReadiness -MinIdleMs $IdleMs
@@ -197,7 +197,11 @@ try {
                         }
                         catch {
                             Write-TbgAutoLog ("trigger={0} ERROR {1}" -f $trigger, $_.Exception.Message)
-                            # Keep the pending trigger so it retries after the minimum command interval.
+                            # Do not spam failed commands. Retry on the next unsafe-to-safe transition,
+                            # settlement change, or the fallback recheck interval.
+                            $pendingTrigger = ''
+                            $sawUnsafeSinceRun = $false
+                            $lastSignature = $sig
                         }
                     }
                 }

@@ -470,7 +470,20 @@ namespace BlacksmithGuild.DevTools
 
                 try
                 {
-                    var roster = settlement.Town.GarrisonParty?.MemberRoster;
+                    var garrisonParty = settlement.Town.GarrisonParty;
+                    if (garrisonParty == null)
+                    {
+                        // Newly captured towns and castles can lack a garrison party until
+                        // the keep's garrison screen creates one. Create it before filling.
+                        settlement.AddGarrisonParty();
+                        garrisonParty = settlement.Town.GarrisonParty;
+                        if (garrisonParty != null)
+                        {
+                            report.Notes.Add($"{entry.Name}: created garrison party");
+                        }
+                    }
+
+                    var roster = garrisonParty?.MemberRoster;
                     if (roster == null)
                     {
                         entry.Status = "Failed";
