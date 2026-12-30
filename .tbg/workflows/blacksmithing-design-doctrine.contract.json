@@ -1,0 +1,113 @@
+{
+  "id": "blacksmithing-design-doctrine",
+  "schema": "tbg.blacksmithing-design-doctrine.contract.v1",
+  "schemaVersion": "TbgWorkflowContract.v1",
+  "status": "implementation_active",
+  "contextBanner": "[TBG | blacksmithing-design-doctrine | lane: blacksmithing | all lifecycles]",
+  "lane": "blacksmithing",
+  "authority": "docs/conventions/blacksmithing-design-doctrine.md",
+  "validator": "scripts/tbg/Test-TbgBlacksmithingStamina.ps1",
+  "purpose": "One codified blacksmithing design and naming doctrine for every agent, harness and lifecycle: use the newest unlocked parts to research and unlock new parts, pick the best part by order stats (not by newest), sweep the Size slider, and write semantic metadata into the weapon title before the craft finishes (before Done).",
+  "singleEntryPoint": {
+    "command": "Smithing.cmd",
+    "script": "scripts/tbg/Invoke-TbgSmithing.ps1",
+    "action": "doctrine",
+    "aliases": ["design-doctrine"],
+    "readOnly": true,
+    "gateLifecycle": "blacksmithing-stamina",
+    "rule": "All agents, harnesses and lifecycles read this doctrine through Smithing.cmd doctrine. No harness re-explains the sliders, part choice or naming rule.",
+    "enforcedBy": [
+      "Smithing.cmd",
+      "scripts/tbg/Invoke-TbgSmithing.ps1",
+      ".tbg/workflows/blacksmithing-stamina.contract.json",
+      "scripts/tbg/Test-TbgBlacksmithingStamina.ps1"
+    ]
+  },
+  "provenance": {
+    "recordedVideos": [
+      {
+        "file": "Screen Recording 2026-12-29 211413.mp4",
+        "surface": "Forge > Orders (7) > Dagger, gang leader weapon order; Forge > Free Build research",
+        "observed": [
+          "The order dagger was assembled from pieces and the Size slider while the live stat preview and Order Difficulty updated; 'The client is satisfied' showed at Order Difficulty 98 with design Difficulty 125.",
+          "The client requirement preview shows required values in parentheses (Swing Cut Damage 28, Thrust Pierce Damage 35, Reach 50, Thrust Speed 100, Swing Speed 122, Handling 116); crafted values show green when above and red when below.",
+          "Research daggers were forged from the newest unlocked parts (Kama Blade tier II, Swing Damage Factor 2.4 C, Thrust Damage Factor 3.5 P; Broad-Armed Dagger Guard, Difficulty 100, Iron 1) to unlock new parts in Forging."
+        ]
+      },
+      {
+        "file": "Screen Recording 2026-12-29 213448.mp4",
+        "surface": "Forge > Free Build > Dagger > 'Weapon Crafted!' dialog",
+        "observed": [
+          "The 'Weapon Crafted!' dialog has an editable name text box at bottom-left (default 'Crafted Dagger'). The operator typed 'Semantic Naming Goes Here' BEFORE pressing Done; the game reported 'Semantic Naming Goes Here has been added to Cheeks McClappeth's inventory'.",
+          "The older Faceted Oval Dagger Guard gave Swing Cut Damage 34 while the newer Broad-Armed Dagger Guard gave Swing Cut Damage 32 at the same Size slider position. Newest is not automatically best."
+        ]
+      }
+    ],
+    "operatorStatements": [
+      "I used the newest, latest, and greatest parts to craft the thing that they're asking for. That's how we unlock new parts in Forging.",
+      "The newest parts are not necessarily the best parts.",
+      "An older dagger guard had better swing cut damage than the newer guard.",
+      "The bot must autonomously name crafted weapons before pressing Done so the semantic metadata lives in the title."
+    ]
+  },
+  "designRules": {
+    "unlockWithNewestParts": "Research (craft-and-smelt) uses the newest unlocked piece per slot (highest tier, then quality score) to earn research points and unlock locked parts, lowest tier first.",
+    "selectBestByStatsNotNewest": "The newest part is not always the best part. Order crafting evaluates every unlocked part. Parts are ranked by order stat contribution (swing cut and thrust pierce damage weigh 3x, speed/handling/accuracy 1x) with tier only as tie-breaker. Older parts stay in the candidate set up to MaxPiecesPerSlot = 10. MaxCombos = 6000.",
+    "sliderRule": "The Size slider tunes the weapon against the live stat preview and Order Difficulty. The headless planner reproduces the sweep with coordinate ascent over piece scales in 60..140 in steps of 5 (ScaleStep = 5), maximizing order satisfaction margin, then stat fit.",
+    "satisfactionRule": "A design satisfies the client when the summed differing stats are at least the order template's stats and thrust/swing damage types match (CraftingOrder.CheckForBonusesAndPenalties). A satisfied design can carry a lower single stat (for example Swing Cut Damage 16 vs required 28) when the total margin is positive.",
+    "statPriority": ["SwingDamage", "ThrustDamage", "SwingSpeed", "ThrustSpeed", "Handling", "Accuracy"],
+    "sourceAnchors": [
+      "OrderPieceContribution",
+      "MinScalePercent = 60",
+      "MaxScalePercent = 140",
+      "ScaleStep = 5",
+      "MaxPiecesPerSlot = 10",
+      "MaxCombos = 6000",
+      "FindBestDesign",
+      "EvaluateDesign",
+      "CheckForBonusesAndPenalties"
+    ]
+  },
+  "namingRules": {
+    "beforeDone": "The weapon title is set on the design and crafting logic BEFORE the craft finishes. In the headless order path the semantic title is assigned to WeaponDesign.WeaponName and the crafting logic name before CreateCraftedWeaponInCraftingOrderMode. In the game UI the title is typed into the name text box on the 'Weapon Crafted!' dialog before pressing Done.",
+    "orderFormat": "<Template> [Order] | Client: <order owner> | <StatLabel crafted/required; ...> | Pieces: <piece1>+<piece2>+<piece3>+<piece4> | Size: <s1/s2/s3/s4>",
+    "orderExample": "Dagger [Order] | Client: X | SwingCut 34/28; ThrustPierce 35/35 | Pieces: Kama Blade+Faceted Oval Dagger Guard+Grip+Pommel | Size: 100/100/100/100",
+    "researchFormat": "<Template> [Research] | Pieces: <piece1>+<piece2>+<piece3>+<piece4> | Size: <s1/s2/s3/s4>",
+    "authorshipSuffix": " forged by <Hero Name> (Smithing <level>)",
+    "fullTitle": "<semantic title> forged by <Hero Name> (Smithing <level>)",
+    "titleBuiltBy": "ForgeDesignDoctrine.BuildSemanticOrderTitle / ForgeDesignDoctrine.BuildSemanticResearchTitle",
+    "reportFields": ["title", "semanticTitle"],
+    "uiNamingSurface": "Forge > Free Build > Forge button > 'Weapon Crafted!' dialog > bottom-left name text box > type the semantic title > Done. Order mode titles come from the design name, which the mod sets before crafting.",
+    "sourceAnchors": [
+      "ForgeDesignDoctrine",
+      "BuildSemanticOrderTitle",
+      "BuildSemanticResearchTitle",
+      "BuildStatChip",
+      "SemanticTitle",
+      "new TextObject(semanticTitle)",
+      "BuildOrderStatChips",
+      "semanticTitle"
+    ]
+  },
+  "uiComputerUseRules": {
+    "surface": "Existing Bannerlord smithy screen inside the session; all actions pass Invoke-InteropGate.cmd first.",
+    "slider": [
+      "Observe the current screen and the right-hand stat panel before any input.",
+      "Move the Size slider in small steps and re-read the stat preview and Order Difficulty after each step.",
+      "Swap one piece at a time and compare the stat preview; never assume the newest unlocked piece is better.",
+      "Read the client requirement dialog: green values meet or beat the required value, red values are below it; a design can still satisfy when the summed margin is positive.",
+      "When the client is satisfied, press Forge, then type the semantic title in the name text box before Done."
+    ],
+    "naming": [
+      "The naming opportunity is the 'Weapon Crafted!' dialog name text box before pressing Done.",
+      "Do not press Done with the default 'Crafted Dagger' name when a semantic title is available.",
+      "Record the title, pieces, Size slider position and Order Difficulty in the task run log."
+    ]
+  },
+  "proofBoundary": "This contract and its validator enforce source doctrine, semantic title generation, entry-point wiring and video provenance. Live crafting behavior, slider response and in-game naming still need a live game run to prove; the validator does not touch any running Bannerlord process.",
+  "validationCommands": [
+    "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgBlacksmithingStamina.ps1",
+    "Smithing.cmd doctrine"
+  ],
+  "exitCodes": { "0": "all checks pass", "1": "at least one check failed" }
+}

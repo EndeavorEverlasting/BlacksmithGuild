@@ -39,11 +39,14 @@ namespace BlacksmithGuild.Forge
         public const string ReportFileName = "BlacksmithGuild_CraftingOrders.json";
 
         private const string DaggerTemplateId = "Dagger";
+        // Design doctrine (ForgeDesignDoctrine, .tbg/workflows/blacksmithing-design-doctrine.contract.json):
+        // every unlocked piece is a candidate, older parts stay in the search because they can beat
+        // newer parts on the order's damage stats, and the Size slider range is swept in fine steps.
         private const int MinScalePercent = 60;
         private const int MaxScalePercent = 140;
-        private const int ScaleStep = 10;
-        private const int MaxPiecesPerSlot = 6;
-        private const int MaxCombos = 1600;
+        private const int ScaleStep = 5;
+        private const int MaxPiecesPerSlot = 10;
+        private const int MaxCombos = 6000;
 
         private static readonly string ReportPath = Path.Combine(BasePath.Name, ReportFileName);
 
@@ -537,6 +540,20 @@ namespace BlacksmithGuild.Forge
                 piece.ThrustSpeedBonus + piece.HandlingBonus + piece.AccuracyBonus;
         }
 
+        // Order-satisfaction contribution of a piece. Swing cut and thrust pierce damage decide
+        // the client's verdict, so they weigh 3x; speed, handling and accuracy weigh 1x.
+        // Tier is only a tie-breaker: the newest part is not always the best part.
+        private static long OrderPieceContribution(CraftingPiece piece)
+        {
+            if (piece == null)
+            {
+                return 0;
+            }
+
+            return 3L * piece.SwingDamageBonus + 3L * piece.ThrustDamageBonus +
+                piece.SwingSpeedBonus + piece.ThrustSpeedBonus + piece.HandlingBonus + piece.AccuracyBonus;
+        }
+
         private static bool TryCraftResearchDagger(CraftingCampaignBehavior behavior, CraftingTemplate template, out string detail)
         {
             detail = null;
@@ -569,6 +586,7 @@ namespace BlacksmithGuild.Forge
                 }
 
                 var pieceNames = new List<string>();
+                var researchScales = new List<int>();
                 foreach (var pieceType in pieceTypes)
                 {
                     CraftingPiece best = null;
@@ -612,10 +630,13 @@ namespace BlacksmithGuild.Forge
 
                     elements[(int)pieceType] = WeaponDesignElement.CreateUsablePiece(best, 100);
                     pieceNames.Add(best.Name?.ToString() ?? best.StringId);
+                    researchScales.Add(100);
                 }
 
-                var name = new TextObject("{=uZhHh7pm}Crafted {CURR_TEMPLATE_NAME}");
-                name.SetTextVariable("CURR_TEMPLATE_NAME", template.TemplateName);
+                // Research uses the newest unlocked parts to unlock more parts, but the
+                // research dagger still gets a semantic title before the craft finishes.
+                var name = new TextObject(ForgeDesignDoctrine.BuildSemanticResearchTitle(
+                    template.TemplateName?.ToString(), pieceNames, researchScales.ToArray()));
                 var design = new WeaponDesign(template, name, elements, template.StringId + "_research");
 
                 var costs = smithingModel.GetSmithingCostsForWeaponDesign(design);
@@ -1235,6 +1256,7 @@ namespace BlacksmithGuild.Forge
             public int[] Scales { get; set; }
             public string[] PieceIds { get; set; }
             public string[] PieceNames { get; set; }
+            public string SemanticTitle { get; set; }
             public int Difficulty { get; set; }
             public int PreviewValue { get; set; }
             public int CombosTried { get; set; }
@@ -1370,9 +1392,18 @@ namespace BlacksmithGuild.Forge
             }
 
             // 4) Craft through the native crafting-order path so the item-authorship postfix,
-            //    stamina, material and XP rules all run as in the vanilla smithy.
-            var itemName = new TextObject("{=uZhHh7pm}Crafted {CURR_TEMPLATE_NAME}");
-            itemName.SetTextVariable("CURR_TEMPLATE_NAME", template.TemplateName);
+            //    stamina, material and XP rules all run as in the vanilla smithy. The semantic
+            //    metadata title is applied to the design and crafting logic BEFORE the craft
+            //    finishes (the same slot the UI fills through the naming box before Done).
+            var semanticTitle = string.IsNullOrWhiteSpace(choice.SemanticTitle)
+                ? ForgeDesignDoctrine.BuildSemanticOrderTitle(
+                    template.TemplateName?.ToString(),
+                    SafeHeroName(order.OrderOwner),
+                    new List<string>(),
+                    choice.PieceNames ?? new string[0],
+                    choice.Scales ?? new int[0])
+                : choice.SemanticTitle;
+            var itemName = new TextObject(semanticTitle);
             var logic = CreateCraftingLogic(template, choice.Design, heroCulture(hero), itemName);
             if (logic == null)
             {
@@ -1446,6 +1477,7 @@ namespace BlacksmithGuild.Forge
                 Occupation = target.OwnerOccupation,
                 IsCustom = target.IsCustom,
                 Title = orderTitle,
+                SemanticTitle = semanticTitle,
                 Smith = SafeHeroName(hero),
                 SmithLevel = SafeCraftingSkill(hero),
                 Pieces = string.Join("/", choice.PieceNames),
@@ -1515,6 +1547,45 @@ namespace BlacksmithGuild.Forge
             {
                 return null;
             }
+        }
+
+        // Per-stat metadata chips for the semantic title: crafted value / required value for
+        // every stat the client order lists (for example "SwingCut 34/28").
+        private static List<string> BuildOrderStatChips(CraftingOrder order, ItemObject preview)
+        {
+            var chips = new List<string>();
+            try
+            {
+                var requiredItem = order?.PreCraftedWeaponDesignItem;
+                if (requiredItem != null && preview != null)
+                {
+                    var requiredStats = order.GetStatDataForItem(requiredItem, out _);
+                    var craftedStats = order.GetStatDataForItem(preview, out _);
+                    if (requiredStats != null && craftedStats != null)
+                    {
+                        foreach (var required in requiredStats)
+                        {
+                            float craftedValue = 0f;
+                            foreach (var candidate in craftedStats)
+                            {
+                                if (candidate.Type == required.Type)
+                                {
+                                    craftedValue = candidate.CurValue;
+                                    break;
+                                }
+                            }
+
+                            chips.Add(ForgeDesignDoctrine.BuildStatChip(
+                                ForgeDesignDoctrine.StatLabel(required.Type.ToString()), craftedValue, required.CurValue));
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            return chips;
         }
 
         private static EvalResult EvaluateDesign(CraftingOrder order, CraftingTemplate template, BasicCultureObject culture, WeaponDesignElement[] elements, out ItemObject preview)
@@ -1635,13 +1706,15 @@ namespace BlacksmithGuild.Forge
                     return null;
                 }
 
-                // Rank pieces: higher tier first, then higher total stat bonuses, then the
-                // order template's reference piece, then name for deterministic output.
-                var reference = order.WeaponDesignTemplate?.UsedPieces?.FirstOrDefault(e => e != null && e.CraftingPiece != null && e.CraftingPiece.PieceType == pieceType)?.CraftingPiece;
+                // Doctrine: the newest (highest-tier) part is not always the best part.
+                // Operator evidence 2026-12-29: the older Faceted Oval Dagger Guard gave
+                // Swing Cut Damage 34 while the newer Broad-Armed Dagger Guard gave 32.
+                // Rank every unlocked piece by its stat contribution to the order (damage
+                // first), keep older parts in the candidate set up to MaxPiecesPerSlot, and
+                // let the bounded full combination search pick the winner. Tier only breaks ties.
                 candidates = unlocked
-                    .OrderByDescending(p => p == reference ? 1 : 0)
+                    .OrderByDescending(p => OrderPieceContribution(p))
                     .ThenByDescending(p => p.PieceTier)
-                    .ThenByDescending(p => (long)p.SwingDamageBonus + p.ThrustDamageBonus + p.SwingSpeedBonus + p.ThrustSpeedBonus + p.HandlingBonus + p.AccuracyBonus)
                     .ThenBy(p => p.StringId, StringComparer.Ordinal)
                     .Take(MaxPiecesPerSlot)
                     .ToList();
@@ -1770,7 +1843,7 @@ namespace BlacksmithGuild.Forge
                 }
             }
 
-            // Final design with the tuned scales.
+            // Final elements with the tuned scales.
             var finalElements = new WeaponDesignElement[4];
             for (var s = 0; s < 4; s++)
             {
@@ -1785,22 +1858,32 @@ namespace BlacksmithGuild.Forge
                 }
             }
 
-            var finalDesign = new WeaponDesign(template, name, finalElements, template.StringId + "_order");
             var finalEval = EvaluateDesign(order, template, culture, finalElements, out var finalPreview);
             var difficulty = 0;
             try
             {
-                difficulty = Campaign.Current.Models.SmithingModel.CalculateWeaponDesignDifficulty(finalDesign);
+                var probeDesign = new WeaponDesign(template, name, finalElements, template.StringId + "_order");
+                difficulty = Campaign.Current.Models.SmithingModel.CalculateWeaponDesignDifficulty(probeDesign);
             }
             catch
             {
             }
 
-            choice.Design = finalDesign;
             choice.Eval = finalEval;
             choice.Scales = slotTypeIndexes.Select(i => scales[i] > 0 ? scales[i] : 100).ToArray();
             choice.PieceIds = bestPieceList.Select(p => p.StringId ?? string.Empty).ToArray();
             choice.PieceNames = bestPieceList.Select(p => p.Name?.ToString() ?? p.StringId ?? string.Empty).ToArray();
+
+            // Semantic metadata title: client, per-stat crafted/required values, pieces and
+            // Size slider scales. Built BEFORE crafting, so the title exists before Done.
+            choice.SemanticTitle = ForgeDesignDoctrine.BuildSemanticOrderTitle(
+                template.TemplateName?.ToString(),
+                SafeHeroName(order.OrderOwner),
+                BuildOrderStatChips(order, finalPreview),
+                choice.PieceNames,
+                choice.Scales);
+            var semanticName = new TextObject(choice.SemanticTitle);
+            choice.Design = new WeaponDesign(template, semanticName, finalElements, template.StringId + "_order");
             choice.Difficulty = difficulty;
             choice.PreviewValue = finalPreview?.Value ?? 0;
             choice.CombosTried = combosTried;
@@ -1826,6 +1909,7 @@ namespace BlacksmithGuild.Forge
             public string Occupation { get; set; }
             public bool IsCustom { get; set; }
             public string Title { get; set; }
+            public string SemanticTitle { get; set; }
             public string Smith { get; set; }
             public int SmithLevel { get; set; }
             public string Pieces { get; set; }
@@ -1957,6 +2041,7 @@ namespace BlacksmithGuild.Forge
                     sb.AppendLine("      \"occupation\": " + J(d.Occupation) + ",");
                     sb.AppendLine("      \"isCustomQuestOrder\": " + B(d.IsCustom) + ",");
                     sb.AppendLine("      \"title\": " + J(d.Title) + ",");
+                    sb.AppendLine("      \"semanticTitle\": " + J(d.SemanticTitle) + ",");
                     sb.AppendLine("      \"smith\": " + J(d.Smith) + ",");
                     sb.AppendLine("      \"smithLevel\": " + d.SmithLevel + ",");
                     sb.AppendLine("      \"pieces\": " + J(d.Pieces) + ",");

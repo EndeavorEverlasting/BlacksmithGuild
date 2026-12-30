@@ -122,6 +122,49 @@ Require-Match 'order service registered in command registry' (Get-Text 'src/Blac
 Require-Match 'order service tick wired in submodule' $submodule 'CraftingOrderService\.OnRealtimeTick'
 Require-Match 'service exposes skipped smelt check' $service 'IsSmeltTargetSkipped'
 
+# Design and naming doctrine (sliders, part choice, pre-Done semantic naming).
+$designContractRaw = Get-Text '.tbg/workflows/blacksmithing-design-doctrine.contract.json'
+$designContract = $null
+if ($null -ne $designContractRaw) {
+    try { $designContract = $designContractRaw | ConvertFrom-Json -ErrorAction Stop }
+    catch { Add-Failure 'invalid JSON .tbg/workflows/blacksmithing-design-doctrine.contract.json' }
+}
+if ($designContract) {
+    if ([string]$designContract.schema -eq 'tbg.blacksmithing-design-doctrine.contract.v1') { Add-Pass 'design doctrine contract schema' } else { Add-Failure 'design doctrine contract schema' }
+    if ([string]$designContract.singleEntryPoint.command -eq 'Smithing.cmd' -and [string]$designContract.singleEntryPoint.action -eq 'doctrine' -and $designContract.singleEntryPoint.readOnly -eq $true) { Add-Pass 'design doctrine binds single entry point Smithing.cmd doctrine' } else { Add-Failure 'design doctrine binds single entry point Smithing.cmd doctrine' }
+    $videoNames = @($designContract.provenance.recordedVideos | ForEach-Object { [string]$_.file })
+    if ($videoNames -contains 'Screen Recording 2026-12-29 211413.mp4' -and $videoNames -contains 'Screen Recording 2026-12-29 213448.mp4') { Add-Pass 'design doctrine records both provenance videos' } else { Add-Failure 'design doctrine records both provenance videos' }
+    if ([string]$designContract.namingRules.beforeDone -match 'BEFORE' -and [string]$designContract.namingRules.orderFormat -match '\[Order\]') { Add-Pass 'design doctrine states naming before Done' } else { Add-Failure 'design doctrine states naming before Done' }
+    if ([string]$designContract.designRules.selectBestByStatsNotNewest -match 'not always the best') { Add-Pass 'design doctrine states newest part is not always best' } else { Add-Failure 'design doctrine states newest part is not always best' }
+    if ([string]$designContract.designRules.unlockWithNewestParts -match 'Research') { Add-Pass 'design doctrine states newest parts unlock parts' } else { Add-Failure 'design doctrine states newest parts unlock parts' }
+}
+$designSource = Get-Text 'src/BlacksmithGuild/Forge/ForgeDesignDoctrine.cs'
+Require-Match 'design doctrine builds semantic order title' $designSource 'BuildSemanticOrderTitle'
+Require-Match 'design doctrine builds semantic research title' $designSource 'BuildSemanticResearchTitle'
+Require-Match 'design doctrine tags order titles' $designSource 'OrderTitleTag = "Order"'
+Require-Match 'design doctrine tags research titles' $designSource 'ResearchTitleTag = "Research"'
+Require-Match 'design doctrine emits stat chips' $designSource 'BuildStatChip'
+Require-Match 'design doctrine emits pieces label' $designSource 'PartsLabel = "Pieces"'
+Require-Match 'order service ranks pieces by order contribution' $orderService 'OrderPieceContribution'
+Require-Match 'order service keeps older parts in candidate set' $orderService 'MaxPiecesPerSlot = 10'
+Require-Match 'order service sweeps slider in fine steps' $orderService 'ScaleStep = 5'
+Require-Match 'order service sets semantic title before crafting' $orderService 'new TextObject\(semanticTitle\)'
+Require-Match 'order service applies semantic design name before craft' $orderService 'new WeaponDesign\(template, semanticName'
+Require-Match 'order service builds per-stat title chips' $orderService 'BuildOrderStatChips'
+Require-Match 'order service research title semantic' $orderService 'ForgeDesignDoctrine\.BuildSemanticResearchTitle'
+Require-Match 'order service reports semanticTitle' $orderService '\\"semanticTitle\\"'
+Require-Match 'entry script maps doctrine action' $entry "'doctrine' \{ Show-SmithingDoctrine \}"
+Require-Match 'entry script reads design doctrine contract' $entry 'blacksmithing-design-doctrine\.contract\.json'
+Require-Match 'stamina contract actions include doctrine' $contractRaw '"doctrine": "read \.tbg/workflows/blacksmithing-design-doctrine\.contract\.json'
+$designDoc = Get-Text 'docs/conventions/blacksmithing-design-doctrine.md'
+Require-Match 'design doc states newest part is not always best' $designDoc 'newest part is not always the best'
+Require-Match 'design doc states naming before Done' $designDoc 'before pressing Done'
+Require-Match 'design doc names the Weapon Crafted dialog field' $designDoc 'Weapon Crafted!'
+Require-Match 'design doc records first video file' $designDoc 'Screen Recording 2026-12-29 211413\.mp4'
+Require-Match 'design doc records second video file' $designDoc 'Screen Recording 2026-12-29 213448\.mp4'
+Require-Match 'algorithm doc references design doctrine' $doc 'blacksmithing-design-doctrine\.md'
+Require-Match 'live computer use doc references design doctrine' (Get-Text 'docs/conventions/live-game-computer-use.md') 'blacksmithing-design-doctrine\.md'
+
 # Resupply service.
 Require-Match 'resupply enumerates town weapons' $resupply 'EnumerateOffers'
 Require-Match 'resupply buys most expensive first' $resupply 'OrderByDescending\(offer => offer\.Price\)'

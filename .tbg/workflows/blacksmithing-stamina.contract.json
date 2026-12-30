@@ -27,7 +27,8 @@
       "order-inspect": "InspectCraftingOrdersNow",
       "complete-order": "CompleteDaggerOrderNow",
       "research": "ResearchDaggerPartsNow",
-      "unlock-parts": "ResearchDaggerPartsNow"
+      "unlock-parts": "ResearchDaggerPartsNow",
+      "doctrine": "read .tbg/workflows/blacksmithing-design-doctrine.contract.json (Smithing.cmd doctrine)"
     },
     "rule": "All agents, harnesses and lifecycles call Smithing.cmd for blacksmithing and blacksmith stamina management. Direct RunBlacksmithingNow, PlanBlacksmithingNow, RunBlacksmithingLoopNow, AbortBlacksmithingLoopNow or MeasureStaminaRegenNow calls outside Smithing.cmd are an error. The gate holds with HOLD_SMITHING_ENTRYPOINT_REQUIRED when the entry point is not Smithing.cmd and HOLD_OPERATOR_NOT_IDLE when the operator is not idle for 3000 ms.",
     "enforcedBy": [
@@ -177,6 +178,19 @@
       "GetSmithyAvailableHeroes",
       "GetAvailableHeroesForCrafting",
       "GetHeroCraftingStamina"
+    ]
+  },
+  "designDoctrine": {
+    "contract": ".tbg/workflows/blacksmithing-design-doctrine.contract.json",
+    "doc": "docs/conventions/blacksmithing-design-doctrine.md",
+    "entryPointAction": "doctrine",
+    "rule": "Sliders, part choice and pre-Done semantic naming are codified in the design doctrine contract. All lifecycles read it through Smithing.cmd doctrine; they never re-explain or re-invent it.",
+    "sourceAnchors": [
+      "ForgeDesignDoctrine",
+      "BuildSemanticOrderTitle",
+      "BuildSemanticResearchTitle",
+      "OrderPieceContribution",
+      "BuildOrderStatChips"
     ]
   },
   "proofBoundary": "This contract and its validator enforce source, entry-point and gate wiring. Live stamina, smelt, purchase, teleport and item authorship behavior needs a live game run to prove; the validator does not touch any running Bannerlord process.",

@@ -110,6 +110,7 @@ Load only the smallest surface required by the active `.tbg` skill and workflow 
 - `docs/conventions/blacksmithing-algorithm.md` — three-tab planner, stamina lock rule, target config and command boundary.
 - `src/BlacksmithGuild/Smithing/` — game-free planner (`BlacksmithingAlgorithm.cs`), policy/model (`BlacksmithingModels.cs`), targets config reader (`BlacksmithingConfig.cs`), campaign snapshot (`BlacksmithingStateBuilder.cs`), commands/runner/report (`BlacksmithingService.cs`).
 - `src/BlacksmithGuild/Forge/SmithingForgeApi.cs` — Forge-tab read-only reflection for quest orders, templates, smelt yields and stamina perks.
+- `docs/conventions/blacksmithing-design-doctrine.md` and `.tbg/workflows/blacksmithing-design-doctrine.contract.json` — sliders, newest-parts research, stat-based part choice and pre-Done semantic naming; read through `Smithing.cmd doctrine`. Implemented by `ForgeDesignDoctrine.cs` and `CraftingOrderService.cs`.
 - `PlanBlacksmithingNow` / `RunBlacksmithingNow` — read-only plan and bounded runner; report `BlacksmithGuild_BlacksmithingPlan.json`.
 
 ## Existing harness and state systems

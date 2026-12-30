@@ -112,13 +112,23 @@ All agents, harnesses and lifecycles use **`Smithing.cmd`** (`scripts/tbg/Invoke
 | `Smithing.cmd orders` | read `BlacksmithGuild_CraftingOrders.json` | read-only | Crafting orders, the gang leader dagger mission and delivery results |
 | `Smithing.cmd order-inspect` | `InspectCraftingOrdersNow` | read-only | Writes the crafting orders report with required stats, unlocked and locked pieces |
 | `Smithing.cmd complete-order` | `CompleteDaggerOrderNow` | mutation, gate + idle | Searches unlocked pieces + slider scales, crafts the dagger through the native order path and delivers it; travels to the order town by teleport first |
-| `Smithing.cmd research` | `ResearchDaggerPartsNow` | mutation, gate + idle | Dagger part research: craft daggers from the highest-quality unlocked pieces (highest-skill smith), then smelt them (lowest-skill smith). Both native calls grant research points, so locked dagger parts unlock lowest tier first. Up to 8 actions per call |
+| `Smithing.cmd research` | `ResearchDaggerPartsNow` | mutation, gate + idle | Dagger part research: craft daggers from the newest (highest-tier) unlocked pieces (highest-skill smith), then smelt them (lowest-skill smith). Both native calls grant research points, so locked dagger parts unlock lowest tier first. Up to 8 actions per call. Research daggers get a semantic title before the craft finishes |
+| `Smithing.cmd doctrine` | read `.tbg/workflows/blacksmithing-design-doctrine.contract.json` | read-only | Single entry point for the design and naming doctrine: newest parts unlock parts, order parts are chosen by stats (not newest), Size slider sweep, and pre-Done semantic naming with video provenance |
 
 ### Dagger part research (craft-and-smelt)
 
 When the unlocked dagger parts cannot satisfy the gang leader dagger order, the loop and `Smithing.cmd research` build daggers from the **highest-quality unlocked piece per slot** in free-build mode (`CraftingCampaignBehavior.CreateCraftedWeaponInFreeBuildMode`), then smelt each one (`CraftingCampaignBehavior.DoSmelting`). Both calls add research points for the Dagger template, so `OpenNewPart` unlocks the lowest-tier locked part. The smith with the best Smithing skill and enough stamina crafts; the smith with the lowest Smithing skill and enough stamina smelts, so the grunt work levels the weakest smith. Each craft-and-smelt pair returns part of the materials, so the next dagger can be built from the same stock. The loop runs one craft+smelt step per decide (after resupply) while materials and stamina allow. It stops when `FindBestDesign` satisfies the active order or when no locked dagger parts remain, so unlocked parts also serve future dagger orders. The `research` block in `BlacksmithGuild_CraftingOrders.json` records `runs`, `crafted`, `smelted`, `unlockedParts`, `satisfiableNow`, `queuedDaggers` and `lastDetail`.
 
-The machine-readable rule set is `.tbg/workflows/blacksmithing-stamina.contract.json`, checked by `scripts/tbg/Test-TbgBlacksmithingStamina.ps1`.
+## Design doctrine: sliders, part choice and semantic naming before Done
+
+Full doctrine and video provenance: [`blacksmithing-design-doctrine.md`](blacksmithing-design-doctrine.md) and `.tbg/workflows/blacksmithing-design-doctrine.contract.json`. Read it through `Smithing.cmd doctrine`.
+
+- **Unlock with the newest parts.** Research (craft-and-smelt) uses the newest unlocked piece per slot to earn research points and unlock locked parts, lowest tier first.
+- **Choose order parts by stats, not by newest.** The newest part is not always the best part: the older Faceted Oval Dagger Guard gave Swing Cut Damage 34 while the newer Broad-Armed Dagger Guard gave 32. `FindBestDesign` now ranks every unlocked piece by order stat contribution (`OrderPieceContribution`: swing cut and thrust pierce damage weigh 3x, other stats 1x; tier is only a tie-breaker), keeps up to `MaxPiecesPerSlot = 10` older parts per slot and searches up to `MaxCombos = 6000` combinations.
+- **Size slider.** The headless planner sweeps piece scales in `60..140` with `ScaleStep = 5` via coordinate ascent to maximize the order satisfaction margin, matching the in-game Size slider procedure.
+- **Semantic title before Done.** Crafted weapons carry semantic metadata in the title itself, set on the design and crafting logic before the craft finishes: `<Template> [Order] | Client: <owner> | <StatLabel crafted/required; ...> | Pieces: <p1>+<p2>+<p3>+<p4> | Size: <s1/s2/s3/s4>` (or `[Research]` with pieces and size). `ForgeDesignDoctrine.BuildSemanticOrderTitle` / `BuildSemanticResearchTitle` build it; the item-authorship hook then appends ` forged by <Hero Name> (Smithing <level>)`. Deliveries in `BlacksmithGuild_CraftingOrders.json` record both `title` and `semanticTitle`. In the live game UI the naming opportunity is the name text box on the **"Weapon Crafted!"** dialog at bottom-left, typed before pressing **Done**.
+
+The machine-readable rule set is `.tbg/workflows/blacksmithing-stamina.contract.json` (plus the design doctrine contract), checked by `scripts/tbg/Test-TbgBlacksmithingStamina.ps1`.
 
 ## Files
 
@@ -133,7 +143,9 @@ The machine-readable rule set is `.tbg/workflows/blacksmithing-stamina.contract.
 - `src/BlacksmithGuild/Smithing/BlacksmithingResupplyService.cs` — town weapon offers (price/tier/value), budgeted buying of the most expensive weapons.
 - `src/BlacksmithGuild/Forge/SmithingSmeltService.cs` — selected-hero, selected-weapon smelt.
 - `src/BlacksmithGuild/Forge/BlacksmithItemAuthorshipService.cs` — `forged by <Hero Name> (Smithing <level>)` titles, authorship ledger and hero quality-over-time report.
-- `src/BlacksmithGuild/Forge/CraftingOrderService.cs` — crafting order inspection, dagger design/slider search, native order crafting and delivery.
+- `src/BlacksmithGuild/Forge/CraftingOrderService.cs` — crafting order inspection, stat-ranked dagger design/slider search, semantic title before crafting, native order crafting and delivery.
+- `src/BlacksmithGuild/Forge/ForgeDesignDoctrine.cs` — game-free semantic title builder and stat labels for `[Order]` and `[Research]` weapons.
+- `docs/conventions/blacksmithing-design-doctrine.md` — sliders, part choice, pre-Done naming and recorded video provenance.
 - `src/BlacksmithGuild/Forge/BlacksmithItemAuthorshipPatches.cs` — Harmony postfix on `CraftingCampaignBehavior.CreateCraftedWeaponInternal`.
 - `Smithing.cmd` / `scripts/tbg/Invoke-TbgSmithing.ps1` — the single enforced entry point for smithing and stamina management.
 

@@ -30,6 +30,7 @@ function Write-Usage {
         '  Smithing.cmd orders    Inspect crafting orders and the gang leader dagger mission (InspectCraftingOrdersNow)',
         '  Smithing.cmd complete-order  Craft and deliver the best dagger for the gang leader order (CompleteDaggerOrderNow)',
         '  Smithing.cmd research  Craft daggers from the best unlocked parts and smelt them to unlock locked dagger parts (ResearchDaggerPartsNow)',
+        '  Smithing.cmd doctrine  Read the blacksmithing design and naming doctrine (sliders, part choice, pre-Done semantic naming)',
         '',
         'Loop rules (enforced in code):',
         '  - Currency management comes first: when no smeltable weapons exist, travel to the next',
@@ -41,6 +42,8 @@ function Write-Usage {
         '  - Stop the wait at once when a companion returns from a mission with usable stamina.',
         '  - Loop travel uses the operator teleport system first (TeleportService.TryTeleportTo)',
         '    so moving to a new city does not spend game time; auto travel is the fallback.',
+        '  - The newest unlocked parts research and unlock new parts; order crafting picks parts by order stats, not by newest.',
+        '  - Every crafted weapon gets a semantic metadata title BEFORE the craft finishes (before Done), built by ForgeDesignDoctrine.',
         '  - Every smithed weapon title ends with " forged by <Hero Name> (Smithing <level>)".',
         '  - Each hero''s quality of work is logged over time in',
         '    BlacksmithGuild_BlacksmithItemAuthorshipLog.jsonl and summarized in the authorship report.',
@@ -171,6 +174,27 @@ function Show-SmithingAuthorship {
     exit 0
 }
 
+function Show-SmithingDoctrine {
+    $contractPath = Join-Path $RepoRoot '.tbg/workflows/blacksmithing-design-doctrine.contract.json'
+    if (-not (Test-Path -LiteralPath $contractPath -PathType Leaf)) {
+        Write-Output "No blacksmithing design doctrine found at $contractPath"
+        exit 1
+    }
+    $contract = Get-Content -LiteralPath $contractPath -Raw | ConvertFrom-Json -ErrorAction Stop
+    [ordered]@{
+        contract         = $contractPath
+        id               = $contract.id
+        schema           = $contract.schema
+        singleEntryPoint = $contract.singleEntryPoint
+        designRules      = $contract.designRules
+        namingRules      = $contract.namingRules
+        uiComputerUseRules = $contract.uiComputerUseRules
+        provenance       = $contract.provenance
+        proofBoundary    = $contract.proofBoundary
+    } | ConvertTo-Json -Depth 10
+    exit 0
+}
+
 function Show-SmithingOrders {
     . (Join-Path $PSScriptRoot '..\bannerlord-paths.ps1')
     $root = Get-BannerlordRootFromRepo -RepoRoot $RepoRoot
@@ -229,6 +253,8 @@ switch ($key) {
     'dagger' { Send-SmithingCommand -CommandName 'CompleteDaggerOrderNow' -Primitive 'BLACKSMITHING_LOOP' }
     'research' { Send-SmithingCommand -CommandName 'ResearchDaggerPartsNow' -Primitive 'BLACKSMITHING_LOOP' }
     'unlock-parts' { Send-SmithingCommand -CommandName 'ResearchDaggerPartsNow' -Primitive 'BLACKSMITHING_LOOP' }
+    'doctrine' { Show-SmithingDoctrine }
+    'design-doctrine' { Show-SmithingDoctrine }
     'help' { Write-Output (Write-Usage); exit 0 }
     '-h' { Write-Output (Write-Usage); exit 0 }
     '--help' { Write-Output (Write-Usage); exit 0 }
