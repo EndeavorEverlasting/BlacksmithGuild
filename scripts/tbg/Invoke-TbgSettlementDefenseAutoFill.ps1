@@ -16,7 +16,8 @@ param(
     [int]$FallbackRecheckSec = 180,
     [int]$MaxRuntimeSec = 0,
     [switch]$Once,
-    [switch]$DryRun
+    [switch]$DryRun,
+    [switch]$StateLogicOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -108,6 +109,102 @@ function Get-TbgAutoSignature {
         ) -join '|')
 }
 
+function New-TbgAutoRetryState {
+    return @{
+        pendingTrigger = 'post-reload-initial'
+        sawUnsafeSinceRun = $false
+        failedSinceSuccess = $false
+        lastFailureSignature = ''
+        lastSignature = ''
+        lastAttemptUtc = [DateTime]::MinValue
+        lastFailureUtc = [DateTime]::MinValue
+    }
+}
+
+function Test-TbgAutoSafetyArmsRetry {
+    param([string]$Safety)
+    # Operator idle and unreadable-status polling are transient; they do not count as leaving a menu.
+    return ($Safety -notmatch '^operator_idle_|^inbox_not_ready$|^status_unreadable$')
+}
+
+function Get-TbgAutoTriggerDecision {
+    param(
+        [AllowEmptyString()][string]$Safety,
+        [AllowEmptyString()][string]$Signature,
+        [Parameter(Mandatory = $true)][hashtable]$State,
+        [int]$MinCommandIntervalSec = 15,
+        [int]$FallbackRecheckSec = 180,
+        [DateTime]$NowUtc = [DateTime]::UtcNow
+    )
+
+    if ($Safety -ne 'ready') {
+        if (Test-TbgAutoSafetyArmsRetry -Safety $Safety) {
+            $State.sawUnsafeSinceRun = $true
+        }
+        return ''
+    }
+
+    $pending = [string]$State.pendingTrigger
+    if ([string]::IsNullOrWhiteSpace($pending)) {
+        if ($State.sawUnsafeSinceRun) {
+            $pending = 'returned-to-safe-after-unsafe'
+        }
+        elseif ($State.failedSinceSuccess -and $Signature -ne [string]$State.lastFailureSignature) {
+            $pending = 'left-keep-menu-after-failure'
+        }
+        elseif ($Signature -ne [string]$State.lastSignature -and -not [string]::IsNullOrWhiteSpace([string]$State.lastSignature)) {
+            $pending = 'settlement-or-surface-change'
+        }
+        elseif ($FallbackRecheckSec -gt 0 -and [DateTime]$State.lastAttemptUtc -ne [DateTime]::MinValue -and ($NowUtc - [DateTime]$State.lastAttemptUtc).TotalSeconds -ge $FallbackRecheckSec) {
+            $pending = 'periodic-recheck'
+        }
+    }
+    $State.pendingTrigger = $pending
+
+    if ([string]::IsNullOrWhiteSpace($pending)) {
+        if ([string]::IsNullOrWhiteSpace([string]$State.lastSignature)) {
+            $State.lastSignature = $Signature
+        }
+        return ''
+    }
+
+    $sinceAttempt = if ([DateTime]$State.lastAttemptUtc -eq [DateTime]::MinValue) { [double]::MaxValue } else { ($NowUtc - [DateTime]$State.lastAttemptUtc).TotalSeconds }
+    if ($sinceAttempt -lt $MinCommandIntervalSec) { return '' }
+    return $pending
+}
+
+function Set-TbgAutoTriggerSuccess {
+    param(
+        [Parameter(Mandatory = $true)][hashtable]$State,
+        [string]$Signature,
+        [DateTime]$NowUtc = [DateTime]::UtcNow
+    )
+    $State.lastAttemptUtc = $NowUtc
+    $State.lastRunUtc = $NowUtc
+    $State.lastSignature = $Signature
+    $State.lastFailureSignature = ''
+    $State.failedSinceSuccess = $false
+    $State.sawUnsafeSinceRun = $false
+    $State.pendingTrigger = ''
+}
+
+function Set-TbgAutoTriggerFailure {
+    param(
+        [Parameter(Mandatory = $true)][hashtable]$State,
+        [string]$Signature,
+        [DateTime]$NowUtc = [DateTime]::UtcNow
+    )
+    $State.lastAttemptUtc = $NowUtc
+    $State.lastFailureUtc = $NowUtc
+    $State.lastFailureSignature = $Signature
+    $State.failedSinceSuccess = $true
+    $State.sawUnsafeSinceRun = $false
+    $State.lastSignature = $Signature
+    $State.pendingTrigger = ''
+}
+
+if ($StateLogicOnly) { return }
+
 $mutex = New-Object System.Threading.Mutex($false, 'Local\TbgSettlementDefenseAutoFill')
 $hasMutex = $false
 try {
@@ -120,14 +217,8 @@ try {
 
     Write-TbgAutoLog ("watcher start root={0} pid={1} dryRun={2}" -f $BannerlordRoot, $PID, [bool]$DryRun)
     $startedUtc = [DateTime]::UtcNow
-    $lastAttemptUtc = [DateTime]::MinValue
     $lastRunUtc = [DateTime]::MinValue
-    $lastSignature = ''
-    $lastFailureUtc = [DateTime]::MinValue
-    $lastFailureSignature = ''
-    $failedSinceSuccess = $false
-    $sawUnsafeSinceRun = $false
-    $pendingTrigger = 'post-reload-initial'
+    $retryState = New-TbgAutoRetryState
     $noGameSince = $null
 
     while ($true) {
@@ -147,101 +238,63 @@ try {
 
         $snapshot = Read-TbgAutoStatus
         $safety = Get-TbgAutoSafety -Snapshot $snapshot
-        if ($safety -eq 'ready') {
-            $sig = Get-TbgAutoSignature -Snapshot $snapshot
-            if ($sawUnsafeSinceRun) { $pendingTrigger = 'returned-to-safe-after-unsafe' }
-            elseif ([string]::IsNullOrWhiteSpace($pendingTrigger) -and $failedSinceSuccess -and $sig -ne $lastFailureSignature) {
-                $pendingTrigger = 'left-keep-menu-after-failure'
-            }
-            elseif ([string]::IsNullOrWhiteSpace($pendingTrigger) -and $sig -ne $lastSignature -and -not [string]::IsNullOrWhiteSpace($lastSignature)) {
-                $pendingTrigger = 'settlement-or-surface-change'
-            }
-            elseif ([string]::IsNullOrWhiteSpace($pendingTrigger) -and $FallbackRecheckSec -gt 0 -and $lastAttemptUtc -ne [DateTime]::MinValue -and ([DateTime]::UtcNow - $lastAttemptUtc).TotalSeconds -ge $FallbackRecheckSec) {
-                $pendingTrigger = 'periodic-recheck'
-            }
+        $sig = if ($safety -eq 'ready') { Get-TbgAutoSignature -Snapshot $snapshot } else { '' }
+        $trigger = Get-TbgAutoTriggerDecision -Safety $safety -Signature $sig -State $retryState -MinCommandIntervalSec $MinCommandIntervalSec -FallbackRecheckSec $FallbackRecheckSec
 
-            if (-not [string]::IsNullOrWhiteSpace($pendingTrigger)) {
-                $sinceAttempt = if ($lastAttemptUtc -eq [DateTime]::MinValue) { [double]::MaxValue } else { ([DateTime]::UtcNow - $lastAttemptUtc).TotalSeconds }
-                if ($sinceAttempt -ge $MinCommandIntervalSec) {
-                    $lastAttemptUtc = [DateTime]::UtcNow
-                    $trigger = $pendingTrigger
-                    if ($DryRun) {
-                        Write-TbgAutoLog ("dry-run trigger={0}; would send tbg.replenish_all" -f $trigger)
-                        $pendingTrigger = ''
-                        $lastRunUtc = [DateTime]::UtcNow
-                        $lastSignature = $sig
-                        $sawUnsafeSinceRun = $false
-                    }
-                    else {
+        if ($safety -eq 'ready' -and -not [string]::IsNullOrWhiteSpace($trigger)) {
+            if ($DryRun) {
+                Write-TbgAutoLog ("dry-run trigger={0}; would send tbg.replenish_all" -f $trigger)
+                Set-TbgAutoTriggerSuccess -State $retryState -Signature $sig
+                $lastRunUtc = [DateTime]::UtcNow
+            }
+            else {
+                try {
+                    $backendResult = Send-TbgNativeConsoleBackend -Commands @('tbg.replenish_all') -Source 'auto-fill-watcher' -BannerlordRoot $BannerlordRoot -RepoRoot $repoRoot -TimeoutSec $RunTimeoutSec -ResultGraceSec 15
+                    $detail = ''
+                    $statusText = ''
+                    if (Test-Path -LiteralPath $defenseResultPath -PathType Leaf) {
                         try {
-                            $backendResult = Send-TbgNativeConsoleBackend -Commands @('tbg.replenish_all') -Source 'auto-fill-watcher' -BannerlordRoot $BannerlordRoot -RepoRoot $repoRoot -TimeoutSec $RunTimeoutSec -ResultGraceSec 15
-                            $detail = ''
-                            $statusText = ''
-                            if (Test-Path -LiteralPath $defenseResultPath -PathType Leaf) {
-                                try {
-                                    $defense = Get-Content -LiteralPath $defenseResultPath -Raw | ConvertFrom-Json
-                                    $statusText = [string]$defense.status
-                                    $detail = [string]$defense.detail
-                                }
-                                catch { }
-                            }
-                            if ([string]::IsNullOrWhiteSpace($detail)) { $detail = [string]$backendResult.detail }
-                            Write-TbgAutoLog ("trigger={0} OK status={1} detail={2}" -f $trigger, $statusText, $detail)
-                            $lastRunUtc = [DateTime]::UtcNow
-                            $lastSignature = $sig
-                            $lastFailureSignature = ''
-                            $failedSinceSuccess = $false
-                            $sawUnsafeSinceRun = $false
-                            $pendingTrigger = ''
-                            Save-TbgAutoState @{
-                                schema = 'tbg.settlement-defense-auto.state/v1'
-                                pid = $PID
-                                updatedUtc = $lastRunUtc.ToString('o')
-                                lastTrigger = $trigger
-                                lastStatus = $statusText
-                                lastDetail = $detail
-                                lastSignature = $lastSignature
-                            }
+                            $defense = Get-Content -LiteralPath $defenseResultPath -Raw | ConvertFrom-Json
+                            $statusText = [string]$defense.status
+                            $detail = [string]$defense.detail
                         }
-                        catch {
-                            $failureMessage = $_.Exception.Message
-                            Write-TbgAutoLog ("trigger={0} ERROR {1}" -f $trigger, $failureMessage)
-                            # Do not spam failed commands. Remember the failed safe state, then retry
-                            # once an unsafe screen (such as the keep menu) is left, the safe surface
-                            # signature changes, or the fallback recheck interval expires.
-                            $pendingTrigger = ''
-                            $lastFailureUtc = [DateTime]::UtcNow
-                            $lastFailureSignature = $sig
-                            $failedSinceSuccess = $true
-                            $sawUnsafeSinceRun = $false
-                            $lastSignature = $sig
-                            Save-TbgAutoState @{
-                                schema = 'tbg.settlement-defense-auto.state/v1'
-                                pid = $PID
-                                updatedUtc = $lastFailureUtc.ToString('o')
-                                lastTrigger = $trigger
-                                lastStatus = 'Error'
-                                lastDetail = $failureMessage
-                                lastSignature = $lastSignature
-                            }
-                        }
+                        catch { }
+                    }
+                    if ([string]::IsNullOrWhiteSpace($detail)) { $detail = [string]$backendResult.detail }
+                    Write-TbgAutoLog ("trigger={0} OK status={1} detail={2}" -f $trigger, $statusText, $detail)
+                    $lastRunUtc = [DateTime]::UtcNow
+                    Set-TbgAutoTriggerSuccess -State $retryState -Signature $sig
+                    Save-TbgAutoState @{
+                        schema = 'tbg.settlement-defense-auto.state/v1'
+                        pid = $PID
+                        updatedUtc = $lastRunUtc.ToString('o')
+                        lastTrigger = $trigger
+                        lastStatus = $statusText
+                        lastDetail = $detail
+                        lastSignature = $retryState.lastSignature
+                    }
+                }
+                catch {
+                    $failureMessage = $_.Exception.Message
+                    Write-TbgAutoLog ("trigger={0} ERROR {1}" -f $trigger, $failureMessage)
+                    # Do not spam failed commands. Remember the failed safe state, then retry
+                    # once an unsafe screen (such as the keep menu) is left, the safe surface
+                    # signature changes, or the fallback recheck interval expires.
+                    Set-TbgAutoTriggerFailure -State $retryState -Signature $sig
+                    Save-TbgAutoState @{
+                        schema = 'tbg.settlement-defense-auto.state/v1'
+                        pid = $PID
+                        updatedUtc = ([DateTime]$retryState.lastFailureUtc).ToString('o')
+                        lastTrigger = $trigger
+                        lastStatus = 'Error'
+                        lastDetail = $failureMessage
+                        lastSignature = $retryState.lastSignature
                     }
                 }
             }
-            elseif ($lastSignature -eq '') {
-                $lastSignature = $sig
-            }
-        }
-        else {
-            # Any real non-ready surface (keep/interior mission, menu, stale status, map transition)
-            # arms a clean retry once the operator returns to a safe idle screen. Operator idle
-            # and unreadable-status polling do not count as leaving a menu.
-            if ($safety -notmatch '^operator_idle_|^inbox_not_ready$|^status_unreadable$') {
-                $sawUnsafeSinceRun = $true
-            }
         }
 
-        if ($Once -and [string]::IsNullOrWhiteSpace($pendingTrigger) -and $lastRunUtc -ne [DateTime]::MinValue) { break }
+        if ($Once -and [string]::IsNullOrWhiteSpace([string]$retryState.pendingTrigger) -and $lastRunUtc -ne [DateTime]::MinValue) { break }
         Start-Sleep -Milliseconds $IntervalMs
     }
 }

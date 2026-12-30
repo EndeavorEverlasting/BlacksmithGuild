@@ -570,33 +570,20 @@ namespace BlacksmithGuild.DevTools
                 return garrisonParty;
             }
 
-            // If AddGarrisonParty left the field null, reuse a component or party that already
+            // If AddGarrisonParty left the field null, attach an orphan party that already
             // belongs to this settlement before creating another one.
-            var component = town.GarrisonPartyComponent;
-            if (component != null && component.MobileParty != null)
-            {
-                note = "recovered garrison party";
-                return component.MobileParty;
-            }
-
             try
             {
                 var allParties = new List<MobileParty>(MobileParty.All);
                 foreach (var candidate in allParties)
                 {
-                    if (candidate == null)
-                    {
-                        continue;
-                    }
-
-                    var candidateComponent = candidate.GarrisonPartyComponent;
+                    var candidateComponent = candidate?.GarrisonPartyComponent;
                     if (candidateComponent == null)
                     {
                         continue;
                     }
 
                     if (!ReferenceEquals(candidateComponent.Settlement, settlement)
-                        && !ReferenceEquals(candidateComponent.HomeSettlement, settlement)
                         && !ReferenceEquals(candidate.HomeSettlement, settlement))
                     {
                         continue;
@@ -607,12 +594,8 @@ namespace BlacksmithGuild.DevTools
                         town.GarrisonPartyComponent = candidateComponent;
                     }
 
-                    garrisonParty = town.GarrisonParty ?? candidate;
-                    if (garrisonParty != null)
-                    {
-                        note = "recovered existing garrison party";
-                        return garrisonParty;
-                    }
+                    note = "attached existing garrison party";
+                    return town.GarrisonParty ?? candidate;
                 }
             }
             catch (Exception ex)
@@ -627,7 +610,7 @@ namespace BlacksmithGuild.DevTools
             var candidateIds = new[]
             {
                 "garrison_party_" + settlement.StringId + "_" + ownerClanId + "_1",
-                "garrison_party_" + settlement.StringId + "_" + ownerClanId + "_tbg1"
+                "garrison_party_" + settlement.StringId + "_" + ownerClanId + "_tbg"
             };
 
             foreach (var candidateId in candidateIds)
@@ -646,12 +629,8 @@ namespace BlacksmithGuild.DevTools
                         town.GarrisonPartyComponent = createdComponent;
                     }
 
-                    garrisonParty = town.GarrisonParty ?? created;
-                    if (garrisonParty != null)
-                    {
-                        note = "created garrison party directly";
-                        return garrisonParty;
-                    }
+                    note = "created garrison party directly";
+                    return town.GarrisonParty ?? created;
                 }
                 catch (Exception ex)
                 {
