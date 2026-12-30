@@ -92,6 +92,7 @@ Dev commands are invoked through a **command bus** (`DevCommandBus`). Hotkeys an
 | Ctrl+Alt+S | `RichSmithingProgressionTest` | Smithing XP/focus/endurance test |
 | Ctrl+Alt+X | `AddSmithingXp` | Add smithing XP only |
 | Ctrl+Alt+C | `AddSmithingFocus` | Add smithing focus only |
+| Ctrl+Alt+N | `OperateAsKingdom` | Found a kingdom for your clan if needed, then open the Kingdom screen |
 
 Press **Enter** on the campaign map to scroll the notice log after F7/F8. Wait for **`TBG READY: campaign map ready. Press F8 for commands.`** and **`TBG MARKET: Press Ctrl+Alt+M for market intel.`** before certifying dev hotkeys. **Close open campaign panels** (Training Field, settlement menus) if F-keys appear silent — or use **Ctrl+Alt+7–1** / **Ctrl+Alt+M**. See [docs/in-game-surfaces.md](docs/in-game-surfaces.md).
 

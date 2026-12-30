@@ -2,6 +2,7 @@ using System;
 using BlacksmithGuild.Forge;
 using BlacksmithGuild.GuildLoop;
 using BlacksmithGuild.Market;
+using BlacksmithGuild.PlayerKingdom;
 using BlacksmithGuild.Smithing;
 using BlacksmithGuild.DevTools.Reporting;
 using BlacksmithGuild.Trainer;
@@ -35,6 +36,7 @@ namespace BlacksmithGuild.DevTools
         private static bool _legacyTWasDown;
         private static bool _legacyPWasDown;
         private static bool _legacyHWasDown;
+        private static bool _legacyNWasDown;
         private static bool _legacyJWasDown;
         private static bool _legacyKWasDown;
         private static bool _leftMouseWasDown;
@@ -165,6 +167,15 @@ namespace BlacksmithGuild.DevTools
                     return;
                 }
 
+                if (TryHelpHotkey(
+                        InputKey.N,
+                        "Ctrl+Alt+N",
+                        PlayerKingdomService.OperateAsKingdomCommand,
+                        ref _legacyNWasDown))
+                {
+                    return;
+                }
+
                 if (TryHelpHotkey(InputKey.D7, "Ctrl+Alt+7", DevCommandRegistry.ShowForgeStatusCommand, ref _fallback7WasDown))
                 {
                     return;
@@ -278,6 +289,7 @@ namespace BlacksmithGuild.DevTools
             _legacyTWasDown = Input.IsKeyDown(InputKey.T);
             _legacyPWasDown = Input.IsKeyDown(InputKey.P);
             _legacyHWasDown = Input.IsKeyDown(InputKey.H);
+            _legacyNWasDown = Input.IsKeyDown(InputKey.N);
             _legacyJWasDown = Input.IsKeyDown(InputKey.J);
             _legacyKWasDown = Input.IsKeyDown(InputKey.K);
         }

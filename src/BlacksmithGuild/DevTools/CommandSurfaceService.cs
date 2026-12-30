@@ -8,6 +8,7 @@ using BlacksmithGuild.Forge;
 using BlacksmithGuild.GuildLoop;
 using BlacksmithGuild.MapTrade;
 using BlacksmithGuild.Market;
+using BlacksmithGuild.PlayerKingdom;
 using BlacksmithGuild.Smithing;
 using BlacksmithGuild.TavernHeroes;
 using BlacksmithGuild.Trainer;
@@ -27,6 +28,8 @@ namespace BlacksmithGuild.DevTools
         private static readonly HashSet<string> MutationCommands = new HashSet<string>
         {
             EconomyTestScenarios.RichPlayerEconomyTestName,
+            PlayerKingdomService.FoundPlayerKingdomCommand,
+            PlayerKingdomService.OperateAsKingdomCommand,
             CharacterProgressionTestScenarios.RichSmithingProgressionTestName,
             CharacterProgressionTestScenarios.AddSmithingXpCommand,
             CharacterProgressionTestScenarios.AddSmithingFocusCommand,
@@ -126,6 +129,7 @@ namespace BlacksmithGuild.DevTools
                 new HotkeyBinding("Ctrl+Alt+S", CharacterProgressionTestScenarios.RichSmithingProgressionTestName, "Rich smithing progression"),
                 new HotkeyBinding("Ctrl+Alt+P", CharacterProgressionTestScenarios.GrantProgressionPointsCommand, "Apply points/skill grant file to main hero and companions"),
                 new HotkeyBinding("Ctrl+Alt+H", TrainerModelService.ApplyCommand, "Apply trainer config levers to main hero and companions"),
+                new HotkeyBinding("Ctrl+Alt+N", PlayerKingdomService.OperateAsKingdomCommand, "Become a kingdom (if needed) and open the Kingdom screen"),
                 new HotkeyBinding("Ctrl+Alt+D", DevCommandRegistry.AdvanceOneDayCommand, "Daily tick (fallback)"),
                 new HotkeyBinding("Ctrl+Alt+7", DevCommandRegistry.ShowForgeStatusCommand, "Status (fallback)"),
                 new HotkeyBinding("Ctrl+Alt+8", DevCommandRegistry.ListScenariosCommand, "Commands (fallback)")

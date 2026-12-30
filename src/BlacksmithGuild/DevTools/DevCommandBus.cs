@@ -7,6 +7,7 @@ using BlacksmithGuild.GuildLoop;
 using BlacksmithGuild.HorseMarket;
 using BlacksmithGuild.MapTrade;
 using BlacksmithGuild.Market;
+using BlacksmithGuild.PlayerKingdom;
 using BlacksmithGuild.Smithing;
 using BlacksmithGuild.TavernHeroes;
 using BlacksmithGuild.Trainer;
@@ -128,6 +129,12 @@ namespace BlacksmithGuild.DevTools
             RuntimeLifecycleWriter.RecordCommandStarted(commandName, sequence);
             EmitCommandEvent(AutomationRuntimeEventEmitter.CommandStarted, commandId, commandName, context: payload);
 
+            if (commandName == PlayerKingdomService.FoundPlayerKingdomCommand
+                || commandName == PlayerKingdomService.OperateAsKingdomCommand)
+            {
+                PlayerKingdomService.SetRequestSource(source);
+            }
+
             var result = Execute(commandName, payload);
             EmitCommandEvent(
                 result == DevCommandResult.Success
@@ -200,6 +207,9 @@ namespace BlacksmithGuild.DevTools
                     break;
                 case "Ctrl+Alt+K":
                     InGameNotice.Info(ModDisplay.CompactLine("Ctrl+Alt+K", "Blacksmith stamina loop abort requested."));
+                    break;
+                case "Ctrl+Alt+N":
+                    InGameNotice.Info(ModDisplay.CompactLine("Ctrl+Alt+N", "Kingdom request: found or open the Kingdom screen."));
                     break;
             }
         }
@@ -347,6 +357,9 @@ namespace BlacksmithGuild.DevTools
                         $"Gold test PASS, +{EconomyTestScenarios.RichPlayerGoldDelta}."
                     );
                     break;
+                case PlayerKingdomService.FoundPlayerKingdomCommand:
+                    InGameNotice.Success(ModDisplay.CompactLine("Kingdom", PlayerKingdomService.LastSummary ?? "Kingdom ready."));
+                    break;
                 default:
                     DebugLogger.Test($"{commandName} succeeded (file/inbox source).", showInGame: false);
                     break;
@@ -431,6 +444,17 @@ namespace BlacksmithGuild.DevTools
                     }
                     break;
 
+                case "Ctrl+Alt+N":
+                    if (result == DevCommandResult.Success)
+                    {
+                        InGameNotice.Success(ModDisplay.CompactLine(hotkeyLabel, PlayerKingdomService.LastSummary ?? "Kingdom ready."));
+                    }
+                    else
+                    {
+                        InGameNotice.Fail(ModDisplay.CompactLine(hotkeyLabel, $"FAILED: {GetFailReason(commandName)}"));
+                    }
+                    break;
+
                 default:
                     if (result == DevCommandResult.Success)
                     {
@@ -455,6 +479,12 @@ namespace BlacksmithGuild.DevTools
             if (commandName == EconomyTestScenarios.RichPlayerEconomyTestName)
             {
                 return EconomyTestScenarios.LastFailReason ?? "command failed";
+            }
+
+            if (commandName == PlayerKingdomService.FoundPlayerKingdomCommand ||
+                commandName == PlayerKingdomService.OperateAsKingdomCommand)
+            {
+                return PlayerKingdomService.LastFailReason ?? "kingdom command failed";
             }
 
             if (commandName != null && commandName.StartsWith(AutoTravelService.AutoTravelPrefix))
@@ -582,6 +612,8 @@ namespace BlacksmithGuild.DevTools
             return commandName == DevCommandRegistry.AdvanceOneDayCommand
                 || commandName == DevCommandRegistry.ToggleFastForwardCommand
                 || commandName == EconomyTestScenarios.RichPlayerEconomyTestName
+                || commandName == PlayerKingdomService.FoundPlayerKingdomCommand
+                || commandName == PlayerKingdomService.OperateAsKingdomCommand
                 || commandName == CharacterProgressionTestScenarios.RichSmithingProgressionTestName
                 || commandName == CharacterProgressionTestScenarios.AddSmithingXpCommand
                 || commandName == CharacterProgressionTestScenarios.AddSmithingFocusCommand
@@ -614,6 +646,8 @@ namespace BlacksmithGuild.DevTools
         private static bool IsMutationCommand(string commandName)
         {
             return commandName == EconomyTestScenarios.RichPlayerEconomyTestName
+                || commandName == PlayerKingdomService.FoundPlayerKingdomCommand
+                || commandName == PlayerKingdomService.OperateAsKingdomCommand
                 || commandName == CharacterProgressionTestScenarios.RichSmithingProgressionTestName
                 || commandName == CharacterProgressionTestScenarios.AddSmithingXpCommand
                 || commandName == CharacterProgressionTestScenarios.AddSmithingFocusCommand
@@ -667,6 +701,10 @@ namespace BlacksmithGuild.DevTools
                     return TimeDevTools.ResumeCampaignClock() ? DevCommandResult.Success : DevCommandResult.Failed;
                 case EconomyTestScenarios.RichPlayerEconomyTestName:
                     return EconomyTestScenarios.RunRichPlayerEconomyTest();
+                case PlayerKingdomService.FoundPlayerKingdomCommand:
+                    return PlayerKingdomService.FoundPlayerKingdom();
+                case PlayerKingdomService.OperateAsKingdomCommand:
+                    return PlayerKingdomService.OperateAsKingdom();
                 case CharacterProgressionTestScenarios.RichSmithingProgressionTestName:
                     return CharacterProgressionTestScenarios.RunRichSmithingProgressionTest();
                 case CharacterProgressionTestScenarios.AddSmithingXpCommand:
@@ -1148,6 +1186,7 @@ namespace BlacksmithGuild.DevTools
             InGameNotice.Info("F7 Status | F8 Commands");
             InGameNotice.Info("F9 Daily tick | F10 Fast-forward | F11 Gold test");
             InGameNotice.Info("Ctrl+Alt+M Market intel | Ctrl+Alt+R Rank forge | Ctrl+Alt+G Guild loop");
+            InGameNotice.Info("Ctrl+Alt+N Become a kingdom / open Kingdom screen");
             InGameNotice.Info("Inbox: AnalyzeFood | RunSmithingRestPlanNow | RunBlacksmithAutomationNow | ShowCharacterDoctrine");
             InGameNotice.Info("Travel: ShowAutoTravelChoices, AutoTravelChoice1-5, AutoTravel:<town>");
             InGameNotice.Info("Tavern: AnalyzeTavernHeroes, NavigateToSettlementTavernNow, RecruitTavernHeroVisibleNow");

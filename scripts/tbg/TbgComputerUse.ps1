@@ -1,4 +1,4 @@
-# TBG repo-local computer-use adapter tailored to BlacksmithGuild / Bannerlord.
+﻿# TBG repo-local computer-use adapter tailored to BlacksmithGuild / Bannerlord.
 # Actions:
 #   window-state : capture the Bannerlord window and print one compact JSON state
 #                  (identity, foreground, bounds, screenshot, preview, live game status).
@@ -102,6 +102,9 @@ public static class TbgComputerUseNative
     [DllImport("user32.dll")]
     public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
+    [DllImport("user32.dll")]
+    public static extern uint MapVirtualKey(uint uCode, uint uMapType);
+
     public static IntPtr FindLargestVisibleWindow(uint targetPid)
     {
         IntPtr best = IntPtr.Zero;
@@ -137,12 +140,16 @@ public static class TbgComputerUseNative
         return sent == 2;
     }
 
+    // Send scan-code keyboard input (KEYEVENTF_SCANCODE), the same form the game's
+    // DirectInput keyboard reader accepts from real hardware. Virtual-key-only input was
+    // not seen by the Bannerlord input system for hotkey chords.
     public static bool Key(ushort vk, bool down)
     {
         INPUT[] inputs = new INPUT[1];
         inputs[0].type = 1;
-        inputs[0].ki.wVk = vk;
-        inputs[0].ki.dwFlags = down ? 0u : 0x0002u;
+        inputs[0].ki.wVk = 0;
+        inputs[0].ki.wScan = (ushort)MapVirtualKey(vk, 0);
+        inputs[0].ki.dwFlags = 0x0008u | (down ? 0u : 0x0002u);
         return SendInput(1, inputs, Marshal.SizeOf(typeof(INPUT))) == 1;
     }
 }
@@ -623,13 +630,14 @@ function Invoke-TbgRunSteps {
                                 foreach ($vk in $vks) {
                                     if (-not [TbgComputerUseNative]::Key([uint16]$vk, $true)) { throw "SendInput hotkey down failed vk=$vk" }
                                     $pressed += [uint16]$vk
-                                    Start-Sleep -Milliseconds 30
+                                    Start-Sleep -Milliseconds 60
                                 }
+                                Start-Sleep -Milliseconds 60
                             }
                             finally {
                                 for ($i = $pressed.Count - 1; $i -ge 0; $i--) {
                                     [void][TbgComputerUseNative]::Key([uint16]$pressed[$i], $false)
-                                    Start-Sleep -Milliseconds 30
+                                    Start-Sleep -Milliseconds 60
                                 }
                             }
                             $entry.detail = "pressed hotkey $($names -join '+')"

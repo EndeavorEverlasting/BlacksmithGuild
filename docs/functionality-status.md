@@ -328,6 +328,7 @@ Use on **disposable save** (`Forge.cmd`) or **Continue save** after cert:
 | Ctrl+Alt+G | Guild loop (market + forge + crew) |
 | Ctrl+Alt+B | Abort all movement automation |
 | Ctrl+Alt+S | Rich smithing progression |
+| Ctrl+Alt+N | Found a kingdom for your clan if needed, then open the Kingdom screen |
 | F12 | Market intel (legacy only; `LegacyF12MarketHotkey=true`; conflicts with Steam) |
 
 Full detail: [in-game-surfaces.md](in-game-surfaces.md)

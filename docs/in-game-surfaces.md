@@ -134,6 +134,7 @@ Most `[TBG TEST]` detail is **file-only** (`showInGame: false`). Use `Blacksmith
 | `tbg.grant_party_points [amount]` / `tbg.grant_party_points <attributePoints> <focusPoints>` | Add unspent attribute/focus points to the main hero and every companion or hero in the player's party and clan, including heroes away on missions (no arguments = +30/+30) |
 | `tbg.spawn_troops <troop> <count>` | Spawn troops by friendly name, alias, or exact id into the main party (Soldier/Gangster) or prisoner roster (bandit), for example `tbg.spawn_troops khans guard 500`; writes `BlacksmithGuild_TroopSpawn.json` |
 | `tbg.auto_garrison [troop]` / `tbg.replenish_cavalry [troop]` / `tbg.replenish_all [troop]` | Fill every owned town/castle garrison to its full size limit and/or fill remaining main-party capacity with cavalry (default `khuzait_khans_guard`), for example `tbg.replenish_all khans guard`; writes `BlacksmithGuild_SettlementDefense.json`; automatic post-reload and conquest fills run on safe idle |
+| `tbg.found_kingdom` / `tbg.operate_as_kingdom` | Found a kingdom for the player clan through vanilla kingdom creation if it has none (`tbg.operate_as_kingdom` also opens the Kingdom screen); works on any loaded campaign save; writes `BlacksmithGuild_PlayerKingdom.json`; optional name in `BlacksmithGuild_Kingdom.json`; console-safe campaign screen only (not in a mission). See [conventions/player-kingdom.md](conventions/player-kingdom.md) |
 | `campaign.add_gold_to_hero <N>` | Add gold to the main hero (cap 100,000,000) |
 | `campaign.set_skill_player <Skill> \| <Level>` | Set a main-hero skill level (native console range 1..300) |
 | `campaign.set_food_of_settlement <SettlementId> \| <Value>` | Set food stocks on a town or castle |
@@ -215,6 +216,7 @@ Achievements are disabled with unofficial modules. Console commands can corrupt 
 | **Ctrl+Alt+S** | `RichSmithingProgressionTest` |
 | **Ctrl+Alt+X** | `AddSmithingXp` |
 | **Ctrl+Alt+C** | `AddSmithingFocus` |
+| **Ctrl+Alt+N** | `OperateAsKingdom` — found a kingdom for the player clan if needed, then open the Kingdom screen |
 | **Ctrl+Alt+L/D/F** | Legacy list / day / fast-forward |
 | **Ctrl+Alt+B** | `AbortAutonomousGuildLoopNow` — stop all movement automation |
 | **Alt+LeftClick** / **Ctrl+LeftClick** | Teleport the main party anywhere on the campaign map: any party under the cursor wins, then the nearest town/castle/village within range, then the terrain point under the cursor only when the native campaign navigation check accepts it (plain campaign map only) |

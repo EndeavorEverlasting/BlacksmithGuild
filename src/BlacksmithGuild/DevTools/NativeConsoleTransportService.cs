@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using BlacksmithGuild;
 using BlacksmithGuild.DevTools.Reporting;
+using BlacksmithGuild.PlayerKingdom;
 using BlacksmithGuild.Trainer;
 using TaleWorlds.Library;
 
@@ -58,6 +59,8 @@ namespace BlacksmithGuild.DevTools
         public const string PinHideoutCommand = HideoutPinService.PinHideoutConsoleCommand;
         public const string GrantPartyPointsCommand = PartyPointGrantService.GrantPartyPointsConsoleCommand;
         public const string SpawnTroopsCommand = TroopSpawnService.SpawnTroopsConsoleCommand;
+        public const string FoundKingdomCommand = PlayerKingdomService.FoundKingdomConsoleCommand;
+        public const string OperateAsKingdomCommand = PlayerKingdomService.OperateAsKingdomConsoleCommand;
 
         private const int MaxCommandsPerRequest = 64;
         private const int MaxCommandLength = 512;
@@ -250,6 +253,11 @@ namespace BlacksmithGuild.DevTools
             if (SettlementDefenseService.IsDefenseCommand(name))
             {
                 return SettlementDefenseService.TryRunFromArguments(name, arguments, "console." + name, out detail);
+            }
+
+            if (PlayerKingdomService.IsPlayerKingdomCommand(name))
+            {
+                return PlayerKingdomService.TryRunFromArguments(name, arguments, "console." + name, out detail);
             }
 
             if (string.Equals(name, TrainTroopsCommand, StringComparison.OrdinalIgnoreCase))

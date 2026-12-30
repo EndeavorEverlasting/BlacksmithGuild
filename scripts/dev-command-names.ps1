@@ -6,6 +6,8 @@ function Get-DevCommandNames {
         'AdvanceOneDay',
         'ToggleFastForward',
         'ResumeCampaignClock',
+        'FoundPlayerKingdom',
+        'OperateAsKingdom',
         'RichPlayerEconomyTest',
         'RichSmithingProgressionTest',
         'AddSmithingXp',

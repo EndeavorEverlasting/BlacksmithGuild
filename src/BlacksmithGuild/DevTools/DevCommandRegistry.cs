@@ -11,6 +11,7 @@ using BlacksmithGuild.GuildLoop;
 using BlacksmithGuild.HorseMarket;
 using BlacksmithGuild.MapTrade;
 using BlacksmithGuild.Market;
+using BlacksmithGuild.PlayerKingdom;
 using BlacksmithGuild.Smithing;
 using BlacksmithGuild.TavernHeroes;
 using BlacksmithGuild.Trainer;
@@ -36,6 +37,8 @@ namespace BlacksmithGuild.DevTools
                 ToggleFastForwardCommand,
                 ResumeCampaignClockCommand,
                 ShowForgeStatusCommand,
+                PlayerKingdomService.FoundPlayerKingdomCommand,
+                PlayerKingdomService.OperateAsKingdomCommand,
                 CharacterProgressionTestScenarios.RichSmithingProgressionTestName,
                 CharacterProgressionTestScenarios.AddSmithingXpCommand,
                 CharacterProgressionTestScenarios.AddSmithingFocusCommand,
