@@ -1,4 +1,5 @@
 using BlacksmithGuild.Behaviors;
+using BlacksmithGuild.Deployment;
 using BlacksmithGuild.DevTools;
 using BlacksmithGuild.DevTools.Automation;
 using BlacksmithGuild.DevTools.AutoCharacterBuild;
@@ -38,6 +39,7 @@ namespace BlacksmithGuild
             FocusContinuityService.OnModuleLoad();
             TeleportClickGuard.TryInstall();
             HideoutPinUiPatch.TryInstall();
+            AutoDeployFormationClasses.TryInstall(force: true);
             ForgeStatus.SetStep("module_load", "PASS");
             HotkeyTraceService.LogVersionAtStartup();
             try
@@ -86,6 +88,8 @@ namespace BlacksmithGuild
             base.OnApplicationTick(dt);
 
             HideoutPinUiPatch.TryInstall();
+            AutoDeployFormationClasses.TryInstall();
+            AutoDeployFormationClasses.Poll();
             PendingReloadWatcher.Poll(dt);
             ReloadSaveService.Poll(dt);
             FocusContinuityService.Poll(dt);
@@ -164,9 +168,11 @@ namespace BlacksmithGuild
 
             var inboxPollDue = campaignActive
                 && !guardDeferred
-                && GameSessionState.IsCampaignSessionReady
-                && CampaignMapReadyOrchestrator.ImmediateHooksCompleted
-                && !CampaignMapReadyOrchestrator.IsPostMapReadyStabilizationWindow;
+                && ((GameSessionState.IsCampaignSessionReady
+                        && CampaignMapReadyOrchestrator.ImmediateHooksCompleted
+                        && !CampaignMapReadyOrchestrator.IsPostMapReadyStabilizationWindow)
+                    || (GameSessionState.IsMissionActiveForTrace()
+                        && DevCommandFileInbox.HasPendingReloadCloseRequest()));
             if (inboxPollDue)
             {
                 RuntimeTrace.Run("SubModule", "NextOperation", DevCommandFileInbox.Poll);
@@ -274,6 +280,7 @@ namespace BlacksmithGuild
         {
             base.OnBeforeMissionBehaviorInitialize(mission);
             FocusContinuityService.OnLifecycle("OnBeforeMissionBehaviorInitialize");
+            AutoDeployFormationClasses.TryInstall(force: true);
         }
 
         public override void OnSubModuleActivated()

@@ -46,13 +46,16 @@ namespace BlacksmithGuild.DevTools
             RuntimeTrace.RunSafe("DevCommandFileInbox", "SyncForgeStatus", () => GameSessionState.SyncForgeStatus());
 
             AssistReadinessEvaluator.ApplyInboxAndAssistFlags();
+            // The reload close request (auto-save + clean quit) is accepted on any screen,
+            // including during a battle/mission where normal inbox polling is off.
+            var reloadCloseRequested = HasPendingReloadCloseRequest();
             var allowNativeConsoleOnly = false;
             if (!GameSessionState.CanPollFileInbox)
             {
                 var nativeConsoleSurfaceAllowed = NativeConsoleTransportService.CanUseNativeConsoleSurface(out _);
                 var teleportMenuSurfaceAllowed = TeleportService.CanUseTeleportSurface(out _)
                     && NativeConsoleTransportService.HasPendingTeleportOnlyRequest();
-                if (!nativeConsoleSurfaceAllowed && !teleportMenuSurfaceAllowed)
+                if (!nativeConsoleSurfaceAllowed && !teleportMenuSurfaceAllowed && !reloadCloseRequested)
                 {
                     if (GameSessionState.IsCampaignLoaded && !GameSessionState.IsMainHeroReady && !_loggedWaitingForHero)
                     {
@@ -63,10 +66,11 @@ namespace BlacksmithGuild.DevTools
                     return;
                 }
 
-                allowNativeConsoleOnly = true;
+                allowNativeConsoleOnly = !reloadCloseRequested;
             }
 
-            if (CampaignSetupStateTracker.IsMapLoadTransitionWindow)
+            if (CampaignSetupStateTracker.IsMapLoadTransitionWindow
+                && !reloadCloseRequested)
             {
                 return;
             }
@@ -93,7 +97,8 @@ namespace BlacksmithGuild.DevTools
                 }
 
                 if (allowNativeConsoleOnly
-                    && !string.Equals(command, NativeConsoleTransportService.RunCommand, StringComparison.Ordinal))
+                    && !string.Equals(command, NativeConsoleTransportService.RunCommand, StringComparison.Ordinal)
+                    && !string.Equals(command, ReloadSaveService.PrepareReloadCloseNowCommand, StringComparison.Ordinal))
                 {
                     return;
                 }
@@ -124,6 +129,33 @@ namespace BlacksmithGuild.DevTools
         public static bool PollDeferredTeleport()
         {
             return TryPollDeferredTeleportRequest();
+        }
+
+        public static bool HasPendingReloadCloseRequest()
+        {
+            var command = TryPeekInboxCommand();
+            return string.Equals(
+                command,
+                ReloadSaveService.PrepareReloadCloseNowCommand,
+                StringComparison.Ordinal);
+        }
+
+        private static string TryPeekInboxCommand()
+        {
+            try
+            {
+                if (!File.Exists(InboxPath))
+                {
+                    return null;
+                }
+
+                var json = File.ReadAllText(InboxPath);
+                return TryParseInbox(json, out _, out var command, out _) ? command : null;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         private static bool TryPollDeferredTeleportRequest()

@@ -152,7 +152,29 @@ namespace BlacksmithGuild.DevTools.QuickStart
             if (string.Equals(_launchIntent, "continue", StringComparison.OrdinalIgnoreCase))
             {
                 LogMainMenuIntentDecision("auto-select", "continue intent");
-                if (DevToolsConfig.AutoLoadDevSave)
+                if (ResumeSaveService.HasPendingPointer)
+                {
+                    // ForgeReload wrote a resume pointer: load the operator save it verified for
+                    // the close. Never fall back to the disposable dev save while a pointer exists.
+                    if (_exactDevSaveLoadBlocked)
+                    {
+                        return;
+                    }
+
+                    if (ResumeSaveService.TryTakePendingResume(out var resumeSave, out var resumeReason)
+                        && DevSaveAutoLoader.TryLoad(resumeSave))
+                    {
+                        CompleteIntent($"resuming operator save {resumeSave.Name} (reload resume).");
+                        executed = true;
+                    }
+                    else
+                    {
+                        _exactDevSaveLoadBlocked = true;
+                        LogMainMenuIntentDecision("block", $"reload resume failed: {resumeReason}");
+                        GuildLog.Display("TBG QUICKSTART: reload resume save unavailable; the dev save was not loaded. Use Continue in the main menu.");
+                    }
+                }
+                else if (DevToolsConfig.AutoLoadDevSave)
                 {
                     if (_exactDevSaveLoadBlocked)
                     {

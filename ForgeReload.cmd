@@ -2,14 +2,13 @@
 setlocal
 cd /d "%~dp0"
 echo.
-echo [TBG] ForgeReload - save-verified close and reload of the latest mod build (restart and autonomous play)
+echo [TBG] ForgeReload - automation-save close and reload of the latest mod build (restart and autonomous play)
 echo No flags needed. No human authorization file. No goal-set gate.
-echo If the game is running: waits for 3000 ms operator input idle, yields in battle/dialogue/trade/crafting,
-echo requires a safe screen, then verifies a save on disk: a fresh operator save, or the mod saves
-echo TBG_AI_AUTHORED_Reload_[time] via PrepareReloadCloseNow and verifies it before a clean quit
-echo (Utilities.QuitGame). Older builds fall back to the newest verified save and a clean window close
-echo (never Alt+F4/kill). Then builds Release, installs, runs ForgeContinue.cmd, and verifies
-echo installed-vs-built DLL hash plus fresh campaign-ready status.
+echo If the game is running (any screen, including battles): writes the PrepareReloadCloseNow command.
+echo The mod creates a fresh TBG_AI_AUTHORED_Reload_* save, verifies it, writes
+echo BlacksmithGuild_ReloadSave.json and quits the engine cleanly. ForgeReload verifies the save,
+echo writes BlacksmithGuild_ResumeSave.json so the relaunched game resumes THAT save, then builds
+echo Release, installs, runs ForgeContinue.cmd, and verifies installed-vs-built DLL hash plus fresh status.
 echo Usage:
 echo   ForgeReload.cmd
 echo   ForgeReload.cmd -DryRun

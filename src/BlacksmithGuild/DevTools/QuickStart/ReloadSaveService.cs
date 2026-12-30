@@ -62,16 +62,9 @@ namespace BlacksmithGuild.DevTools.QuickStart
                 return Fail("campaign_not_loaded");
             }
 
-            if (!GameSessionState.IsCampaignSessionReady)
-            {
-                return Fail("campaign_session_not_ready: " + GameSessionState.GetCommandReadyBlockDetail());
-            }
-
-            if (GameSessionState.IsMissionActiveForTrace())
-            {
-                return Fail("mission_active_let_operator_finish");
-            }
-
+            // The reload close must work from any screen, including a battle/mission,
+            // a settlement menu, dialogue, or the campaign map. Only the live campaign
+            // and its save handler are required.
             if (Campaign.Current.SaveHandler == null)
             {
                 return Fail("save_handler_unavailable");
@@ -85,36 +78,9 @@ namespace BlacksmithGuild.DevTools.QuickStart
             _activeSaveSlotName = SafeGetActiveSaveSlotName();
             _operatorThresholdUtc = TryParseUtc(context?.RequestedUtc);
 
-            var activeSlot = SaveIdentityReportService.NormalizeSaveSlotName(_activeSaveSlotName);
-            if (!string.IsNullOrWhiteSpace(activeSlot))
-            {
-                var activePath = FindExistingSaveFilePath(activeSlot);
-                if (activePath != null)
-                {
-                    var info = new FileInfo(activePath);
-                    if (info.Length > 0
-                        && _operatorThresholdUtc.HasValue
-                        && info.LastWriteTimeUtc >= _operatorThresholdUtc.Value.AddSeconds(-2)
-                        && info.LastWriteTimeUtc <= DateTime.UtcNow.AddSeconds(60))
-                    {
-                        _saveName = activeSlot;
-                        _operatorSaveReused = true;
-                        _aiSaveCreated = false;
-                        _saving = false;
-                        GuildLog.Info(
-                            $"[TBG RELOADSAVE] operator save verified: '{activeSlot}' bytes={info.Length} " +
-                            $"writtenUtc={info.LastWriteTimeUtc:o} thresholdUtc={_operatorThresholdUtc.Value:o}",
-                            showInGame: false);
-                        WriteArtifact(verified: true, failureReason: null, savePath: activePath);
-                        _quitAfterUtc = DateTime.UtcNow.AddMilliseconds(750);
-                        return true;
-                    }
-                }
-            }
-
-            var targetName = !string.IsNullOrWhiteSpace(activeSlot) && DevSaveResolver.IsAiAuthoredSaveName(activeSlot)
-                ? activeSlot
-                : AiReloadSavePrefix + DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
+            // Automation-authored save only (TBG_AI_AUTHORED_Reload_<timestamp>): the reload
+            // close never reuses an operator save and never waits for the operator to save.
+            var targetName = AiReloadSavePrefix + DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
 
             if (!DevSaveResolver.IsAiAuthoredSaveName(targetName))
             {
@@ -134,8 +100,8 @@ namespace BlacksmithGuild.DevTools.QuickStart
                 _saving = true;
                 Campaign.Current.SaveHandler.SaveAs(targetName);
                 GuildLog.Info(
-                    $"[TBG RELOADSAVE] operator save not fresh; AI-authored save started: '{targetName}' " +
-                    $"thresholdUtc={(_operatorThresholdUtc.HasValue ? _operatorThresholdUtc.Value.ToString("o") : "none")}",
+                    $"[TBG RELOADSAVE] automation-authored save started: '{targetName}' " +
+                    $"missionActive={GameSessionState.IsMissionActiveForTrace()}",
                     showInGame: false);
                 return true;
             }
