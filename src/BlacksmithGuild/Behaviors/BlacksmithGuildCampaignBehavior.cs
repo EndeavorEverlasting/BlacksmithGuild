@@ -9,6 +9,7 @@ using BlacksmithGuild.Market;
 using BlacksmithGuild.Treasury;
 using BlacksmithGuild.Workshops;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Actions;
 using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.CampaignSystem.Settlements;
 
@@ -41,6 +42,7 @@ namespace BlacksmithGuild.Behaviors
             CampaignEvents.DailyTickEvent.AddNonSerializedListener(this, OnDailyTick);
             CampaignEvents.TickEvent.AddNonSerializedListener(this, OnCampaignTick);
             CampaignEvents.SettlementEntered.AddNonSerializedListener(this, OnSettlementEntered);
+            CampaignEvents.OnSettlementOwnerChangedEvent.AddNonSerializedListener(this, OnSettlementOwnerChanged);
         }
 
         private void OnSettlementEntered(MobileParty party, Settlement settlement, Hero hero)
@@ -49,12 +51,31 @@ namespace BlacksmithGuild.Behaviors
             GoodsPriceWatchService.OnSettlementEntered(party, settlement, hero);
         }
 
+        private void OnSettlementOwnerChanged(
+            Settlement settlement,
+            bool openToClaim,
+            Hero newOwner,
+            Hero oldOwner,
+            Hero capturerHero,
+            ChangeOwnerOfSettlementAction.ChangeOwnerOfSettlementDetail detail)
+        {
+            SettlementDefenseService.OnSettlementOwnerChanged(
+                settlement,
+                openToClaim,
+                newOwner,
+                oldOwner,
+                capturerHero,
+                detail);
+        }
+
         private void OnDailyTick()
         {
+            BlacksmithGuild.Trainer.PregnancyMultiBirthPatch.RunAutoBirthOnDailyTick();
             GameReadinessService.RunPreflightWhenReady();
             TreasuryDeltaWatchService.OnDailyTick();
             WorkshopProfitWatchService.OnDailyTick();
             GoodsPriceWatchService.OnDailyTick();
+            SettlementDefenseService.OnDailyTick();
 
             if (!DevToolsConfig.AutoRunGoldTestOnDailyTick || _hasRunGoldTest)
             {
@@ -126,6 +147,10 @@ namespace BlacksmithGuild.Behaviors
             {
                 return;
             }
+
+            tickCostStartedAt = TickCostProfiler.Start();
+            SettlementDefenseService.OnCampaignTick();
+            TickCostProfiler.Stop("SettlementDefenseService.OnCampaignTick", tickCostStartedAt);
 
             tickCostStartedAt = TickCostProfiler.Start();
             var autonomousDriversBlocked = LaunchPathInference.AreAutonomousDriversBlocked(

@@ -7,7 +7,8 @@ function Send-TbgNativeConsoleBackend {
         [string]$Source = 'TBG console',
         [Parameter(Mandatory = $true)][string]$BannerlordRoot,
         [Parameter(Mandatory = $true)][string]$RepoRoot,
-        [int]$TimeoutSec = 20
+        [int]$TimeoutSec = 60,
+        [int]$ResultGraceSec = 15
     )
 
     if ($null -eq $Commands -or $Commands.Count -eq 0) {
@@ -21,6 +22,7 @@ function Send-TbgNativeConsoleBackend {
     if (Test-Path -LiteralPath $resultPath -PathType Leaf) {
         Remove-Item -LiteralPath $resultPath -Force -ErrorAction SilentlyContinue
     }
+    $requestStartedUtc = [DateTime]::UtcNow
 
     $payload = [ordered]@{
         schemaVersion = 1
@@ -34,14 +36,38 @@ function Send-TbgNativeConsoleBackend {
     $forgeText = (($forgeOutput -replace '\s+', ' ').Trim())
     if ($forgeText.Length -gt 240) { $forgeText = $forgeText.Substring(0, 240) + '...' }
 
-    $result = $null
-    if (Test-Path -LiteralPath $resultPath -PathType Leaf) {
+    function Read-TbgConsoleResultFresh {
+        if (-not (Test-Path -LiteralPath $resultPath -PathType Leaf)) { return $null }
         try {
-            $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
+            $candidate = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
         }
         catch {
-            throw "Hidden TBG console backend result could not be read: $($_.Exception.Message). $reloadHint"
+            return $null
         }
+        $generatedRaw = [string]$candidate.generatedUtc
+        if (-not [string]::IsNullOrWhiteSpace($generatedRaw)) {
+            try {
+                $generated = [datetimeoffset]::Parse($generatedRaw).UtcDateTime
+                if ($generated -lt $requestStartedUtc.AddSeconds(-2)) { return $null }
+            }
+            catch { return $null }
+        }
+        return $candidate
+    }
+
+    $result = Read-TbgConsoleResultFresh
+    if ($null -eq $result) {
+        # The game can process the request during a map/menu transition after the Forge wait ends.
+        # Poll for the real result file instead of treating that wait as a false timeout.
+        $resultDeadline = [DateTime]::UtcNow.AddSeconds([Math]::Max(0, $ResultGraceSec))
+        while ($null -eq $result -and [DateTime]::UtcNow -lt $resultDeadline) {
+            Start-Sleep -Milliseconds 250
+            $result = Read-TbgConsoleResultFresh
+        }
+    }
+
+    if ($null -eq $result) {
+        throw "Hidden TBG console backend result was not written within $TimeoutSec seconds (plus ${ResultGraceSec}s grace). The request may still be pending; no command result was read. The game stays open. $reloadHint"
     }
 
     if ($null -ne $result) {

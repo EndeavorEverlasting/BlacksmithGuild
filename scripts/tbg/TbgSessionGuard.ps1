@@ -137,13 +137,15 @@ function Assert-TbgAiAuthoredSaveName {
 }
 
 function Get-TbgLiveGameActivityFromStatus {
-    param([string]$StatusPath)
+    param([string]$StatusPath, [int]$MaxStatusAgeSec = 10)
     $result = [ordered]@{
         schema             = 'tbg.live-game-activity/v1'
         observed           = $false
         activity           = 'UNKNOWN'
         observedAtUtc      = [DateTime]::UtcNow.ToString('o')
         statusUpdatedUtc   = $null
+        statusFresh        = $false
+        statusAgeSec       = $null
         activeStateName    = $null
         gameplaySurface    = $null
         phase              = $null
@@ -169,6 +171,44 @@ function Get-TbgLiveGameActivityFromStatus {
         $result.reason = 'status file could not be parsed; game activity is unknown and no input is allowed'
         return [pscustomobject]$result
     }
+    # Stale status is unknown. A status file the game stopped writing (for example during a
+    # battle) must never look like a safe screen. Only a status updated within MaxStatusAgeSec
+    # counts as observed; an older or future-dated status is UNKNOWN and no input is allowed.
+    $freshnessOk = $false
+    $statusAgeSec = $null
+    try {
+        $updatedUtc = $null
+        $updatedRaw = ''
+        # Read the raw updatedAt text with its timezone offset from the JSON before ConvertFrom-Json
+        # turns it into a local DateTime (PowerShell 7 does this and drops the offset, which made a
+        # fresh status look hours old on machines west of UTC).
+        try {
+            $updatedMatch = [regex]::Match($raw, '"updatedAt"\s*:\s*"([^"]+)"')
+            if ($updatedMatch.Success) { $updatedRaw = $updatedMatch.Groups[1].Value }
+        }
+        catch { $updatedRaw = '' }
+        if ([string]::IsNullOrWhiteSpace($updatedRaw) -and $null -ne $status -and $status.PSObject.Properties.Name -contains 'updatedAt') { $updatedRaw = [string]$status.updatedAt }
+        if (-not [string]::IsNullOrWhiteSpace($updatedRaw)) {
+            $parsedOffset = [datetimeoffset]::MinValue
+            if ([datetimeoffset]::TryParse($updatedRaw, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AssumeUniversal -bor [System.Globalization.DateTimeStyles]::AdjustToUniversal, [ref]$parsedOffset)) {
+                $updatedUtc = $parsedOffset.UtcDateTime
+            }
+        }
+        if ($null -eq $updatedUtc) {
+            try { $updatedUtc = (Get-Item -LiteralPath $StatusPath).LastWriteTimeUtc } catch { $updatedUtc = $null }
+        }
+        if ($null -ne $updatedUtc) {
+            $statusAgeSec = [math]::Round(([datetime]::UtcNow - $updatedUtc).TotalSeconds, 2)
+            $freshnessOk = ($statusAgeSec -ge -60 -and $statusAgeSec -le $MaxStatusAgeSec)
+        }
+    }
+    catch { $freshnessOk = $false; $statusAgeSec = $null }
+    $result.statusAgeSec = $statusAgeSec
+    if (-not $freshnessOk) {
+        $result.reason = ("status file is stale (age {0} s > {1} s); game activity is unknown and no input is allowed" -f $statusAgeSec, $MaxStatusAgeSec)
+        return [pscustomobject]$result
+    }
+    $result.statusFresh = $true
     $state = $null
     $session = $null
     if ($null -ne $status) {
@@ -188,7 +228,7 @@ function Get-TbgLiveGameActivityFromStatus {
         $settlementMenuOpen = ($session.settlementMenuOpen -eq $true)
     }
     $result.observed = $true
-    $result.statusUpdatedUtc = [string]$status.updatedAt
+    $result.statusUpdatedUtc = $updatedRaw
     $result.activeStateName = $activeState
     $result.gameplaySurface = $surface
     $result.phase = $phase

@@ -67,6 +67,7 @@ Full diagnostic detail remains in:
 |-----|---------------------------|
 | **F7** | `Blacksmith Guild — Forge Status` report + compact forge/market lines |
 | **F8** | `Blacksmith Guild — Commands` + hotkey help lines |
+| **Ctrl+Alt+N** | `Blacksmith Guild — Kingdom` feed line: `OperateAsKingdom` founds the player clan's kingdom through vanilla kingdom creation if needed, then opens the Kingdom screen; report `BlacksmithGuild_PlayerKingdom.json` |
 | **Ctrl+Alt+M** | `Blacksmith Guild — Market Intel` report — **USER PASS** — colored `--- ACTION PLAN ---`, `BUY@NEAREST`, `TOP SPREADS` |
 | **Ctrl+Alt+R** | `Blacksmith Guild — Forge Recommendations` — `SOURCE HONESTY`, `MATERIAL GAPS`, `ACTION PLAN`, `CRAFT NEXT`; stub labeled until real source set |
 | **Ctrl+Alt+B** | `TBG GUILD LOOP: aborted.` / `TBG AUTOMATION: all movement automation aborted.` — stops active travel FSMs |
@@ -131,6 +132,8 @@ Most `[TBG TEST]` detail is **file-only** (`showInGame: false`). Use `Blacksmith
 | `campaign.add_attribute_points_to_hero <N>` | Add N unspent attribute points to the main hero |
 | `campaign.add_focus_points_to_hero <N>` | Add N unspent focus points to the main hero |
 | `tbg.grant_party_points [amount]` / `tbg.grant_party_points <attributePoints> <focusPoints>` | Add unspent attribute/focus points to the main hero and every companion or hero in the player's party and clan, including heroes away on missions (no arguments = +30/+30) |
+| `tbg.spawn_troops <troop> <count>` | Spawn troops by friendly name, alias, or exact id into the main party (Soldier/Gangster) or prisoner roster (bandit), for example `tbg.spawn_troops khans guard 500`; writes `BlacksmithGuild_TroopSpawn.json` |
+| `tbg.auto_garrison [troop]` / `tbg.replenish_cavalry [troop]` / `tbg.replenish_all [troop]` | Fill every owned town/castle garrison to its full size limit and/or fill remaining main-party capacity with cavalry (default `khuzait_khans_guard`), for example `tbg.replenish_all khans guard`; writes `BlacksmithGuild_SettlementDefense.json`; automatic post-reload and conquest fills run on safe idle |
 | `campaign.add_gold_to_hero <N>` | Add gold to the main hero (cap 100,000,000) |
 | `campaign.set_skill_player <Skill> \| <Level>` | Set a main-hero skill level (native console range 1..300) |
 | `campaign.set_food_of_settlement <SettlementId> \| <Value>` | Set food stocks on a town or castle |

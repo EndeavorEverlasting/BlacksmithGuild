@@ -2,6 +2,30 @@
 
 Meaning: choose any Bannerlord troop type by friendly name, alias, or exact troop id and spawn it into the player party through the gated hidden native console backend (explicit `-ShowConsole` can force the visible RGL console). This replaces the manual judgement of remembering internal troop ids, command syntax, and catalog lookup.
 
+## Native console command (easiest)
+
+The mod registers one deterministic in-game command:
+
+```text
+tbg.spawn_troops <troop> <count>
+```
+
+Type it in the Bannerlord developer console (Alt + `) after the running mod build includes `TroopSpawnService.cs`:
+
+```text
+tbg.spawn_troops khans guard 500
+tbg.spawn_troops khuzait_khans_guard 500
+tbg.spawn_troops britannian archers 10
+tbg.spawn_troops looters 20
+```
+
+- The last argument is the count (`1..10000`). Earlier arguments form the troop name, so friendly names with spaces work (`khans guard`).
+- It accepts the same exact ids, display names, and aliases as the wrapper. Unknown or ambiguous names fail closed and change nothing.
+- Soldier/Gangster troops go to the main party roster through `campaign.add_troops`. Bandit troops go to the prisoner roster through `campaign.add_prisoner`; recruit them in the Party screen to turn them into troops.
+- It validates before writing, then checks the roster total after the native command and reports a mismatch as a failure.
+- Result: `BlacksmithGuild_TroopSpawn.json`, the in-game feed receipt, `BlacksmithGuild_Phase1.log`, and `BlacksmithGuild_Status.json` test `tbg.spawn_troops`.
+- Strangler status: the native command is the preferred deterministic path. The old `Spawn-TbgTroops.cmd` path stays runnable and falls back to `campaign.add_troops` / `campaign.add_prisoner` when the running mod build does not include `tbg.spawn_troops`. Cutover waits for a mod reload and host certification.
+
 - Rule id: `TBG-TROOP-SPAWN-001`
 - Mechanism class: `DETERMINISTIC_CODE`
 - Entry point: `Spawn-TbgTroops.cmd`
@@ -61,6 +85,10 @@ Any other installed troop type works by its exact id (for example `aserai_faris`
 ## Mission note: Gang Needs Recruits
 
 The vanilla **Gang Needs Recruits** quest from a town gang leader requires bandit **troops** in the player party, not prisoners. Looters count. Recruit bandit prisoners into troops first if needed. In the live campaign, the quest from **Mangy Wisan in Askar** asked for **7** recruits; hand over only the requested amount. The player already held 17 Looter prisoners during this observation; `campaign.add_troops looter | ...` was rejected by the game, confirming the prisoner-then-recruit route is required.
+
+## Related defense commands
+
+After the same reload, `tbg.auto_garrison`, `tbg.replenish_cavalry`, and `tbg.replenish_all` fill owned town/castle garrisons to their full size limit with Khan's Guard and refill the main party with Khan's Guard cavalry. Automatic post-reload and conquest fills are enabled on safe idle; the daily-tick hook stays off by default. See [settlement-defense.md](settlement-defense.md).
 
 ## Proof ceiling
 

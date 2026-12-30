@@ -1,0 +1,66 @@
+{
+  "schema": "tbg.settlement-defense/v1",
+  "ruleId": "TBG-SETTLEMENT-DEFENSE-001",
+  "mechanismClass": "DETERMINISTIC_CODE",
+  "meaning": "Fill every player-owned town and castle garrison to its full size limit with the chosen troop (default Khuzait Khan's Guard), and fill remaining main-party capacity with cavalry, through manual native console commands and automatic post-reload/conquest hooks that run on a safe surface after 3000 ms operator idle.",
+  "entrypoint": "Grant-TbgTrainer.cmd",
+  "script": "scripts/tbg/Invoke-TbgTrainer.ps1",
+  "nativeConsoleCommands": [
+    "tbg.auto_garrison [troop]",
+    "tbg.replenish_cavalry [troop]",
+    "tbg.replenish_all [troop]"
+  ],
+  "nativeConsoleSource": "src/BlacksmithGuild/DevTools/SettlementDefenseService.cs",
+  "hiddenBackendDispatch": "src/BlacksmithGuild/DevTools/NativeConsoleTransportService.cs",
+  "automaticHooks": {
+    "defaultEnabled": true,
+    "status": "CODED_ENABLED",
+    "note": "Post-reload and player-conquest fills run automatically once the campaign is on a safe console surface and the operator has been idle for 3000 ms. Daily-tick repeat stays off unless enabled. Manual native commands and wrapper switches stay enabled.",
+    "postReload": "CampaignMapReadyOrchestrator deferred hook -> SettlementDefenseService.OnPostReloadReady -> SettlementDefenseService.OnCampaignTick",
+    "ownerChanged": "CampaignEvents.OnSettlementOwnerChangedEvent -> SettlementDefenseService.OnSettlementOwnerChanged queues a fill; OnCampaignTick applies it on safe idle",
+    "tick": "SettlementDefenseService.OnCampaignTick waits for a safe console surface and 3000 ms operator idle",
+    "dailyTick": "CampaignEvents.DailyTickEvent -> SettlementDefenseService.OnDailyTick",
+    "launcher": "ForgeReload PASS starts scripts/tbg/Invoke-TbgSettlementDefenseAutoFill.ps1",
+    "watcher": "scripts/tbg/Invoke-TbgSettlementDefenseAutoFill.ps1",
+    "behavior": "src/BlacksmithGuild/Behaviors/BlacksmithGuildCampaignBehavior.cs",
+    "flags": ["DevToolsConfig.AutoGarrisonOwnedFiefs", "DevToolsConfig.AutoReplenishCavalryOnConquest", "DevToolsConfig.AutoReplenishCavalryOnDailyTick"]
+  },
+  "transport": {
+    "defaultTimeoutSec": 60,
+    "resultGraceSec": 15,
+    "note": "The hidden console transport waits for a fresh result file instead of treating a 20-second wait as a false timeout. Status stays fresh in settlement menus and missions through the lightweight heartbeat."
+  },
+  "defaultTroop": {
+    "id": "khuzait_khans_guard",
+    "name": "Khuzait Khan's Guard",
+    "aliases": ["khans guard", "khuzait best troops", "khuzait_khans_guard"]
+  },
+  "garrisonRule": {
+    "meaning": "Fill each owned town/castle garrison to the game's full garrison size limit. Add only the deficit; never remove troops.",
+    "targetSource": "Campaign.Current.Models.PartySizeLimitModel.CalculateGarrisonPartySizeLimit(settlement, false).ResultNumber"
+  },
+  "cavalryRule": {
+    "meaning": "Fill only the remaining main-party capacity (PartySizeLimit - MemberRoster.TotalManCount). Never exceed capacity. If the party is already full, change nothing."
+  },
+  "resultFile": "BlacksmithGuild_SettlementDefense.json",
+  "resultSchema": "tbg.settlement-defense/v1",
+  "invariants": [
+    "NO_UNKNOWN_TROOP_ID",
+    "NO_BANDIT_TROOP_FOR_DEFENSE",
+    "GARRISON_FILLED_TO_FULL_LIMIT",
+    "GARRISON_ADD_ONLY_DEFICIT",
+    "PARTY_ADD_ONLY_REMAINING_CAPACITY",
+    "ROSTER_CHANGE_VERIFIED_AFTER_WRITE",
+    "HIDDEN_BACKEND_DEFAULT_NO_RGL_POPUP",
+    "NO_GAME_INPUT_ON_DRY_RUN",
+    "AUTO_FILL_POST_RELOAD_AND_CONQUEST_ON_SAFE_IDLE",
+    "AUTO_FILL_WAITS_FOR_3000MS_OPERATOR_IDLE",
+    "STATUS_HEARTBEAT_FRESH_IN_SETTLEMENT_MENUS_AND_MISSIONS",
+    "WRAPPER_WAITS_FOR_RESULT_NOT_FALSE_20S_TIMEOUT",
+    "MANUAL_NATIVE_COMMANDS_ALWAYS_AVAILABLE",
+    "REUSE_TBG_IDLE_AND_CONSOLE_TRANSPORT"
+  ],
+  "validator": "scripts/verify-settlement-defense-contract.ps1",
+  "doc": "docs/conventions/settlement-defense.md",
+  "proofCeiling": "SOURCE_AND_DRYRUN_RESOLUTION_NOT_LIVE_HOST_CERTIFICATION"
+}

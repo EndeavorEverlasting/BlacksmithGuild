@@ -57,6 +57,7 @@ namespace BlacksmithGuild.DevTools
         public const string CursorTargetCommand = "tbg.cursor_target";
         public const string PinHideoutCommand = HideoutPinService.PinHideoutConsoleCommand;
         public const string GrantPartyPointsCommand = PartyPointGrantService.GrantPartyPointsConsoleCommand;
+        public const string SpawnTroopsCommand = TroopSpawnService.SpawnTroopsConsoleCommand;
 
         private const int MaxCommandsPerRequest = 64;
         private const int MaxCommandLength = 512;
@@ -239,6 +240,16 @@ namespace BlacksmithGuild.DevTools
             if (string.Equals(name, GrantPartyPointsCommand, StringComparison.OrdinalIgnoreCase))
             {
                 return PartyPointGrantService.TryRunFromArguments(arguments, "console." + name, out detail);
+            }
+
+            if (string.Equals(name, SpawnTroopsCommand, StringComparison.OrdinalIgnoreCase))
+            {
+                return TroopSpawnService.TryRunFromArguments(arguments, "console." + name, out detail);
+            }
+
+            if (SettlementDefenseService.IsDefenseCommand(name))
+            {
+                return SettlementDefenseService.TryRunFromArguments(name, arguments, "console." + name, out detail);
             }
 
             if (string.Equals(name, TrainTroopsCommand, StringComparison.OrdinalIgnoreCase))

@@ -16,13 +16,22 @@ param(
     [string[]]$AddItem = @(),
     [string[]]$AddTroops = @(),
     [string[]]$AddPrisoners = @(),
+    [string[]]$SpawnTroops = @(),
+    [switch]$AutoGarrison,
+    [switch]$ReplenishCavalry,
+    [switch]$ReplenishAll,
     [switch]$HealParty,
     [switch]$CraftingMaterials,
     [switch]$UnlockCraftingPieces,
+    [switch]$MakePregnant,
     [switch]$UnlockAllPerks,
     [int]$MaxSkillLevel = 0,
     [double]$LearningRateMultiplier = 0,
     [double]$FoodConsumptionMultiplier = -1,
+    [double]$PregnancyChance = -1,
+    [int]$BirthCount = 0,
+    [switch]$BirthNow,
+    [switch]$AutoBirth,
     [int]$PartySizeBonus = 0,
     [int]$InventoryCapacityBonus = 0,
     [int]$MaxAttribute = 0,
@@ -183,9 +192,12 @@ Assert-Range $MaxAttribute 0 1000 'MaxAttribute'
 Assert-Range $MaxFocusPerSkill 0 1000 'MaxFocusPerSkill'
 if ($PSBoundParameters.ContainsKey('LearningRateMultiplier')) { Assert-Range $LearningRateMultiplier 0 1000 'LearningRateMultiplier' }
 if ($PSBoundParameters.ContainsKey('FoodConsumptionMultiplier')) { Assert-Range $FoodConsumptionMultiplier 0 1000 'FoodConsumptionMultiplier' }
+if ($PSBoundParameters.ContainsKey('PregnancyChance')) { Assert-Range $PregnancyChance 0 1000 'PregnancyChance' }
+if ($PSBoundParameters.ContainsKey('BirthCount')) { Assert-Range $BirthCount 0 16 'BirthCount' }
 
 $modelParamNames = @(
     'UnlockAllPerks', 'MaxSkillLevel', 'LearningRateMultiplier', 'FoodConsumptionMultiplier',
+    'PregnancyChance', 'BirthCount', 'BirthNow', 'AutoBirth',
     'PartySizeBonus', 'InventoryCapacityBonus', 'MaxAttribute', 'MaxFocusPerSkill', 'Attributes', 'DisableTrainer', 'IncludeCompanions'
 )
 $hasModelParams = $false
@@ -266,6 +278,16 @@ foreach ($entry in $AddPrisoners) {
         throw "Invalid -AddPrisoners entry '$entry'. Use TroopId | Number (for example: looter | 7)."
     }
 }
+foreach ($entry in $SpawnTroops) {
+    $spawnMatch = [regex]::Match([string]$entry, '^\s*(.+?)\s+(\d{1,7})\s*$')
+    if (-not $spawnMatch.Success) {
+        throw "Invalid -SpawnTroops entry '$entry'. Use TroopNameOrId Count (for example: khuzait_khans_guard 500)."
+    }
+    $spawnCount = 0
+    if (-not [int]::TryParse($spawnMatch.Groups[2].Value, [ref]$spawnCount) -or $spawnCount -lt 1 -or $spawnCount -gt 10000) {
+        throw "Invalid -SpawnTroops count for '$entry'. Count must be 1..10000."
+    }
+}
 
 $hasRenownTarget = $PSBoundParameters.ContainsKey('RenownTarget')
 $hasClanTier = $PSBoundParameters.ContainsKey('ClanTier')
@@ -273,13 +295,15 @@ $hasClanTierLever = $hasRenownTarget -or $hasClanTier
 
 $nativeActionPresent = ($Gold -gt 0) -or ($Influence -gt 0) -or ($Renown -gt 0) -or $hasClanTierLever -or
     ($AttributePoints -gt 0) -or ($FocusPoints -gt 0) -or ($skillTargets.Count -gt 0) -or
-    ($settlementFoodEntries.Count -gt 0) -or ($AddItem.Count -gt 0) -or ($AddTroops.Count -gt 0) -or ($AddPrisoners.Count -gt 0) -or
-    $HealParty -or $CraftingMaterials -or $UnlockCraftingPieces
+    ($settlementFoodEntries.Count -gt 0) -or ($AddItem.Count -gt 0) -or ($AddTroops.Count -gt 0) -or ($AddPrisoners.Count -gt 0) -or ($SpawnTroops.Count -gt 0) -or
+    $AutoGarrison -or $ReplenishCavalry -or $ReplenishAll -or
+    $HealParty -or $CraftingMaterials -or $UnlockCraftingPieces -or $MakePregnant
 
 $leverBound = $false
 foreach ($name in @(
     'Gold', 'Influence', 'Renown', 'RenownTarget', 'ClanTier', 'AttributePoints', 'FocusPoints', 'AllSkills', 'SkillLevels',
-    'Attributes', 'SettlementFood', 'AddItem', 'AddTroops', 'AddPrisoners', 'HealParty', 'CraftingMaterials', 'UnlockCraftingPieces',
+    'Attributes', 'SettlementFood', 'AddItem', 'AddTroops', 'AddPrisoners', 'SpawnTroops', 'AutoGarrison', 'ReplenishCavalry', 'ReplenishAll', 'HealParty', 'CraftingMaterials', 'UnlockCraftingPieces',
+    'MakePregnant', 'PregnancyChance', 'BirthCount', 'BirthNow', 'AutoBirth',
     'UnlockAllPerks', 'MaxSkillLevel', 'LearningRateMultiplier', 'FoodConsumptionMultiplier',
     'PartySizeBonus', 'InventoryCapacityBonus', 'MaxAttribute', 'MaxFocusPerSkill', 'DisableTrainer', 'IncludeCompanions'
 )) {
@@ -319,7 +343,14 @@ if (-not $ViaInbox) {
     }
 
     $commands = New-Object System.Collections.Generic.List[string]
-    $commands.Add('config.cheat_mode 1')
+    # Hidden TBG backend commands (tbg.*) run in-process and do not need cheat mode.
+    # Troop spawns call campaign.add_troops / campaign.add_prisoner directly through the hidden
+    # backend. The running game does not register config.cheat_mode in its managed command
+    # registry, so prepending it would fail every spawn. Keep it only for the other levers.
+    $needsCheatMode = ($Gold -gt 0) -or ($AttributePoints -gt 0) -or ($FocusPoints -gt 0) -or ($skillTargets.Count -gt 0) -or
+        ($settlementFoodEntries.Count -gt 0) -or ($AddItem.Count -gt 0) -or
+        $HealParty -or $CraftingMaterials -or $UnlockCraftingPieces -or $MakePregnant -or ($Influence -gt 0) -or ($Renown -gt 0)
+    if ($needsCheatMode) { $commands.Add('config.cheat_mode 1') }
     if ($Gold -gt 0) { $commands.Add("campaign.add_gold_to_hero $Gold") }
     if ($AttributePoints -gt 0) { $commands.Add("campaign.add_attribute_points_to_hero $AttributePoints") }
     if ($FocusPoints -gt 0) { $commands.Add("campaign.add_focus_points_to_hero $FocusPoints") }
@@ -333,9 +364,14 @@ if (-not $ViaInbox) {
     foreach ($entry in $AddItem) { $commands.Add("campaign.add_item_to_player_party $entry") }
     foreach ($entry in $AddTroops) { $commands.Add("campaign.add_troops $entry") }
     foreach ($entry in $AddPrisoners) { $commands.Add("campaign.add_prisoner $entry") }
+    foreach ($entry in $SpawnTroops) { $commands.Add("tbg.spawn_troops $($entry.Trim())") }
+    if ($AutoGarrison) { $commands.Add('tbg.auto_garrison') }
+    if ($ReplenishCavalry) { $commands.Add('tbg.replenish_cavalry') }
+    if ($ReplenishAll) { $commands.Add('tbg.replenish_all') }
     if ($HealParty) { $commands.Add('campaign.heal_player_party') }
     if ($CraftingMaterials) { $commands.Add('campaign.add_crafting_materials') }
     if ($UnlockCraftingPieces) { $commands.Add('campaign.unlock_all_crafting_pieces') }
+    if ($MakePregnant) { $commands.Add('campaign.make_pregnant') }
     if ($Influence -gt 0) { $commands.Add("campaign.add_influence $Influence") }
     if ($Renown -gt 0) { $commands.Add("campaign.add_renown_to_clan $Renown") }
     if ($hasRenownTarget) { $commands.Add("tbg.set_clan_renown $RenownTarget") }
@@ -378,7 +414,8 @@ if (-not $leverBound) {
 if ($DisableTrainer) {
     foreach ($name in @(
         'Gold', 'Influence', 'Renown', 'RenownTarget', 'ClanTier', 'AttributePoints', 'FocusPoints', 'AllSkills', 'SkillLevels',
-        'Attributes', 'SettlementFood', 'AddItem', 'AddTroops', 'AddPrisoners', 'HealParty', 'CraftingMaterials', 'UnlockCraftingPieces',
+        'Attributes', 'SettlementFood', 'AddItem', 'AddTroops', 'AddPrisoners', 'AutoGarrison', 'ReplenishCavalry', 'ReplenishAll', 'HealParty', 'CraftingMaterials', 'UnlockCraftingPieces',
+        'MakePregnant', 'PregnancyChance', 'BirthCount', 'BirthNow', 'AutoBirth',
         'UnlockAllPerks', 'MaxSkillLevel', 'LearningRateMultiplier', 'FoodConsumptionMultiplier',
         'PartySizeBonus', 'InventoryCapacityBonus', 'MaxAttribute', 'MaxFocusPerSkill', 'IncludeCompanions'
     )) {
@@ -395,6 +432,10 @@ $config = [ordered]@{
     maxSkillLevel = 330
     learningRateMultiplier = 1.0
     foodConsumptionMultiplier = 1.0
+    pregnancyChanceMultiplier = 1.0
+    multipleBirthCount = 0
+    deliverBirthNow = $false
+    autoBirth = $false
     partySizeBonus = 0
     inventoryCapacityBonus = 0
     gold = 0
@@ -434,6 +475,10 @@ if ($DisableTrainer) {
     $config.maxSkillLevel = 330
     $config.learningRateMultiplier = 1.0
     $config.foodConsumptionMultiplier = 1.0
+    $config.pregnancyChanceMultiplier = 1.0
+    $config.multipleBirthCount = 0
+    $config.deliverBirthNow = $false
+    $config.autoBirth = $false
     $config.partySizeBonus = 0
     $config.inventoryCapacityBonus = 0
     $config.gold = 0
@@ -453,6 +498,10 @@ else {
     if ($PSBoundParameters.ContainsKey('MaxSkillLevel') -and $MaxSkillLevel -gt 0) { $config.maxSkillLevel = $MaxSkillLevel }
     if ($PSBoundParameters.ContainsKey('LearningRateMultiplier')) { $config.learningRateMultiplier = $LearningRateMultiplier }
     if ($PSBoundParameters.ContainsKey('FoodConsumptionMultiplier')) { $config.foodConsumptionMultiplier = $FoodConsumptionMultiplier }
+    if ($PSBoundParameters.ContainsKey('PregnancyChance')) { $config.pregnancyChanceMultiplier = $PregnancyChance }
+    if ($PSBoundParameters.ContainsKey('BirthCount')) { $config.multipleBirthCount = $BirthCount }
+    if ($PSBoundParameters.ContainsKey('BirthNow')) { $config.deliverBirthNow = [bool]$BirthNow } else { $config.deliverBirthNow = $false }
+    if ($PSBoundParameters.ContainsKey('AutoBirth')) { $config.autoBirth = [bool]$AutoBirth } else { $config.autoBirth = $false }
     if ($PSBoundParameters.ContainsKey('PartySizeBonus')) { $config.partySizeBonus = $PartySizeBonus }
     if ($PSBoundParameters.ContainsKey('InventoryCapacityBonus')) { $config.inventoryCapacityBonus = $InventoryCapacityBonus }
 

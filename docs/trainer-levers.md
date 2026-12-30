@@ -17,6 +17,7 @@ TBG injects at native campaign entry points (console commands, campaign models, 
 | Party size / inventory | Native party size and inventory limits depend on skills, perks, troops, mounts, and pack animals | `PartySizeBonus` adds extra main-party member cap; `InventoryCapacityBonus` adds extra main-party carrying capacity. |
 | Gold / stats | Console has per-command caps and no direct attribute assignment | `Gold` grant (capped 100,000,000), `AddAttributePoints`, `AddFocusPoints`, and direct `AttributeTargets` up to `MaxAttribute` (default raised to the highest target). Add `-IncludeCompanions -ViaInbox` (or `includeCompanions: true`) to give the same points, attribute targets, skill targets and perks to every companion hero as well as the main hero. |
 | Clan renown / tier | Native console only adds renown (`campaign.add_renown_to_clan`); it cannot set an exact renown value or jump tiers | `-RenownTarget <N>` sets the player clan's exact renown (0..10,000,000, up or down). `-ClanTier <T>` sets the clan to tier `T` (0..6) by setting renown to that tier's required renown. The game's own `ClanTierModel` recalculates the tier. Both levers are opt-in; skip them to play normal mechanics. |
+| Pregnancy and births | Daily pregnancy chance is a small model value; `PregnancyModel` exposes only a twins probability, and `PregnancyCampaignBehavior.CheckOffspringToDeliver` hard-codes 1 or 2 children per birth; birth waits for the due date | `-PregnancyChance <multiplier>` scales the daily chance for every hero (0..1000, clamped to 1.0 = every day). `-BirthCount <N>` (1..16) sets the exact number of children for each birth (2 = twins, 3 = triplets, 4 = quadruplets, 8 = octuplets); 0 keeps vanilla 1-or-2. `-BirthNow` delivers the current pregnancy at once when applied, with the configured `-BirthCount` children, without waiting for the due date. `-AutoBirth` arms a one-shot daily birth: at the next daily tick it delivers one immediate litter with the configured `-BirthCount` children, conceives first only when the target is not pregnant and is within the game's pregnancy age limits with a living spouse, then disarms itself. `-MakePregnant` (native console) makes the main hero (or spouse) pregnant now. |
 
 No installed game file is edited. Model wrappers live in the loaded BlacksmithGuild mod; console commands are native Bannerlord developer commands.
 
@@ -41,6 +42,9 @@ Run on the **campaign map** with town/inventory screens closed. The helper start
 
 # Quality-of-life native trainer commands
 .\Grant-TbgTrainer.cmd -HealParty -CraftingMaterials -UnlockCraftingPieces
+
+# Make the main hero (or spouse) pregnant now (native cheat; needs a spouse)
+.\Grant-TbgTrainer.cmd -MakePregnant
 
 # Influence and renown
 .\Grant-TbgTrainer.cmd -Influence 1000 -Renown 1000
@@ -67,6 +71,7 @@ Native path command mapping:
 - `-AllSkills` / `-SkillLevels` → `campaign.set_skill_player <Skill> | <Level>` (levels ≤ 300)
 - `-SettlementFood` → `campaign.set_food_of_settlement <SettlementId> | <Value>`
 - `-HealParty` → `campaign.heal_player_party`
+- `-MakePregnant` → `campaign.make_pregnant`
 - `-CraftingMaterials` → `campaign.add_crafting_materials`
 - `-UnlockCraftingPieces` → `campaign.unlock_all_crafting_pieces`
 - `-Influence` → `campaign.add_influence <N>`
@@ -77,7 +82,9 @@ Native path command mapping:
 - `-AddPrisoners` → `campaign.add_prisoner <TroopId> | <Count>` (bandit occupation; recruit in the Party screen; `add_troops` rejects Bandit)
 - `-AddItem` → `campaign.add_item_to_player_party <ItemId> | <ModifierId> | <Amount>`
 
-For friendly troop names and aliases, use `Spawn-TbgTroops.cmd` (for example `Spawn-TbgTroops.cmd -Troops "looters | 20"`, `"britannian archers | 10"`, `"khuzait best troops | 10"`, or `-List`). It resolves names against installed game XML and reuses this trainer transport. See [conventions/troop-spawn.md](conventions/troop-spawn.md).
+For friendly troop names and aliases, use `Spawn-TbgTroops.cmd` (for example `Spawn-TbgTroops.cmd -Troops "looters | 20"`, `"britannian archers | 10"`, `"khuzait best troops | 10"`, or `-List`). It resolves names against installed game XML and reuses this trainer transport. In the native console you can also type `tbg.spawn_troops khans guard 500` directly after the mod build with that command is loaded. See [conventions/troop-spawn.md](conventions/troop-spawn.md).
+
+For settlement defense and cavalry replenishment, use `Grant-TbgTrainer.cmd -AutoGarrison`, `-ReplenishCavalry`, or `-ReplenishAll`, or type `tbg.auto_garrison`, `tbg.replenish_cavalry`, or `tbg.replenish_all` in the native console (optional troop, default `khans guard` = `khuzait_khans_guard`). `tbg.auto_garrison` fills each owned town/castle garrison to its full size limit (default Khan's Guard); `tbg.replenish_cavalry` fills only the remaining main-party capacity. Automatic post-reload and conquest fills are enabled on safe idle; the daily-tick hook stays off by default. See [conventions/settlement-defense.md](conventions/settlement-defense.md).
 
 Skill aliases are accepted (`Smithing` maps to `Crafting`, `Two-Handed` to `TwoHanded`, and so on). Settlement names with spaces also work through the console parser, but StringIds are safer for scripts.
 
@@ -106,6 +113,18 @@ Skill aliases are accepted (`Smithing` maps to `Crafting`, `Two-Handed` to `TwoH
 # Apply points, attribute/skill targets and perks to the main hero and every companion
 .\Grant-TbgTrainer.cmd -AttributePoints 5 -FocusPoints 5 -SkillLevels Crafting=200 -Attributes Endurance=10 -IncludeCompanions -ViaInbox
 
+# Very high pregnancy chance and octuplets every birth (2 = twins, 3 = triplets, 4 = quadruplets, 8 = octuplets, max 16)
+.\Grant-TbgTrainer.cmd -PregnancyChance 50 -BirthCount 8 -ViaInbox
+
+# Deliver the current pregnancy immediately as triplets (no due-date wait)
+.\Grant-TbgTrainer.cmd -BirthCount 3 -BirthNow -ViaInbox
+
+# One-shot armed birth: at the next daily tick deliver octuplets once, then disarm
+.\Grant-TbgTrainer.cmd -BirthCount 8 -AutoBirth -ViaInbox
+
+# Disarm AutoBirth before it fires (any -ViaInbox call without -AutoBirth disarms it)
+.\Grant-TbgTrainer.cmd -PregnancyChance 1 -BirthCount 0 -ViaInbox
+
 # Inspect current trainer state (read-only)
 .\Grant-TbgTrainer.cmd -Status
 
@@ -126,6 +145,10 @@ Config fields (`BlacksmithGuild_Trainer.json`):
   "maxSkillLevel": 500,
   "learningRateMultiplier": 1.0,
   "foodConsumptionMultiplier": 1.0,
+  "pregnancyChanceMultiplier": 1.0,
+  "multipleBirthCount": 0,
+  "deliverBirthNow": false,
+  "autoBirth": false,
   "partySizeBonus": 0,
   "inventoryCapacityBonus": 0,
   "gold": 0,
@@ -147,13 +170,17 @@ Rules:
 - `maxSkillLevel`: `1..1000`; when above the vanilla learning ceiling, `CalculateLearningLimit` is extended so XP keeps flowing. Skill targets above the current value also raise it automatically.
 - `learningRateMultiplier`: `0..1000` (1.0 = vanilla; 0 stops XP gain).
 - `foodConsumptionMultiplier`: `0..1000`; applies to the main party and player-clan leader parties; `0` pins daily consumption to the game minimum (`-0.01/day`), not a divide-by-zero.
+- `pregnancyChanceMultiplier` (`0..1000`, 1.0 = vanilla; 0 stops pregnancy): scales `PregnancyModel.GetDailyChanceOfPregnancyForHero` for every hero and is clamped to 1.0 (every nearby day succeeds). It applies to all heroes, not only the player clan.
+- `multipleBirthCount` (`0..16`, 0 = vanilla 1-or-2): when 1 or higher, every birth delivers exactly that many children; the vanilla 3% twins roll is replaced. The mod-side Harmony prefix on `PregnancyCampaignBehavior.CheckOffspringToDeliver` creates all children with `HeroCreator.DeliverOffSpring` and raises the native `OnGivenBirth` event once with the full list, so childbirth log entries, notifications, and encyclopedia entries work for each child. The vanilla stillbirth and maternal mortality rolls still apply per birth (stillbirth rolls per child).
+- `deliverBirthNow` (one-shot, default false): `-BirthNow` delivers the current pregnancy at once during `ApplyTrainerLevers`, without waiting for the due date. Target order: the main hero if female and pregnant, then the main hero's spouse if pregnant, then another pregnant living female hero in the player clan. Uses `multipleBirthCount` children when set, otherwise 1. It fails and reports when no pregnant target is found. Like gold grants, the script resets it to false on the next `-ViaInbox` call unless `-BirthNow` is passed again.
+- `autoBirth` (default false): `-AutoBirth` arms a one-shot birth, not a daily loop. It does not deliver during `ApplyTrainerLevers`. At the next daily tick, `BlacksmithGuildCampaignBehavior.OnDailyTick` runs one step: if the target is already pregnant, it delivers the configured `-BirthCount` children at once; if she is not pregnant, it first checks the game's pregnancy age limits (`PregnancyModel.IsHeroAgeSuitableForPregnancy`, vanilla 18..45) and requires a living spouse, makes her pregnant, then delivers the configured litter in the same tick. On success it disarms itself in memory and rewrites `autoBirth: false` in `BlacksmithGuild_Trainer.json`. If the target is outside the age limits or has no living spouse, it stays armed and waits. Target is the main hero if female, otherwise the main hero's spouse. Vanilla stillbirth and maternal mortality rolls apply. The script writes `autoBirth: false` on any `-ViaInbox` call that does not pass `-AutoBirth`, and `-DisableTrainer -ViaInbox` clears it too. Use a disposable save: large litters add many heroes.
 - `partySizeBonus` (`0..100000`) and `inventoryCapacityBonus` (`0..10000000`) apply to the main party only.
 - `unlockAllPerks`: sets every non-trash perk on the main hero. Vanilla `AfterLoad` clears perks whose required skill is above the hero's skill, so combine it with skill targets of at least 300 if you want them to persist through save/load.
 - `includeCompanions`: when true, additive points, attribute targets, skill targets and `unlockAllPerks` also apply to every companion hero (living, non-prisoner party or clan heroes). Gold still goes to the main hero only. `-IncludeCompanions` requires `-ViaInbox`.
 - `attributeTargets` / `skillTargets`: direct targets; unknown names fail the command and report in `BlacksmithGuild_Phase1.log` / `BlacksmithGuild_Status.json` under test `ApplyTrainerLevers`.
 - Additive grants (`gold`, `addAttributePoints`, `addFocusPoints`) are reset to 0 unless passed in the current `-ViaInbox` call, so saving model config does not accidentally re-grant gold.
 - `renownTarget` (`0..10000000`) and `clanTier` (`0..20`, validated against the game's `MinClanTier`/`MaxClanTier`) set the player clan's renown or tier when `ApplyTrainerLevers` runs; `-1` (default) leaves the lever off. `-ClanTier` takes priority if both are set in the config. Use one, not both, on the command line.
-- `-DisableTrainer -ViaInbox` sets `enabled:false`, clears targets/grants (including `renownTarget` and `clanTier`), and trainer wrappers return vanilla behavior on the next tick/command.
+- `-DisableTrainer -ViaInbox` sets `enabled:false`, clears targets/grants (including `renownTarget`, `clanTier`, `pregnancyChanceMultiplier`, `multipleBirthCount`, `deliverBirthNow`, and `autoBirth`), and trainer wrappers return vanilla behavior on the next tick/command.
 - Model changes require a mod reload with the build that contains `ApplyTrainerLevers`; until then, use the native console path above. Reload only when the operator's restart gate allows it.
 
 ---

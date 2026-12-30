@@ -411,6 +411,7 @@ namespace BlacksmithGuild.DevTools
                 CommandSurfaceService.WriteCommandSurface("MapReady");
             });
             RunHook(MapReadyHookFlags.AgentAutoLoop, "AgentAutoLoop", TryRunAgentAutoLoopOnce);
+            RunHook(MapReadyHookFlags.SettlementDefense, "SettlementDefense", SettlementDefenseService.OnPostReloadReady);
 
             RuntimeTrace.RunSafe("MapReady", "SyncForgeStatusDeferred", () => GameSessionState.SyncForgeStatus());
             DebugLogger.Test("[TBG MAPREADY] deferred hooks complete", showInGame: false);

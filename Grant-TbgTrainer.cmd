@@ -14,9 +14,17 @@ echo   Grant-TbgTrainer.cmd -ClanTier 6   (jump the player clan to tier 6 instan
 echo   Grant-TbgTrainer.cmd -RenownTarget 2400   (set the player clan's exact renown instantly)
 echo   Grant-TbgTrainer.cmd -ClanTier 4 -ViaInbox   (persist the tier lever in BlacksmithGuild_Trainer.json until -DisableTrainer)
 echo   Grant-TbgTrainer.cmd -AddTroops "aserai_faris | 1" -AddItem "noble_horse_southern | null | 1"
+echo   Grant-TbgTrainer.cmd -AutoGarrison   (fill every owned town/castle garrison to full size with Khan's Guard)
+echo   Grant-TbgTrainer.cmd -ReplenishCavalry   (fill remaining main party capacity with Khan's Guard)
+echo   Grant-TbgTrainer.cmd -ReplenishAll   (both at once)
+echo Native console: tbg.auto_garrison | tbg.replenish_cavalry | tbg.replenish_all (after the new build reloads).
 echo   Grant-TbgTrainer.cmd -AllSkills 500 -UnlockAllPerks -MaxSkillLevel 500 -ViaInbox
 echo   Grant-TbgTrainer.cmd -FoodConsumptionMultiplier 0 -PartySizeBonus 200 -InventoryCapacityBonus 5000 -ViaInbox
 echo   Grant-TbgTrainer.cmd -Attributes Vigor=20,Endurance=20 -ViaInbox
+echo   Grant-TbgTrainer.cmd -PregnancyChance 50 -BirthCount 8 -ViaInbox   (high pregnancy odds; octuplets every birth)
+echo   Grant-TbgTrainer.cmd -BirthCount 3 -BirthNow -ViaInbox   (deliver the current pregnancy immediately as triplets)
+echo   Grant-TbgTrainer.cmd -BirthCount 8 -AutoBirth -ViaInbox   (one-shot: at next daily tick deliver octuplets once, then disarm)
+echo   Grant-TbgTrainer.cmd -MakePregnant   (make main hero or spouse pregnant now)
 echo   Grant-TbgTrainer.cmd -AttributePoints 5 -FocusPoints 5 -SkillLevels Crafting=200 -IncludeCompanions -ViaInbox
 echo   Grant-TbgTrainer.cmd -Status
 echo   Grant-TbgTrainer.cmd -DisableTrainer -ViaInbox   (vanilla behavior)

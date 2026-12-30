@@ -153,23 +153,37 @@ namespace BlacksmithGuild
             }
 
             _inboxPollAccumulator = 0f;
-            if (IsCampaignActive()
-                && !MapTransitionGuard.ShouldDeferHeavyCampaignTouch()
+            var campaignActive = IsCampaignActive();
+            var guardDeferred = MapTransitionGuard.ShouldDeferHeavyCampaignTouch();
+            if (campaignActive
+                && !guardDeferred
                 && GameSessionState.RefreshGeneration != _refreshGenerationAtCampaignTick)
             {
                 GameSessionState.Refresh();
             }
 
-            if (!MapTransitionGuard.ShouldDeferHeavyCampaignTouch()
+            var inboxPollDue = campaignActive
+                && !guardDeferred
                 && GameSessionState.IsCampaignSessionReady
                 && CampaignMapReadyOrchestrator.ImmediateHooksCompleted
-                && !CampaignMapReadyOrchestrator.IsPostMapReadyStabilizationWindow)
+                && !CampaignMapReadyOrchestrator.IsPostMapReadyStabilizationWindow;
+            if (inboxPollDue)
             {
                 RuntimeTrace.Run("SubModule", "NextOperation", DevCommandFileInbox.Poll);
             }
-            else if (GameSessionState.IsCampaignLoaded)
+            else
             {
-                RuntimeTrace.Run("SubModule", "NextOperation", DevCommandFileInbox.PollDeferredTeleport);
+                // Keep the lightweight status heartbeat fresh during missions, loading,
+                // stabilization, and settlement menus even when full inbox polling waits.
+                if (campaignActive && !guardDeferred && GameSessionState.IsMainHeroReady)
+                {
+                    RuntimeTrace.RunSafe("StatusFlush", "NextOperationHeartbeat", () => GameSessionState.SyncForgeStatus());
+                }
+
+                if (GameSessionState.IsCampaignLoaded)
+                {
+                    RuntimeTrace.Run("SubModule", "NextOperation", DevCommandFileInbox.PollDeferredTeleport);
+                }
             }
         }
 

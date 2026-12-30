@@ -181,6 +181,19 @@ Inspect `BlacksmithGuild_FoodAdvisory.json` for food runway, diversity, forecast
 
 ---
 
+## Troop spawning
+
+- Native console (no wrapper): type `tbg.spawn_troops khans guard 500` (count 1..10000; aliases `looters`, `battanian archers`, `khuzait best troops`, `khans guard`; bandits go to the prisoner roster) after the build with the command is loaded. See [conventions/troop-spawn.md](conventions/troop-spawn.md).
+- Wrapper: `Spawn-TbgTroops.cmd -Troops "britannian archers | 10"` prefers `tbg.spawn_troops` through the hidden backend and falls back to legacy `campaign.add_troops` / `campaign.add_prisoner` on older mod builds.
+
+## Settlement defense and cavalry
+
+- Native console (after reload): `tbg.auto_garrison` fills every owned town/castle garrison to its full size limit; `tbg.replenish_cavalry` fills remaining main-party capacity; `tbg.replenish_all` runs both. Default troop is `khans guard` (`khuzait_khans_guard`). See [conventions/settlement-defense.md](conventions/settlement-defense.md).
+- Wrapper: `Grant-TbgTrainer.cmd -AutoGarrison`, `-ReplenishCavalry`, or `-ReplenishAll` through the hidden backend.
+- Automatic hooks: post-reload and conquest fills run on safe idle after 3000 ms; daily-tick repeat stays off by default. `ForgeReload` starts `scripts/tbg/Invoke-TbgSettlementDefenseAutoFill.ps1`. Result file: `BlacksmithGuild_SettlementDefense.json`.
+
+---
+
 ## Trainer levers (caps, skills, food, stats, gold)
 
 - Instant, no reload: `Grant-TbgTrainer.cmd -AllSkills 250`, `-SkillLevels Trade=300,Crafting=300`, `-Gold 1000000`, `-SettlementFood town_A1=5000` (campaign map; TBG console transport; RGL overlay closes after send; game stays open).

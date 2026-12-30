@@ -157,5 +157,12 @@ namespace BlacksmithGuild.DevTools
         public static int SmithingSmeltMaxWeaponTier = 2;
         public static int SmithingSmeltMaxPerInvocation = 1;
         public static bool SmithingSmeltRequireLootOnly = true;
+
+        // Settlement defense fills automatically after reload and after a player conquest,
+        // but only on a safe console surface after 3000 ms of operator idle. The manual
+        // native commands (tbg.auto_garrison, tbg.replenish_cavalry, tbg.replenish_all) stay available.
+        public static bool AutoGarrisonOwnedFiefs = true;
+        public static bool AutoReplenishCavalryOnConquest = true;
+        public static bool AutoReplenishCavalryOnDailyTick = false;
     }
 }
