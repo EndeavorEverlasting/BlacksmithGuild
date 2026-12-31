@@ -173,5 +173,10 @@ namespace BlacksmithGuild.DevTools
         // advance again when reinforcements arrive (tbg.battle_orders on|off|status).
         public static bool WarResponseEnabled = true;
         public static bool BattleOrderAutomationEnabled = true;
+
+        // Settlement build management on visit: fill an empty build queue with the best
+        // available projects and set the daily default (Train Militia unless the garrison is
+        // full, then a beneficial alternative). Toggle: tbg.build_queue on|off|toggle|status.
+        public static bool AutoConfigureSettlementBuildQueue = true;
     }
 }

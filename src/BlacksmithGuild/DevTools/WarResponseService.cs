@@ -41,6 +41,7 @@ namespace BlacksmithGuild.DevTools
         private static DateTime _travelStartedUtc = DateTime.MinValue;
         private static DateTime _lastAttemptUtc = DateTime.MinValue;
         private static string _detail = "idle";
+        private static string _buildQueueVisitSettlementId;
         private static readonly List<string> _events = new List<string>();
         private static readonly List<string> _lastThreats = new List<string>();
 
@@ -182,9 +183,29 @@ namespace BlacksmithGuild.DevTools
                     return;
                 }
 
+                if (string.Equals(menuId, "town", StringComparison.Ordinal)
+                    && party.CurrentSettlement != null
+                    && !string.Equals(_buildQueueVisitSettlementId, party.CurrentSettlement.StringId, StringComparison.Ordinal))
+                {
+                    // Visiting the settlement: configure its build queue and daily default too.
+                    _buildQueueVisitSettlementId = party.CurrentSettlement.StringId;
+                    try
+                    {
+                        SettlementBuildQueueService.TryConfigureOnVisit(party.CurrentSettlement, "war-response", out _);
+                    }
+                    catch (Exception ex)
+                    {
+                        DebugLogger.Test("[TBG WAR] build queue visit failed: " + ex.Message, showInGame: false);
+                    }
+
+                    return;
+                }
+
                 // Any other map menu belongs to the operator.
                 return;
             }
+
+            _buildQueueVisitSettlementId = null;
 
             if (_target == null)
             {

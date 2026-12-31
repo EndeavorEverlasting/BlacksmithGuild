@@ -1,0 +1,22 @@
+{
+  "schema": "tbg.settlement-build-queue.contract/v1",
+  "singleEntryPoint": {
+    "nativeConsoleToggle": "tbg.build_queue [on|off|toggle|status|run|all]",
+    "service": "src/BlacksmithGuild/DevTools/SettlementBuildQueueService.cs",
+    "report": "BlacksmithGuild_SettlementBuildQueue.json"
+  },
+  "visits": {
+    "blacksmithing-loop": "BlacksmithingStaminaLoopService.TickLoopResolve (town menu, once per visit: _buildQueueVisitSettlementId)",
+    "war-response": "WarResponseService.Tick (town menu, once per visit)"
+  },
+  "rules": {
+    "ownedOnly": "OwnerClan == Hero.MainHero.Clan or OwnerClan.Kingdom == player kingdom",
+    "queue": "only when BuildingsInProgress is empty and CurrentBuilding is null; native BuildingHelper.ChangeCurrentBuildingQueue; up to 4 available projects (CurrentLevel < BuildingType.MaxLevel) ranked by need score",
+    "queueScore": "food low -> FoodProduction/FoodStock/FoodConsumption; loyalty low -> Loyalty; security low -> SecurityPerDay; besieged -> GarrisonCapacity/WallRepairSpeed/Militia; always ConstructionPerDay, Prosperity, TaxPerDay, TariffIncome, Influence, ExperiencePerDay",
+    "dailyDefault": "Train Militia while the garrison is not full; when the garrison is full and militia is useful (>= 100 or >= garrison size) choose Festival and Games (loyalty < 40 or falling), else Irrigation (food negative or stock < 100), else Housing; native BuildingHelper.ChangeDefaultBuilding",
+    "nonEmptyQueueUntouched": true,
+    "boostWithGold": "not automated"
+  },
+  "validator": "scripts/tbg/Test-TbgSettlementBuildQueue.ps1",
+  "doc": "docs/conventions/settlement-build-queue.md"
+}

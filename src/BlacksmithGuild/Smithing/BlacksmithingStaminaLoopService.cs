@@ -124,6 +124,7 @@ namespace BlacksmithGuild.Smithing
         private static DateTime _lastTravelAttemptUtc = DateTime.MinValue;
         private static int _travelAttempts;
         private static bool _travelByTeleport;
+        private static string _buildQueueVisitSettlementId;
         private static readonly List<TravelRecord> _travels = new List<TravelRecord>();
 
         public static string LastFailReason { get; private set; }
@@ -534,6 +535,21 @@ namespace BlacksmithGuild.Smithing
                 var menuId = GetCurrentMenuId();
                 if (menuId == TownMenuId && settlement.IsTown)
                 {
+                    // Settlement build management on visit: fill an empty build queue and set
+                    // the daily default once per town visit (deterministic, owned towns only).
+                    if (!string.Equals(_buildQueueVisitSettlementId, settlement.StringId, StringComparison.Ordinal))
+                    {
+                        _buildQueueVisitSettlementId = settlement.StringId;
+                        try
+                        {
+                            SettlementBuildQueueService.TryConfigureOnVisit(settlement, "blacksmithing-loop", out _);
+                        }
+                        catch (Exception ex)
+                        {
+                            DebugLogger.Test("[TBG LOOP] build queue visit failed: " + ex.Message, showInGame: false);
+                        }
+                    }
+
                     // Resupply travel buys smeltables on arrival; order travel and ordinary
                     // arrivals go straight to Decide (the order completion hook runs there).
                     var arrivedForOrder = _orderTravelActive;
@@ -1759,6 +1775,7 @@ namespace BlacksmithGuild.Smithing
             _waitRosterNames.Clear();
             _resupplyActive = false;
             _orderTravelActive = false;
+            _buildQueueVisitSettlementId = null;
             _orderTravelLastUtc = DateTime.MinValue;
             _resupplyVisited.Clear();
             _tradePassVisited.Clear();
