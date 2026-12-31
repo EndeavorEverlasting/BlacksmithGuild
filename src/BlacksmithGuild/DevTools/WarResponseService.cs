@@ -118,6 +118,15 @@ namespace BlacksmithGuild.DevTools
                     return;
                 }
 
+                // One travel life cycle at a time: while the blacksmith loop is running or
+                // armed (town traversal, trading, smithing), war response waits and never
+                // fights it for the main party. It resumes when the loop is off.
+                if (BlacksmithGuild.Smithing.BlacksmithingStaminaLoopService.IsRunning
+                    || BlacksmithGuild.Smithing.BlacksmithingAutopilotService.IsArmed)
+                {
+                    return;
+                }
+
                 if (MapTransitionGuard.ShouldDeferHeavyCampaignTouch())
                 {
                     return;
