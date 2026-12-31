@@ -15,6 +15,9 @@
     "primitive": "BLACKSMITHING_LOOP",
     "gate": "Invoke-InteropGate.cmd",
     "gateEntryPoint": "Smithing.cmd",
+    "nativeConsoleToggle": "tbg.blacksmithing_loop [on|off|toggle|status]",
+    "hotkeyStart": "Ctrl+Alt+J",
+    "hotkeyStop": "Ctrl+Alt+K",
     "actions": {
       "start": "RunBlacksmithingLoopNow",
       "abort": "AbortBlacksmithingLoopNow",
@@ -76,7 +79,8 @@
       "resupplyWhenNoSmeltables": true,
       "resupplyGoldFloor": 1000,
       "resupplyMaxWeaponsPerTown": 12,
-      "pickOrder": "highest buy price first, then highest tier, then highest value; only affordable weapons at or above the gold floor; only weapons the smelt path accepts (weapon items, tier <= SmithingSmeltMaxWeaponTier)",
+      "pickOrder": "research-focus template first (CraftingOrderService.GetResearchFocusTemplateId), then highest buy price first, then highest tier, then highest value; only affordable weapons at or above the gold floor; only weapons the smelt path accepts (one-handed, two-handed and polearm weapons, plus thrown/ranged-column weapons such as javelins, throwing axes and daggers when the item has a crafting-template weapon design; all tiers up to SmithingSmeltMaxWeaponTier = 5)",
+      "weaponScope": "all smeltable weapons: melee (one-handed, two-handed, polearm) and thrown/ranged column (ItemTypeEnum.Thrown: javelins, throwing axes, throwing knives) with a crafting-template weapon design (WeaponDesign.Template != null); ammo, shields, bows and crossbows stay excluded because native smelting throws a null reference on them (no crafting template)",
       "travel": "travel to the nearest unvisited town that has an affordable weapon; after buying, smelt immediately; when no unvisited town has an affordable weapon, finish Complete",
       "travelSafety": "resupply travel starts only when a smith can act (canAct) and at least 60 real seconds (ResupplyMinTravelIntervalSeconds) passed since the last resupply visit completed; while every smith is below the lock the loop waits for stamina instead of traveling; this prevents the town-to-town teleport churn that crashed the game on 2026-12-29"
     },
@@ -89,7 +93,10 @@
       "TryStartResupply",
       "TickLoopResupply",
       "ResupplyMinTravelIntervalSeconds",
-      "ResupplyCooldownElapsed"
+      "ResupplyCooldownElapsed",
+      "HasSmeltableWeaponDesign",
+      "ItemTypeEnum.Thrown",
+      "GetResearchFocusTemplateId"
     ]
   },
   "gruntRules": {
@@ -108,13 +115,34 @@
     "satisfaction": "a crafted item satisfies the client when the summed differing stats are at least the order template's stats and the swing/thrust damage types match (CraftingOrder.CheckForBonusesAndPenalties)",
     "designSearch": "try every unlocked piece combination for the Dagger template, then tune piece scales (sliders) within 60..140 to maximize the stat margin",
     "craftPath": "native CraftingCampaignBehavior.CreateCraftedWeaponInCraftingOrderMode (so the item-authorship hook, stamina, materials and XP rules run), then native CompleteOrder",
-    "partResearch": "craft-and-smelt research: craft daggers in free-build mode (CreateCraftedWeaponInFreeBuildMode) with the highest-quality unlocked piece per slot, then smelt each one (DoSmelting) with the lowest-skill smith; both native calls grant research points, so locked dagger parts unlock lowest tier first until FindBestDesign satisfies the order; the loop runs one craft+smelt step per decide when materials and stamina allow until the order is satisfied or no locked dagger parts remain (future missions), and ResearchDaggerPartsNow runs up to 8 actions on demand",
+    "partResearch": "craft-and-smelt research: craft weapons of the research focus type in free-build mode (CreateCraftedWeaponInFreeBuildMode) with the highest-quality unlocked piece per slot, then smelt each one (DoSmelting) with the lowest-skill smith; both native calls grant research points, so locked parts unlock lowest tier first until FindBestDesign satisfies the order; the loop runs one craft+smelt step per decide when materials and stamina allow until the order is satisfied or no locked parts remain, and ResearchDaggerPartsNow runs up to 8 actions on demand",
+    "researchOrder": [
+      "Dagger",
+      "Pike",
+      "Javelin",
+      "TwoHandedSword",
+      "TwoHandedAxe",
+      "TwoHandedMace",
+      "TwoHandedPolearm",
+      "OneHandedSword",
+      "OneHandedAxe",
+      "Mace",
+      "ThrowingAxe",
+      "ThrowingKnife"
+    ],
+    "researchOrderRule": "operator focus order: daggers -> pikes -> javelins -> two-handed weapons -> polearms -> the rest; resupply buys weapons of the current research-focus template first so smelting raises the likelihood of unlocking parts of that type",
     "partResearchCraftHero": "highest-skill party smith with enough stamina for the craft",
     "partResearchSmeltHero": "lowest-skill party smith with enough stamina for the smelt (grunt work levels the weakest smith)",
     "partResearchDelta": "BlacksmithGuild_CraftingOrders.json research block: runs, crafted, smelted, unlockedParts, satisfiableNow, queuedDaggers, lastDetail",
     "travel": "when the order town is not the current settlement the service uses TeleportService.TryTeleportTo first and AutoTravelService at the gate as fallback",
     "report": "BlacksmithGuild_CraftingOrders.json",
+    "loopCompletion": "TryRunLoopOrderCompletion: in Decide, when the party is in the order town and the unlocked parts satisfy a friendly town's dagger order (quest order first, then town dagger orders; the first satisfiable target is cached for 5 s), the loop crafts and delivers it through the native order path (TryCraftAndDeliver) as part of the loop and writes the report with mode loop-complete and the loop source (BlacksmithingAutopilot when the autopilot drives it); GetLoopOrderTown lets the loop travel to the order town first (TryStartOrderTravel, same 60 s cooldown as resupply; order travel arrives in Decide, not Resupply: _orderTravelActive). No separate agentic complete-order call is needed between loop cycles.",
     "sourceAnchors": [
+      "TryRunLoopOrderCompletion",
+      "GetSatisfiableDaggerTarget",
+      "EnumerateDaggerOrderCandidates",
+      "GetLoopOrderTown",
+      "TryStartOrderTravel",
       "CraftingOrderService",
       "FindBestDesign",
       "CreateCraftedWeaponInCraftingOrderMode",
@@ -122,7 +150,9 @@
       "ResearchDaggerPartsNow",
       "TryRunLoopDaggerResearch",
       "CreateCraftedWeaponInFreeBuildMode",
-      "DoSmelting"
+      "DoSmelting",
+      "OrderTravelCooldownElapsed",
+      "_orderTravelLastUtc"
     ]
   },
   "authorshipRules": {
@@ -154,6 +184,53 @@
       "\"travels\""
     ]
   },
+  "hostileSettlementRule": {
+    "rule": "Governance for every lifecycle (blacksmithing loop, crafting orders, resupply, auto travel): a settlement whose faction is at war with the player faction has no town options. The game only opens the hostile gate menu town_outside (approach, disguise, besiege, leave). Never travel to, resupply at, buy at or craft an order in a hostile settlement. Choose the nearest friendly settlement instead. The loop leaves a town_outside gate menu and travels to the nearest friendly town instead of aborting; the order service skips orders in hostile towns and refuses to travel there; auto travel blocks hostile destinations; resupply offers are empty in hostile towns.",
+    "enforcedBy": [
+      "src/BlacksmithGuild/DevTools/HostileSettlementGuard.cs",
+      "src/BlacksmithGuild/Smithing/BlacksmithingStaminaLoopService.cs",
+      "src/BlacksmithGuild/Forge/CraftingOrderService.cs",
+      "src/BlacksmithGuild/DevTools/AutoTravelService.cs",
+      "src/BlacksmithGuild/Smithing/BlacksmithingResupplyService.cs"
+    ],
+    "hostileMenuId": "town_outside",
+    "skipHostileTownsIn": [
+      "FindNearestTown",
+      "TickLoopResolve",
+      "FindBestDaggerOrder",
+      "TryStartTravelToOrderTown",
+      "TryStartTravelToSettlement",
+      "StartTravel",
+      "EnumerateOffers"
+    ]
+  },
+  "besiegedTownRule": {
+    "rule": "A town under siege cannot offer its town menu: the game opens the join_siege_event map menu (assault the siege camp, break in, do not get involved). The blacksmithing loop, resupply offers and order targets never select a besieged town (Settlement.IsUnderSiege or SiegeEvent set); they choose another friendly town instead. Order travel uses the same 60 real-second spacing between town hops as resupply (OrderTravelCooldownElapsed, _orderTravelLastUtc).",
+    "enforcedBy": [
+      "src/BlacksmithGuild/DevTools/TownTargetGuard.cs",
+      "src/BlacksmithGuild/Smithing/BlacksmithingStaminaLoopService.cs",
+      "src/BlacksmithGuild/Smithing/BlacksmithingResupplyService.cs",
+      "src/BlacksmithGuild/Forge/CraftingOrderService.cs"
+    ],
+    "siegeMenuId": "join_siege_event",
+    "arrivalMenuHandling": {
+      "rule": "The join_siege_event menu is the game's arrival screen at a besieged town, not an operator screen. When the loop meets it, the loop runs the native leave option (GetVirtualMenuOptionIsLeave, 'Don't get involved.') in code via TownTargetGuard.TryDismissSiegeArrivalMenu, then picks a non-besieged town on the next tick. Any other map menu still yields to the operator. The autopilot treats this arrival menu as a safe surface to arm and continue from.",
+      "leaveEnforcedIn": [
+        "TownTargetGuard.TryDismissSiegeArrivalMenu",
+        "BlacksmithingStaminaLoopService.LeaveSiegeArrivalMenuInLoop",
+        "BlacksmithingAutopilotService.IsSafeSurface"
+      ],
+      "defenderOptionEnforcedIn": "TownTargetGuard.TryChooseDefenderSide (war-response life cycle)"
+    },
+    "orderTravelMinIntervalSeconds": 60,
+    "skipBesiegedTownsIn": [
+      "FindNearestTown",
+      "EnumerateOffers",
+      "TryStartResupply",
+      "GetSatisfiableDaggerTarget",
+      "GetLoopOrderTown"
+    ]
+  },
   "operatorYieldRules": {
     "rule": "Operator-first: the operator can stop the wait and leave town whenever they want. If the operator closes the town wait, opens any other screen (smithy, tavern, arena, character sheet, inventory), opens a map menu, or leaves the town, the loop stops at once with status Aborted and leaves the game exactly where the operator put it. The loop never re-enters the wait menu after the operator closed it, never forces the town menu over the operator's screen, and never travels after the operator took over. AbortBlacksmithingLoopNow always stops any town wait and fast-forward, even when the loop already yielded.",
     "stopOnWaitMenuClosed": true,
@@ -169,6 +246,94 @@
       "loop yielded and stopped",
       "no loop active; town wait and fast-forward stopped",
       "EnsureWaitRunning"
+    ]
+  },
+  "continuationRules": {
+    "rule": "Strangler-coded continuation: the blacksmithing loop continues across the land and across lifecycles in code. Smithing.cmd start arms the autopilot (BlacksmithingAutopilotService); Smithing.cmd abort disarms it. While armed and not running, the autopilot restarts the loop after the finish cooldown when the game has been on a stable safe surface for at least 4000 ms (campaign map, or the town menu of a friendly town) and the focus rule allows it: Bannerlord unfocused (the operator is on another screen or app), or Bannerlord focused with 3000 ms of system input idle. The armed flag is persisted in BlacksmithGuild_BlacksmithingAutopilot.json, so the loop resumes by itself after the ForgeReload save-close, relaunch and resume. Operator-first: the autopilot never opens, closes, or forces a screen; it never starts over an operator screen, map menu, conversation, trade, smithy, battle, or mission; it waits for a stable safe surface and a cooldown after the loop yields.",
+    "armedFlagFile": "BlacksmithGuild_BlacksmithingAutopilot.json",
+    "armsOn": "RunBlacksmithingLoopNow (Smithing.cmd start)",
+    "disarmsOn": "AbortBlacksmithingLoopNow (Smithing.cmd abort)",
+    "focusRule": "game unfocused OR system input idle >= 3000 ms",
+    "safeSurfaceSettleMs": 4000,
+    "operatorIdleThresholdMs": 3000,
+    "cooldownsMs": {
+      "aborted": 15000,
+      "blocked": 10000,
+      "complete": 600000,
+      "default": 10000
+    },
+    "resumesAfterReload": true,
+    "sourceAnchors": [
+      "BlacksmithingAutopilotService",
+      "BlacksmithGuild_BlacksmithingAutopilot.json",
+      "OnLoopStarted",
+      "OnManualAbort",
+      "OnLoopFinished",
+      "OnRealtimeTick",
+      "GetLastInputInfo",
+      "GetForegroundWindow",
+      "BlacksmithingAutopilot",
+      "BuildReportJson"
+    ],
+    "toggles": {
+      "nativeConsole": "tbg.blacksmithing_loop [on|off|toggle|status]",
+      "hotkeyStart": "Ctrl+Alt+J",
+      "hotkeyStop": "Ctrl+Alt+K",
+      "wrapper": "Smithing.cmd start|abort"
+    }
+  },
+  "tradingRules": {
+    "rule": "Trading lifecycle in the town traversal loop. On every town visit the loop runs TownTradeService.TryRunTownTradePass: it evaluates the party's trade goods against the town and sells a stack only when the item's native price color is red (HighProfit), the game's grossly-above-average band from SPItemVM.GetProfitTypeFromDiff: average purchase price < sell price * 0.8, where average purchase price = -IPlayerTradeBehavior.GetProjectedProfit(element, sellPrice) + sellPrice (the game's own TradeSkillCampaignBehavior average). Non-red items (Default, Profit, Loss, HighLoss) are never sold; an item with no native average purchase price has color Default and is never sold. Profit-only: the sell price must be grossly above the average. The rule is enforced at the single trade chokepoint MapTradeTradeActionReflection.TryExecuteSell, not only in the loop.",
+    "nativeRule": "SPItemVM.GetProfitTypeFromDiff (TaleWorlds.CampaignSystem.ViewModelCollection.dll): HighProfit when averageValue < currentValue * 0.8; Profit < currentValue * 0.95; Loss > currentValue * 1.05; HighLoss > currentValue * 1.2; Default otherwise (ProfitTypes HighLoss=-2, Loss=-1, Default=0, Profit=1, HighProfit=2)",
+    "redBand": "HighProfit only (red price = grossly above average)",
+    "profitOnly": true,
+    "townFunds": "take at face value: Town.Gold is read only and never changed directly (no ChangeGold); a sale never exceeds the gold the town has at that time; the native SellItemsAction moves the gold at the game's own price",
+    "sellPath": "MapTradeTradeActionReflection.TryExecuteSell: native SellItemsAction.Apply (main party sells, settlement buys; seller-first), verified by inventory delta and gold delta, recorded as a proven trade iteration with direction sell",
+    "loopHook": "BlacksmithingStaminaLoopService.TickLoopDecide -> RunTownTradePassForVisit (once per town per loop run) -> TownTradeService.TryRunTownTradePass; results in the loop report trades array (townGoldBefore/After, heroGoldBefore/After, evaluated items with averagePrice, sellPrice, nativeProfitType, redPrice, sold)",
+    "sources": [
+      "src/BlacksmithGuild/MapTrade/TradeProfitColorPolicy.cs",
+      "src/BlacksmithGuild/MapTrade/TownTradeService.cs",
+      "src/BlacksmithGuild/MapTrade/MapTradeTradeActionReflection.cs"
+    ],
+    "sourceAnchors": [
+      "TradeProfitColorPolicy",
+      "GetProfitTypeFromDiff",
+      "HighProfitFactor = 0.8f",
+      "IsRedPrice",
+      "GetProjectedProfit",
+      "TryExecuteSell",
+      "TownTradeService",
+      "TryRunTownTradePass",
+      "RunTownTradePassForVisit",
+      "native price color is not red"
+    ]
+  },
+  "namedWeaponPriceLadderRules": {
+    "rule": "Named weapon price ladder for interacting with a town's available funds at face value: targets 5000, 10000, then 20000, 30000, 40000, 50000 ... stepping +10000 up to MaxTarget 1000000. Every target has a deterministic name (Guild Edge 5K, Guild Edge 10K, Guild Edge 20K, ...). SelectTargetForTownFunds(townGold) picks the highest ladder target the town can pay (target <= town gold; town funds are never modified to fit the item). SelectRedTarget(averageValue) picks the smallest ladder target in the native red band (averageValue < target * 0.8). Crafted designs that reach each target value are built from the design doctrine when the high-value formulas are pinned.",
+    "targets": [
+      5000,
+      10000,
+      20000,
+      30000,
+      40000,
+      50000
+    ],
+    "floorTarget": 5000,
+    "secondTarget": 10000,
+    "steppedBaseTarget": 20000,
+    "step": 10000,
+    "maxTarget": 1000000,
+    "namePattern": "Guild Edge <target/1000>K",
+    "source": "src/BlacksmithGuild/MapTrade/NamedWeaponPriceLadder.cs",
+    "sourceAnchors": [
+      "NamedWeaponPriceLadder",
+      "FloorTarget = 5000",
+      "SecondTarget = 10000",
+      "SteppedBaseTarget = 20000",
+      "Step = 10000",
+      "SelectTargetForTownFunds",
+      "SelectRedTarget",
+      "WeaponName"
     ]
   },
   "smithyHeroParityRule": {
@@ -199,5 +364,8 @@
     "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgInteropEnforcement.ps1",
     "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgExecutionEntryPoints.ps1"
   ],
-  "exitCodes": { "0": "all checks pass", "1": "at least one check failed" }
+  "exitCodes": {
+    "0": "all checks pass",
+    "1": "at least one check failed"
+  }
 }

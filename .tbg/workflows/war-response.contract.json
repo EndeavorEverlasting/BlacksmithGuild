@@ -1,0 +1,54 @@
+{
+  "schema": "tbg.war-response.contract/v1",
+  "lifecycles": {
+    "war-response": {
+      "singleEntryPoint": {
+        "nativeConsoleToggle": "tbg.war_response [on|off|toggle|status]",
+        "service": "src/BlacksmithGuild/DevTools/WarResponseService.cs",
+        "report": "BlacksmithGuild_WarResponse.json"
+      },
+      "detection": {
+        "siege": "Settlement.IsFortification && owned && (IsUnderSiege || SiegeEvent != null)",
+        "raid": "Campaign.Current.MapEventManager.MapEvents where IsRaid && MapEventSettlement.IsVillage && owned",
+        "owned": "OwnerClan == Hero.MainHero.Clan or OwnerClan.Kingdom == Hero.MainHero.Clan.Kingdom",
+        "priority": ["siege", "raid"]
+      },
+      "actions": {
+        "travel": "TeleportService.TryTeleportTo with AutoTravelService.TryStartTravelToSettlement gate entry/fallback, 30 s timeout",
+        "ownedSiegeMenuOption": "TownTargetGuard.TryChooseDefenderSide (join_siege_event defender option)",
+        "raidMenuOption": "BattleStartService.TryStartEncounterAttack (encounter attack option)",
+        "otherSiegeArrivalMenu": "TownTargetGuard.TryDismissSiegeArrivalMenu (native leave option)"
+      },
+      "gate": "operator idle 3000 ms while Bannerlord is foreground; other-app activity does not block; no action during a mission"
+    },
+    "battle-orders": {
+      "singleEntryPoint": {
+        "nativeConsoleToggle": "tbg.battle_orders [on|off|toggle|status]",
+        "service": "src/BlacksmithGuild/Deployment/BattleOrderService.cs",
+        "missionBehavior": "BattleOrderMissionBehavior",
+        "report": "BlacksmithGuild_BattleOrders.json"
+      },
+      "deployment": {
+        "formationClasses": "AutoDeployFormationClasses assigns missing Infantry, Ranged, Cavalry, HorseArcher",
+        "arrangementOnDeploymentFinished": {
+          "HorseArcher": "ArrangementOrderCircle",
+          "Infantry": "ArrangementOrderShieldWall",
+          "Ranged": "ArrangementOrderLoose"
+        },
+        "advance": "OrderController.SelectAllFormations(false) + SetOrder(OrderType.Advance)"
+      },
+      "reinforcements": {
+        "trigger": "player team unit count grows by >= 3 after first advance",
+        "action": "SelectAllFormations(false) + SetOrder(OrderType.Advance) again"
+      }
+    }
+  },
+  "siegeArrivalMenuRule": {
+    "menuId": "join_siege_event",
+    "loop": "leaves the menu with the native leave option (GetVirtualMenuOptionIsLeave) via TownTargetGuard.TryDismissSiegeArrivalMenu and goes to a non-besieged town",
+    "autopilot": "treats join_siege_event as a safe surface to arm/continue",
+    "otherMapMenus": "still yield to the operator"
+  },
+  "validator": "scripts/tbg/Test-TbgWarResponse.ps1",
+  "doc": "docs/conventions/war-response-and-battle-orders.md"
+}

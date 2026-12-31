@@ -37,6 +37,7 @@ namespace BlacksmithGuild
             CharacterBuildVariantConfigService.TryLoadAtStartup();
             AgentIterationConfigService.TryLoadAtStartup();
             FocusContinuityService.OnModuleLoad();
+            DisplayCoexistenceService.OnModuleLoad();
             TeleportClickGuard.TryInstall();
             HideoutPinUiPatch.TryInstall();
             AutoDeployFormationClasses.TryInstall(force: true);
@@ -93,6 +94,7 @@ namespace BlacksmithGuild
             PendingReloadWatcher.Poll(dt);
             ReloadSaveService.Poll(dt);
             FocusContinuityService.Poll(dt);
+            DisplayCoexistenceService.Poll();
             TeleportService.MaintainPostTeleportHold();
             CampaignSetupStateTracker.Poll(dt);
             CampaignMapReadyOrchestrator.OnApplicationTick(dt);
@@ -128,6 +130,8 @@ namespace BlacksmithGuild
                 AutoTravelService.OnRealtimeTick();
                 MapTradeAutonomousService.OnRealtimeTick();
                 BlacksmithingStaminaLoopService.OnRealtimeTick();
+                BlacksmithingAutopilotService.OnRealtimeTick();
+                WarResponseService.OnRealtimeTick();
                 CraftingOrderService.OnRealtimeTick();
 
                 if (!CampaignMapReadyOrchestrator.ImmediateHooksCompleted
@@ -281,6 +285,20 @@ namespace BlacksmithGuild
             base.OnBeforeMissionBehaviorInitialize(mission);
             FocusContinuityService.OnLifecycle("OnBeforeMissionBehaviorInitialize");
             AutoDeployFormationClasses.TryInstall(force: true);
+        }
+
+        public override void OnMissionBehaviorInitialize(Mission mission)
+        {
+            base.OnMissionBehaviorInitialize(mission);
+            try
+            {
+                // Battle orders: deployment arrangement + advance, and advance on reinforcements.
+                mission.AddMissionBehavior(new BlacksmithGuild.Deployment.BattleOrderMissionBehavior());
+            }
+            catch (System.Exception ex)
+            {
+                GuildLog.Info("[TBG BATTLE ORDERS] add behavior failed: " + ex.Message, showInGame: false);
+            }
         }
 
         public override void OnSubModuleActivated()

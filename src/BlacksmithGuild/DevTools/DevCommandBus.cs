@@ -211,6 +211,12 @@ namespace BlacksmithGuild.DevTools
                 case "Ctrl+Alt+N":
                     InGameNotice.Info(ModDisplay.CompactLine("Ctrl+Alt+N", "Kingdom request: found or open the Kingdom screen."));
                     break;
+                case "Ctrl+Alt+A":
+                    InGameNotice.Info(ModDisplay.CompactLine("Ctrl+Alt+A", "Auto-garrison requested for all owned fiefs."));
+                    break;
+                case "Ctrl+Alt+E":
+                    InGameNotice.Info(ModDisplay.CompactLine("Ctrl+Alt+E", "Start battle requested."));
+                    break;
             }
         }
 
@@ -242,6 +248,7 @@ namespace BlacksmithGuild.DevTools
 
             if (commandName == DevCommandRegistry.ShowForgeStatusCommand ||
                 commandName == DevCommandRegistry.ListScenariosCommand ||
+                commandName == SettlementDefenseService.AutoGarrisonHotkeyCommand ||
                 commandName == ForgeRecommendationService.RankForgeCandidatesCommand ||
                 commandName == ForgeRecommendationService.ShowForgeCandidateSourceCommand ||
                 commandName == ForgeRecommendationService.ShowForgeDoctrineCommand ||
@@ -654,6 +661,8 @@ namespace BlacksmithGuild.DevTools
                 || commandName == CharacterProgressionTestScenarios.AddEnduranceAttributeCommand
                 || commandName == CharacterProgressionTestScenarios.GrantProgressionPointsCommand
                 || commandName == NativeConsoleTransportService.RunCommand
+                || commandName == SettlementDefenseService.AutoGarrisonHotkeyCommand
+                || commandName == BattleStartService.StartBattleHotkeyCommand
                 || commandName == TrainerModelService.ApplyCommand
                 || commandName == TroopLevelingService.LevelTroopNowCommand
                 || commandName == HeroNamingService.ApplyCommand
@@ -717,6 +726,10 @@ namespace BlacksmithGuild.DevTools
                     return CharacterProgressionTestScenarios.RunGrantProgressionPoints();
                 case NativeConsoleTransportService.RunCommand:
                     return NativeConsoleTransportService.RunNativeConsoleCommands();
+                case SettlementDefenseService.AutoGarrisonHotkeyCommand:
+                    return SettlementDefenseService.AutoGarrisonOwnedFiefs();
+                case BattleStartService.StartBattleHotkeyCommand:
+                    return BattleStartService.StartBattleNow();
                 case TrainerModelService.ApplyCommand:
                     return TrainerModelService.ApplyTrainerLevers();
                 case TrainerModelService.ShowCommand:
@@ -1187,6 +1200,8 @@ namespace BlacksmithGuild.DevTools
             InGameNotice.Info("F9 Daily tick | F10 Fast-forward | F11 Gold test");
             InGameNotice.Info("Ctrl+Alt+M Market intel | Ctrl+Alt+R Rank forge | Ctrl+Alt+G Guild loop");
             InGameNotice.Info("Ctrl+Alt+N Become a kingdom / open Kingdom screen");
+            InGameNotice.Info("Ctrl+Alt+A Fill all owned garrisons (campaign map or settlement menu)");
+            InGameNotice.Info("Ctrl+Alt+E Start battle in siege/encounter menu; press Ready at deployment");
             InGameNotice.Info("Inbox: AnalyzeFood | RunSmithingRestPlanNow | RunBlacksmithAutomationNow | ShowCharacterDoctrine");
             InGameNotice.Info("Travel: ShowAutoTravelChoices, AutoTravelChoice1-5, AutoTravel:<town>");
             InGameNotice.Info("Tavern: AnalyzeTavernHeroes, NavigateToSettlementTavernNow, RecruitTavernHeroVisibleNow");

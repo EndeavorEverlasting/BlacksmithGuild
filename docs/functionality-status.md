@@ -329,6 +329,8 @@ Use on **disposable save** (`Forge.cmd`) or **Continue save** after cert:
 | Ctrl+Alt+B | Abort all movement automation |
 | Ctrl+Alt+S | Rich smithing progression |
 | Ctrl+Alt+N | Found a kingdom for your clan if needed, then open the Kingdom screen |
+| Ctrl+Alt+A | Fill all owned town and castle garrisons to full size with Khan's Guard (campaign map or settlement menu) |
+| Ctrl+Alt+E | Start the enabled siege assault or encounter attack; press Ready on the deployment screen |
 | F12 | Market intel (legacy only; `LegacyF12MarketHotkey=true`; conflicts with Steam) |
 
 Full detail: [in-game-surfaces.md](in-game-surfaces.md)

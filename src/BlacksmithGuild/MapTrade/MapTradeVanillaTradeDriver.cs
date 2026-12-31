@@ -161,8 +161,33 @@ namespace BlacksmithGuild.MapTrade
 
         public static bool TryExecuteSell(MapTradeMission mission, out string detail)
         {
-            detail = "sell execution not implemented in 006C-1";
-            return false;
+            detail = null;
+            var settlement = mission?.TargetSettlement ?? MobileParty.MainParty?.CurrentSettlement;
+            var item = MapTradeTradeActionReflection.ResolveItem(mission?.ItemId);
+            if (settlement == null || item == null)
+            {
+                detail = "sell mission has no target settlement or item";
+                return false;
+            }
+
+            if (!MapTradeTradeActionReflection.TryExecuteSell(
+                    settlement,
+                    item,
+                    1,
+                    out var result,
+                    out detail,
+                    itemClassification: mission.MissionType.ToString()))
+            {
+                detail = detail ?? "sell execution not proven";
+                LastProbeDetail = detail;
+                return false;
+            }
+
+            LastExecutionResult = result;
+            LastProbeMethod = result.ExecutionMethod;
+            LastProbeAvailable = true;
+            LastProbeDetail = detail;
+            return true;
         }
 
         public static bool RunProbeExecutionNow(string source = ProbeVanillaTradeExecutionNowCommand)

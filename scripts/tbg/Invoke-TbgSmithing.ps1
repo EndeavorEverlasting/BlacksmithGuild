@@ -127,6 +127,7 @@ function Show-SmithingStatus {
         totalActions   = $report.totalActions
         waitCount      = $report.waitCount
         lastRun        = $report.lastRun
+        autopilot      = Get-ReportValue $report 'autopilot'
         resupplyCount  = if ($null -ne $resupplies) { @($resupplies).Count } else { 0 }
         travelCount    = if ($null -ne $travels) { @($travels).Count } else { 0 }
         authorship     = $authorship

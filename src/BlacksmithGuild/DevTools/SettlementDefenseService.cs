@@ -8,6 +8,7 @@ using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
 using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.CampaignSystem.Party.PartyComponents;
+using TaleWorlds.CampaignSystem.Roster;
 using TaleWorlds.CampaignSystem.Settlements;
 using TaleWorlds.Library;
 
@@ -18,6 +19,7 @@ namespace BlacksmithGuild.DevTools
     /// tbg.auto_garrison [troop] - fill every owned town/castle garrison to its full size.
     /// tbg.replenish_cavalry [troop] - fill remaining main-party capacity with cavalry.
     /// tbg.replenish_all [troop] - run both.
+    /// Hotkey: Ctrl+Alt+A (AutoGarrisonOwnedFiefs) fills every owned garrison.
     /// Automatic fills run after reload and after a player conquest, but only on a safe
     /// console surface after at least 3000 ms of operator input idle.
     /// Default troop is Khuzait Khan's Guard (khuzait_khans_guard).
@@ -25,6 +27,7 @@ namespace BlacksmithGuild.DevTools
     public static class SettlementDefenseService
     {
         public const string AutoGarrisonConsoleCommand = "tbg.auto_garrison";
+        public const string AutoGarrisonHotkeyCommand = "AutoGarrisonOwnedFiefs";
         public const string ReplenishCavalryConsoleCommand = "tbg.replenish_cavalry";
         public const string ReplenishAllConsoleCommand = "tbg.replenish_all";
         public const string ResultFileName = "BlacksmithGuild_SettlementDefense.json";
@@ -92,6 +95,18 @@ namespace BlacksmithGuild.DevTools
             }
 
             return TryRun(action, JoinQuery(arguments), source, emitReceipt: true, recordStatus: true, out detail);
+        }
+
+        public static DevCommandResult AutoGarrisonOwnedFiefs()
+        {
+            var ok = TryRun(
+                DefenseAction.Garrison,
+                DefaultTroop,
+                "hotkey.auto_garrison",
+                emitReceipt: true,
+                recordStatus: true,
+                out _);
+            return ok ? DevCommandResult.Success : DevCommandResult.Failed;
         }
 
         public static void OnDailyTick()
@@ -487,9 +502,29 @@ namespace BlacksmithGuild.DevTools
                         continue;
                     }
 
+                    // The real cap is the int PartySizeLimit on the garrison party. The size
+                    // model returns a float; Ceiling rounds it one above the cap, so vanilla
+                    // desertion removes that extra troop every day. Use the real limit (or
+                    // Floor of the model value as a fallback) and trim any existing excess.
+                    var realLimit = 0;
+                    try
+                    {
+                        if (garrisonParty.Party != null)
+                        {
+                            realLimit = garrisonParty.Party.PartySizeLimit;
+                        }
+                    }
+                    catch
+                    {
+                        realLimit = 0;
+                    }
+
+                    var modelLimit = model.CalculateGarrisonPartySizeLimit(settlement, false).ResultNumber;
                     entry.Target = Math.Max(
                         0,
-                        (int)Math.Ceiling(model.CalculateGarrisonPartySizeLimit(settlement, false).ResultNumber));
+                        realLimit > 0
+                            ? realLimit
+                            : (int)Math.Floor(Math.Max(0d, modelLimit)));
                     if (entry.Target <= 0)
                     {
                         entry.Status = "Failed";
@@ -500,6 +535,29 @@ namespace BlacksmithGuild.DevTools
                     }
 
                     entry.Before = roster.TotalManCount;
+                    if (entry.Before > entry.Target)
+                    {
+                        var excess = entry.Before - entry.Target;
+                        var removed = TrimGarrisonRoster(roster, excess);
+                        entry.After = roster.TotalManCount;
+                        if (entry.After != entry.Target)
+                        {
+                            entry.Status = "Failed";
+                            entry.Detail = $"roster trim mismatch: before={entry.Before}, after={entry.After}, target={entry.Target}";
+                            report.Failures.Add($"{entry.Name}: {entry.Detail}");
+                        }
+                        else
+                        {
+                            entry.Status = "Ok";
+                            entry.Trimmed = removed;
+                            entry.Detail = $"trimmed {removed} extra troop(s) over the real garrison limit";
+                            report.GarrisonTrimmed += removed;
+                        }
+
+                        report.Settlements.Add(entry);
+                        continue;
+                    }
+
                     var deficit = entry.Target - entry.Before;
                     if (deficit <= 0)
                     {
@@ -533,6 +591,26 @@ namespace BlacksmithGuild.DevTools
 
                 report.Settlements.Add(entry);
             }
+        }
+
+        private static int TrimGarrisonRoster(TroopRoster roster, int excess)
+        {
+            var removed = 0;
+            for (var i = roster.Count - 1; i >= 0 && removed < excess; i--)
+            {
+                var element = roster.GetElementCopyAtIndex(i);
+                var character = element.Character;
+                if (character == null || element.Number <= 0)
+                {
+                    continue;
+                }
+
+                var take = Math.Min(element.Number, excess - removed);
+                roster.AddToCounts(character, -take);
+                removed += take;
+            }
+
+            return removed;
         }
 
         private static MobileParty EnsureGarrisonParty(Settlement settlement, out string note, out string error)
@@ -710,6 +788,10 @@ namespace BlacksmithGuild.DevTools
 
                     parts.Add(
                         $"Auto-garrison added {report.GarrisonAdded} {report.TroopName} across {touched} of {report.Settlements.Count} owned fief(s)");
+                    if (report.GarrisonTrimmed > 0)
+                    {
+                        parts.Add($"trimmed {report.GarrisonTrimmed} extra troop(s) over the real garrison limit");
+                    }
                 }
             }
 
@@ -743,10 +825,10 @@ namespace BlacksmithGuild.DevTools
             {
                 foreach (var entry in report.Settlements)
                 {
-                    if (entry.Added > 0 || entry.Status != "Ok")
+                    if (entry.Added > 0 || entry.Trimmed > 0 || entry.Status != "Ok")
                     {
                         lines.Add(
-                            $"{entry.Name} ({entry.Id}): garrison {entry.Before} -> {entry.After} (+{entry.Added}), militia {entry.Militia}, target {entry.Target}");
+                            $"{entry.Name} ({entry.Id}): garrison {entry.Before} -> {entry.After} (+{entry.Added}{(entry.Trimmed > 0 ? ", -" + entry.Trimmed : string.Empty)}), militia {entry.Militia}, target {entry.Target}");
                     }
                 }
             }
@@ -796,6 +878,7 @@ namespace BlacksmithGuild.DevTools
                 builder.AppendLine($"  \"troopId\": {FormatNullable(report.TroopId)},");
                 builder.AppendLine($"  \"troopName\": {FormatNullable(report.TroopName)},");
                 builder.AppendLine($"  \"garrisonAdded\": {report.GarrisonAdded},");
+                builder.AppendLine($"  \"garrisonTrimmed\": {report.GarrisonTrimmed},");
                 builder.AppendLine($"  \"cavalryAdded\": {report.CavalryAdded},");
                 builder.AppendLine($"  \"partyBefore\": {report.PartyBefore},");
                 builder.AppendLine($"  \"partyAfter\": {report.PartyAfter},");
@@ -812,6 +895,7 @@ namespace BlacksmithGuild.DevTools
                     builder.AppendLine($"      \"garrisonBefore\": {entry.Before},");
                     builder.AppendLine($"      \"garrisonAfter\": {entry.After},");
                     builder.AppendLine($"      \"added\": {entry.Added},");
+                    builder.AppendLine($"      \"trimmed\": {entry.Trimmed},");
                     builder.AppendLine($"      \"status\": \"{Escape(entry.Status ?? string.Empty)}\",");
                     builder.AppendLine($"      \"detail\": \"{Escape(entry.Detail ?? string.Empty)}\"");
                     builder.Append(i < report.Settlements.Count - 1 ? "    }," : "    }");
@@ -932,6 +1016,7 @@ namespace BlacksmithGuild.DevTools
             public string TroopId;
             public string TroopName;
             public int GarrisonAdded;
+            public int GarrisonTrimmed;
             public int CavalryAdded;
             public int PartyBefore;
             public int PartyAfter;
@@ -952,6 +1037,7 @@ namespace BlacksmithGuild.DevTools
             public int Before;
             public int After;
             public int Added;
+            public int Trimmed;
             public string Status;
             public string Detail;
         }

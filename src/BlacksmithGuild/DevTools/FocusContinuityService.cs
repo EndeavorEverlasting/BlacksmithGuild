@@ -106,6 +106,7 @@ namespace BlacksmithGuild.DevTools
                 }
 
                 ApplyIfNeeded(force: true);
+                DisplayCoexistenceService.OnLifecycle(phase);
             }
             catch (Exception ex)
             {

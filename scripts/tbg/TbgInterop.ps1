@@ -9,7 +9,7 @@ $script:TbgInteropIdleMs = 3000
 $script:TbgInteropFreshMs = 500
 $script:TbgInteropConfirmMs = 200
 
-$script:TbgInteropYieldDispositions = @('WAIT_FOR_3000MS_IDLE', 'YIELD_OPERATOR_INPUT', 'YIELD_OR_RECHECK', 'PAUSED_WAITING_IDLE', 'YIELD_OPERATOR_IN_PROGRESS', 'YIELD_OPERATOR_DIALOGUE_ACTIVE')
+$script:TbgInteropYieldDispositions = @('WAIT_FOR_3000MS_IDLE', 'YIELD_OPERATOR_INPUT', 'YIELD_OR_RECHECK', 'PAUSED_WAITING_IDLE', 'YIELD_OPERATOR_IN_PROGRESS', 'YIELD_OPERATOR_DIALOGUE_ACTIVE', 'YIELD_BATTLE_MUST_COMPLETE')
 $script:TbgInteropHoldDispositions = @(
     'HOLD_OPERATOR_STOP', 'HOLD_SESSION_UNAVAILABLE', 'HOLD_SESSION_CHANGED', 'HOLD_WORK_OR_AUTHORITY',
     'HOLD_STALE_OR_INVALID_PROBE', 'HOLD_SCOPE_OR_SESSION', 'HOLD_UNOBSERVED', 'HOLD_PRIOR_EPOCH_INVALID',
@@ -24,7 +24,8 @@ $script:TbgInteropHoldDispositions = @(
     'HOLD_RGL_CONSOLE_NOT_TBG_ROUTED', 'HOLD_RGL_OVERLAY_LEFT_OPEN', 'HOLD_RGL_OVERLAY_NOT_USER_FACING',
     'HOLD_GAME_CONTEXT_REQUIRED', 'HOLD_GAME_CONTEXT_UNKNOWN', 'HOLD_UI_AFFORDANCE_REQUIRED',
     'HOLD_UI_CONTROL_STATE_UNKNOWN', 'HOLD_UI_CONTROL_DISABLED', 'HOLD_OPERATOR_DIALOGUE_ACTION_DENIED',
-    'HOLD_UNKNOWN_CONTRACT_OR_CONTEXT', 'HOLD_SAVE_NOT_VERIFIED', 'HOLD_RELOAD_SAVE_REQUIRED', 'HOLD_CLOSE_NOT_CONFIRMED', 'HOLD_OPERATOR_IN_PROGRESS'
+    'HOLD_UNKNOWN_CONTRACT_OR_CONTEXT', 'HOLD_SAVE_NOT_VERIFIED', 'HOLD_RELOAD_SAVE_REQUIRED', 'HOLD_CLOSE_NOT_CONFIRMED', 'HOLD_OPERATOR_IN_PROGRESS',
+    'HOLD_NEW_SAVE_REQUIRED', 'HOLD_SAVE_OVERWRITE_DENIED'
 )
 
 $script:TbgInteropRepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -75,11 +76,24 @@ $script:TbgInteropLifecycleTable = [ordered]@{
     'closeout-report' = @{ kind = 'closeout'; ownerDoc = 'docs/conventions/interoperability-enforcement.md'; interop = @('parent-objective-continuity') }
 }
 
+# Leftmost-display coexistence rule (all lifecycles). One helper, one placement entry, enforced
+# by every launch lifecycle and by the mod at every lifecycle hook and application tick.
+$script:TbgInteropLeftmostDisplayRule = [ordered]@{
+    schema = 'tbg.leftmost-display-coexistence/v1'
+    appliesAcrossAllLifecycles = $true
+    helper = 'scripts/tbg/TbgBannerlordDisplay.ps1'
+    placementEntry = 'scripts/tbg/Ensure-TbgBannerlordLeftmostScreen.ps1'
+    launchLifecycles = @('Forge.cmd', 'ForgeContinue.cmd', 'ForgeReload.cmd', 'RunCharacterBuildAttach.cmd', 'scripts/launcher-frozen-context-nav.ps1')
+    modService = 'src/BlacksmithGuild/DevTools/DisplayCoexistenceService.cs'
+    reportFile = 'BlacksmithGuild_DisplayCoexistence.json'
+    rule = 'On a multi-display computer Bannerlord lives on the leftmost display while another app or game uses the other display. Placement never activates the game when it is unfocused (SWP_NOZORDER|SWP_NOACTIVATE), never closes or relaunches the game, and is a no-op on a single display.'
+}
+
 # Primitives that affect the shared live game session and therefore require the live
 # operator-idle probe at the single enforcement point (Invoke-InteropGate.cmd).
 $script:TbgInteropGameSessionPrimitives = @(
     'CLICK', 'DOUBLE_CLICK', 'RIGHT_CLICK', 'KEY', 'HOTKEY', 'TYPE', 'PASTE', 'MOVE', 'SCROLL', 'DRAG', 'SEND_KEYS',
-    'RGL_CONSOLE_TRANSPORT', 'SAVE_VERIFIED_CLOSE', 'RELOAD_MODS', 'RESTART_GAME', 'FORGE_STOP_FORCE', 'BLACKSMITHING_LOOP',
+    'RGL_CONSOLE_TRANSPORT', 'SAVE_VERIFIED_CLOSE', 'AUTOMATION_SAVE_CLEAN_CLOSE', 'RELOAD_MODS', 'RESTART_GAME', 'FORGE_STOP_FORCE', 'BLACKSMITHING_LOOP',
     'HIDEOUT_PIN'
 )
 
@@ -378,7 +392,10 @@ function Get-TbgHostEffectDecision {
         [string]$EntryPoint = '',
         [bool]$EmergencyAuthority = $false,
         [bool]$OperatorConfirmed = $false,
-        [bool]$GameRunning = $false
+        [bool]$GameRunning = $false,
+        [bool]$NewSaveOnly = $false,
+        [bool]$OverwriteExistingSave = $false,
+        [bool]$BattleOrMissionActive = $false
     )
     $prim = $Primitive.Trim().ToUpperInvariant()
     $entry = $EntryPoint.Trim()
@@ -433,6 +450,18 @@ function Get-TbgHostEffectDecision {
             if (-not $OperatorIdle) { $decision.state = 'HOLD_OPERATOR_NOT_IDLE'; return $decision }
             if (-not $OperatorSaved) { $decision.state = 'HOLD_RELOAD_SAVE_REQUIRED'; return $decision }
             $decision.state = 'ALLOW_RESTART_LOAD_LATEST_MODS'; $decision.allowed = $true; $decision.exitCode = 0; return $decision
+        }
+        'AUTOMATION_SAVE_CLEAN_CLOSE' {
+            # ForgeReload automation save and clean close. One rule for every lifecycle: the mod
+            # always creates a NEW automation-authored save (TBG_AI_AUTHORED_Reload_*) and never
+            # overwrites an existing save. A battle/mission must complete: while a battle or
+            # mission is active the gate yields and the close waits for the battle to end.
+            if ($entry -ne 'ForgeReload.cmd') { $decision.state = 'HOLD_RESTART_ENTRYPOINT_REQUIRED'; return $decision }
+            if (-not $OperatorIdle) { $decision.state = 'HOLD_OPERATOR_NOT_IDLE'; return $decision }
+            if (-not $NewSaveOnly) { $decision.state = 'HOLD_NEW_SAVE_REQUIRED'; return $decision }
+            if ($OverwriteExistingSave) { $decision.state = 'HOLD_SAVE_OVERWRITE_DENIED'; return $decision }
+            if ($BattleOrMissionActive) { $decision.state = 'YIELD_BATTLE_MUST_COMPLETE'; $decision.exitCode = 0; $decision.battleMustComplete = $true; return $decision }
+            $decision.state = 'ALLOW_AUTOMATION_SAVE_CLEAN_CLOSE'; $decision.allowed = $true; $decision.exitCode = 0; return $decision
         }
         'SAVE_VERIFIED_CLOSE' {
             # Single bounded exception to the close/exit hard-deny, available in every lifecycle
@@ -710,6 +739,33 @@ function Set-TbgInteropField {
     $Object | Add-Member -NotePropertyName $Name -NotePropertyValue $Value -Force
 }
 
+function Test-TbgBannerlordForegroundWindow {
+    # True when the foreground window belongs to Bannerlord (or its hosted launcher window).
+    # False when the operator is in another app or on another screen. Null when unobserved.
+    try {
+        if (-not ('TbgForegroundWindowInterop' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class TbgForegroundWindowInterop
+{
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+}
+'@ -ErrorAction Stop | Out-Null
+        }
+        $hwnd = [TbgForegroundWindowInterop]::GetForegroundWindow()
+        if ($hwnd -eq [IntPtr]::Zero) { return $null }
+        [uint32]$fgPid = 0
+        [void][TbgForegroundWindowInterop]::GetWindowThreadProcessId($hwnd, [ref]$fgPid)
+        if ($fgPid -eq 0) { return $null }
+        $proc = Get-Process -Id ([int]$fgPid) -ErrorAction SilentlyContinue
+        if ($null -eq $proc) { return $null }
+        return ($script:TbgInteropAllowedWindowProcesses -contains [string]$proc.ProcessName)
+    }
+    catch { return $null }
+}
+
 function Get-TbgLiveInteropProbe {
     # Single live enforcement probe: reads the real Windows operator idle time and the
     # current game activity from BlacksmithGuild_Status.json. Read-only; no side effects.
@@ -745,6 +801,28 @@ function Get-TbgLiveInteropProbe {
     $idleObserved = ($null -ne $idleMs)
     $idleReady = ($idleObserved -and [long]$idleMs -ge $script:TbgInteropIdleMs)
     $gameObserved = ($null -ne $activity -and $activity.observed -eq $true)
+    # Cross-screen continuity: when Bannerlord is not the foreground window, the operator is
+    # using another app or playing another game on another screen. The mod's in-game work
+    # (command inbox, blacksmithing loop, save and reload) needs no focused control of the
+    # Bannerlord window, so operator input in another app does not hold it back. Desktop input
+    # primitives still need Bannerlord in the foreground (window admission) and 3000 ms idle.
+    $gameFocused = $null
+    try { $gameFocused = Test-TbgBannerlordForegroundWindow } catch { $gameFocused = $null }
+    $operatorInputOnOtherApp = ($gameFocused -eq $false)
+    $backgroundReady = ($idleReady -or $operatorInputOnOtherApp)
+    # Leftmost-display coexistence: on a multi-display computer the Bannerlord window lives on
+    # the leftmost display while the operator's app or game uses the other display.
+    $leftmostDisplay = $null
+    try {
+        if (-not (Get-Command Test-TbgBannerlordOnLeftmostDisplay -ErrorAction SilentlyContinue)) {
+            $displayScript = Join-Path $PSScriptRoot 'TbgBannerlordDisplay.ps1'
+            if (Test-Path -LiteralPath $displayScript) { . $displayScript }
+        }
+        if (Get-Command Test-TbgBannerlordOnLeftmostDisplay -ErrorAction SilentlyContinue) { $leftmostDisplay = Test-TbgBannerlordOnLeftmostDisplay }
+    }
+    catch { $leftmostDisplay = $null }
+    $leftmostRequired = if ($null -ne $leftmostDisplay) { [bool]$leftmostDisplay.required } else { $null }
+    $gameOnLeftmost = if ($null -ne $leftmostDisplay) { [bool]$leftmostDisplay.onLeftmost } else { $null }
     return [pscustomobject]@{
         schema          = 'tbg.live-interop-probe/v1'
         observed        = ($idleObserved -and $gameObserved)
@@ -752,6 +830,12 @@ function Get-TbgLiveInteropProbe {
         idleMs          = if ($idleObserved) { [long]$idleMs } else { $null }
         idleThresholdMs = $script:TbgInteropIdleMs
         operatorIdle    = $idleReady
+        backgroundOperatorIdle = $backgroundReady
+        rawOperatorInputIdle = $idleReady
+        gameWindowFocused = $gameFocused
+        operatorInputOnOtherApp = $operatorInputOnOtherApp
+        leftmostDisplayRequired = $leftmostRequired
+        gameWindowOnLeftmostDisplay = $gameOnLeftmost
         activity        = if ($null -ne $activity) { [string]$activity.activity } else { 'UNKNOWN' }
         gameObserved    = $gameObserved
         gameContext     = $activity
@@ -802,7 +886,17 @@ function Get-TbgInteropGateDecision {
             $probeActivity = [string](Get-TbgInteropField $probe 'activity')
             $probeGameContext = Get-TbgInteropField $probe 'gameContext'
         }
-        $probeOperatorIdle = ($probeIdleObserved -and $probeIdleMs -ge $script:TbgInteropIdleMs)
+        $probeRealIdle = ($probeIdleObserved -and $probeIdleMs -ge $script:TbgInteropIdleMs)
+        $probeOperatorIdle = $probeRealIdle
+        $probeGameFocused = if ($null -ne $probe) { Get-TbgInteropField $probe 'gameWindowFocused' } else { $null }
+        $probeInputOnOtherApp = ($probeGameFocused -eq $false)
+        # Focus-priority continuity (operator first): when Bannerlord is not the foreground window,
+        # the operator is clicking, typing, dictating, or playing on the other screen. That is not
+        # a fight for focus with Bannerlord, so operator input on the other screen never interrupts
+        # the lifecycle on Bannerlord's screen: background work, save, close, reload, restart and
+        # force stop all continue. The 3000 ms real-idle gate applies only while Bannerlord is the
+        # foreground window (the operator is in the game) or when the probe cannot tell.
+        if ($probeInputOnOtherApp) { $probeOperatorIdle = $true }
         $extra['liveProbe'] = [ordered]@{
             enforced        = $true
             observed        = (($null -ne $probe) -and ((Get-TbgInteropField $probe 'observed') -eq $true))
@@ -810,6 +904,11 @@ function Get-TbgInteropGateDecision {
             idleMs          = $probeIdleMs
             idleThresholdMs = $script:TbgInteropIdleMs
             operatorIdle    = $probeOperatorIdle
+            operatorRealIdle = $probeRealIdle
+            gameWindowFocused = $probeGameFocused
+            operatorInputOnOtherApp = $probeInputOnOtherApp
+            leftmostDisplayRequired = if ($null -ne $probe) { Get-TbgInteropField $probe 'leftmostDisplayRequired' } else { $null }
+            gameWindowOnLeftmostDisplay = if ($null -ne $probe) { Get-TbgInteropField $probe 'gameWindowOnLeftmostDisplay' } else { $null }
             activity        = $probeActivity
             gameObserved    = $probeGameObserved
             checkedUtc      = if ($null -ne $probe) { [string](Get-TbgInteropField $probe 'checkedUtc') } else { '' }
@@ -865,7 +964,17 @@ function Get-TbgInteropGateDecision {
             return (New-TbgInteropGateDecision $lifecycle $primitive $liveContextDecision.state $contextExit $false @("live game activity: $($liveContextDecision.state)") $extra)
         }
     }
-    $hostDecision = Get-TbgHostEffectDecision -Lifecycle $lifecycle -Primitive $primitive -OperatorSaved $saved -OperatorIdle $idle -EntryPoint $entryPoint -EmergencyAuthority $emergency -OperatorConfirmed $operatorConfirmed -GameRunning $gameRunning
+    $newSaveOnly = ((Get-TbgInteropField $Request 'newSaveOnly') -eq $true)
+    $overwriteExistingSave = ((Get-TbgInteropField $Request 'overwriteExistingSave') -eq $true)
+    $battleOrMission = ((Get-TbgInteropField $Request 'battleOrMissionActive') -eq $true)
+    if ($primitive -eq 'AUTOMATION_SAVE_CLEAN_CLOSE' -and $LiveProbe -and $null -ne $liveProbeContext) {
+        $liveActivity = ([string](Get-TbgInteropField $liveProbeContext 'activity')).Trim().ToUpperInvariant()
+        $battleOrMission = $false
+        if ((Get-TbgInteropField $liveProbeContext 'missionActive') -eq $true) { $battleOrMission = $true }
+        if ((Get-TbgInteropField $liveProbeContext 'battleActive') -eq $true) { $battleOrMission = $true }
+        if (@('MISSION', 'BATTLE') -contains $liveActivity) { $battleOrMission = $true }
+    }
+    $hostDecision = Get-TbgHostEffectDecision -Lifecycle $lifecycle -Primitive $primitive -OperatorSaved $saved -OperatorIdle $idle -EntryPoint $entryPoint -EmergencyAuthority $emergency -OperatorConfirmed $operatorConfirmed -GameRunning $gameRunning -NewSaveOnly $newSaveOnly -OverwriteExistingSave $overwriteExistingSave -BattleOrMissionActive $battleOrMission
     if ($hostDecision.classified) {
         $reasons = @()
         if (-not $hostDecision.allowed) {

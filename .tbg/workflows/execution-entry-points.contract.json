@@ -16,17 +16,26 @@
     "entryPoint": "ForgeReload.cmd",
     "lifecycles": "all",
     "contract": ".tbg/workflows/live-game-computer-use.contract.json",
-    "rule": "The only automated close, available in every lifecycle (restart and autonomous play): ForgeReload.cmd requires 3000 ms of operator idle and a safe screen, verifies a save stable on disk (fresh operator save or mod auto-save TBG_AI_AUTHORED_Reload_*), then closes cleanly (mod Utilities.QuitGame or verified-save window close WM_CLOSE); no human authorization file and no goal-set gate; never Alt+F4 or a process kill; holds HOLD_CLOSE_NOT_CONFIRMED if exit is unconfirmed."
+    "rule": "The only automated close, available in every lifecycle (restart and autonomous play): ForgeReload.cmd requires 3000 ms of operator idle and a safe screen, waits for and verifies the operator's own fresh save stable on disk (never TBG_AI_AUTHORED_*; the mod never auto-saves or quits for the close), writes BlacksmithGuild_ResumeSave.json so the relaunched game resumes that save instead of the dev save, then closes cleanly (verified-save window close WM_CLOSE); no human authorization file and no goal-set gate; never Alt+F4 or a process kill; holds HOLD_CLOSE_NOT_CONFIRMED if exit is unconfirmed."
   },
   "allowedComputerUse": [
     "computer use inside an existing game, across all life cycles, when the goal set or task workflow grants it"
   ],
   "restartGate": {
-    "holdStates": ["HOLD_OPERATOR_NOT_IDLE", "HOLD_OPERATOR_IN_PROGRESS", "HOLD_GAME_CONTEXT_REQUIRED", "HOLD_RELOAD_SAVE_REQUIRED"],
+    "holdStates": [
+      "HOLD_OPERATOR_NOT_IDLE",
+      "HOLD_OPERATOR_IN_PROGRESS",
+      "HOLD_GAME_CONTEXT_REQUIRED",
+      "HOLD_RELOAD_SAVE_REQUIRED"
+    ],
     "requiresAll": true,
     "noHumanAuthorizationFile": true,
     "noGoalSetGate": true,
-    "preconditions": ["operator input is idle for 3000 ms", "game status is a safe activity", "a save is verified on disk (fresh operator save or mod auto-save TBG_AI_AUTHORED_Reload_*)"]
+    "preconditions": [
+      "operator input is idle for 3000 ms",
+      "game status is a safe activity",
+      "the operator's own fresh save is verified on disk (never TBG_AI_AUTHORED_*)"
+    ]
   },
   "entryPoints": [
     {
@@ -74,7 +83,14 @@
       "id": "smithing-entry",
       "command": "Smithing.cmd",
       "script": "scripts/tbg/Invoke-TbgSmithing.ps1",
-      "actions": ["start", "abort", "status", "plan", "run", "measure"],
+      "actions": [
+        "start",
+        "abort",
+        "status",
+        "plan",
+        "run",
+        "measure"
+      ],
       "gate": "Invoke-InteropGate.cmd",
       "lifecycle": "blacksmithing-stamina",
       "primitive": "BLACKSMITHING_LOOP",
@@ -134,6 +150,19 @@
     "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgExecutionEntryPoints.ps1",
     "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgLiveGameComputerUse.ps1"
   ],
-  "exitCodes": { "0": "all checks pass", "1": "at least one check failed" },
-  "proofBoundary": "This contract governs how agents operate a live session. It grants no gameplay, save, or certification authority by itself."
+  "exitCodes": {
+    "0": "all checks pass",
+    "1": "at least one check failed"
+  },
+  "proofBoundary": "This contract governs how agents operate a live session. It grants no gameplay, save, or certification authority by itself.",
+  "automationSaveCleanClose": {
+    "primitive": "AUTOMATION_SAVE_CLEAN_CLOSE",
+    "entryPoint": "ForgeReload.cmd",
+    "saveAuthorshipPrefix": "TBG_AI_AUTHORED_Reload_",
+    "newSaveOnly": true,
+    "overwriteExistingSaveAllowed": false,
+    "battleMustComplete": true,
+    "yieldState": "YIELD_BATTLE_MUST_COMPLETE",
+    "rule": "ForgeReload.cmd asks the mod for a NEW automation-authored save (TBG_AI_AUTHORED_Reload_*) and a clean engine quit through the centralized interop gate. A battle or mission must complete first; nothing is saved or closed during a battle and the close never fires by itself when the battle ends. The mod never overwrites an existing save."
+  }
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.RegularExpressions;
 using BlacksmithGuild.DevTools;
 using BlacksmithGuild.DevTools.AutoCharacterBuild;
 using BlacksmithGuild.DevTools.Reporting;
@@ -43,6 +44,8 @@ namespace BlacksmithGuild.Trainer
                 campaignStarter.AddModel(new TrainerFoodConsumptionModel());
                 campaignStarter.AddModel(new TrainerPartySizeLimitModel());
                 campaignStarter.AddModel(new TrainerInventoryCapacityModel());
+                campaignStarter.AddModel(new TrainerPregnancyModel());
+                PregnancyMultiBirthPatch.TryApply();
                 _modelsRegistered = true;
                 _initialized = false;
                 DebugLogger.Test("[TBG TRAINER] Registered trainer campaign models.", showInGame: false);
@@ -71,7 +74,7 @@ namespace BlacksmithGuild.Trainer
                     _initialized = true;
                     DebugLogger.Test(
                         $"[TBG TRAINER] config loaded: found={_config.FoundFile}, enabled={_config.Enabled}, " +
-                        $"maxSkill={_config.MaxSkillLevel}, food={_config.FoodConsumptionMultiplier}, partyBonus={_config.PartySizeBonus}.",
+                        $"maxSkill={_config.MaxSkillLevel}, food={_config.FoodConsumptionMultiplier}, pregnancyChance={_config.PregnancyChanceMultiplier}, multipleBirth={_config.MultipleBirthCount}, partyBonus={_config.PartySizeBonus}.",
                         showInGame: false);
                 }
 
@@ -142,6 +145,8 @@ namespace BlacksmithGuild.Trainer
                 ApplyPerks(targetHero, heroLabel, linePrefix, ref failures);
             }
 
+            ApplyImmediateBirth(ref failures);
+
             if (failures > 0)
             {
                 DebugLogger.Test($"FAIL - trainer levers applied with {failures} failure(s).");
@@ -155,11 +160,18 @@ namespace BlacksmithGuild.Trainer
                 $"PASS - trainer levers applied: maxAttribute={_config.MaxAttribute}, maxFocus={_config.MaxFocusPerSkill}, " +
                 $"maxSkill={_config.MaxSkillLevel}, learningRate={_config.LearningRateMultiplier}, " +
                 $"foodConsumption={_config.FoodConsumptionMultiplier}, partySizeBonus={_config.PartySizeBonus}, " +
-                $"inventoryBonus={_config.InventoryCapacityBonus}, renownTarget={_config.RenownTarget}, clanTier={_config.ClanTier}, " +
+                $"inventoryBonus={_config.InventoryCapacityBonus}, pregnancyChance={_config.PregnancyChanceMultiplier}, " +
+                $"multipleBirth={_config.MultipleBirthCount}, deliverBirthNow={_config.DeliverBirthNow}, autoBirth={_config.AutoBirth}, " +
+                $"renownTarget={_config.RenownTarget}, clanTier={_config.ClanTier}, " +
                 $"includeCompanions={_config.IncludeCompanions}, targets={targets.Count}.");
             if (_modelsRegistered)
             {
                 _receiptLines.Add($"Models: maxAttribute={_config.MaxAttribute}, maxFocus={_config.MaxFocusPerSkill}, maxSkill={_config.MaxSkillLevel}, learning={_config.LearningRateMultiplier}, food={_config.FoodConsumptionMultiplier}, party=+{_config.PartySizeBonus}, inventory=+{_config.InventoryCapacityBonus}");
+                if (Math.Abs(_config.PregnancyChanceMultiplier - 1f) >= 0.0001f || _config.MultipleBirthCount > 0)
+                {
+                    var birthSummary = _config.MultipleBirthCount > 0 ? _config.MultipleBirthCount.ToString() : "vanilla";
+                    _receiptLines.Add($"Pregnancy: chance x{_config.PregnancyChanceMultiplier}, children per birth={birthSummary}");
+                }
             }
             if (targets.Count > 1)
             {
@@ -178,6 +190,63 @@ namespace BlacksmithGuild.Trainer
             }
 
             NativeConsoleReceipt.EmitCert("TRAINER LEVERS", ApplyCommand, _receiptLines, passed);
+        }
+
+        public static void DisarmAutoBirth()
+        {
+            try
+            {
+                _config?.DisableAutoBirth();
+                if (File.Exists(ConfigPath))
+                {
+                    var raw = File.ReadAllText(ConfigPath);
+                    var updated = Regex.Replace(raw, "(\"autoBirth\"\\s*:\\s*)true", "${1}false", RegexOptions.IgnoreCase);
+                    if (!string.Equals(raw, updated, StringComparison.Ordinal))
+                    {
+                        File.WriteAllText(ConfigPath, updated);
+                    }
+                }
+
+                DebugLogger.Test("[TBG TRAINER] AutoBirth disarmed after daily delivery.", showInGame: false);
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test($"[TBG TRAINER] AutoBirth disarm failed: {ex.Message}", showInGame: false);
+            }
+        }
+
+        private static void ApplyImmediateBirth(ref int failures)
+        {
+            if (!_config.DeliverBirthNow)
+            {
+                if (_config.AutoBirth)
+                {
+                    var count = _config.MultipleBirthCount > 0 ? _config.MultipleBirthCount : 1;
+                    _receiptLines.Add($"AutoBirth armed: next daily tick delivers once ({count} child(ren)) then disarms");
+                }
+
+                return;
+            }
+
+            try
+            {
+                if (PregnancyMultiBirthPatch.TryDeliverNow(out var detail))
+                {
+                    DebugLogger.Test($"Trainer immediate birth: {detail} (requested={_config.MultipleBirthCount}).");
+                    _receiptLines.Add($"Immediate birth: {detail}");
+                }
+                else
+                {
+                    failures++;
+                    DebugLogger.Test($"FAIL - trainer immediate birth: {detail}");
+                    _receiptLines.Add($"Immediate birth failed: {detail}");
+                }
+            }
+            catch (Exception ex)
+            {
+                failures++;
+                DebugLogger.Test($"FAIL - trainer immediate birth failed: {ex.Message}");
+            }
         }
 
         private static void ApplyClanTier(ref int failures)
@@ -410,6 +479,7 @@ namespace BlacksmithGuild.Trainer
                     $"Trainer config enabled={_config.Enabled}, modelsRegistered={_modelsRegistered}, maxAttribute={_config.MaxAttribute}, " +
                     $"maxFocusPerSkill={_config.MaxFocusPerSkill}, maxSkillLevel={_config.MaxSkillLevel}, " +
                     $"learningRateMultiplier={_config.LearningRateMultiplier}, foodConsumptionMultiplier={_config.FoodConsumptionMultiplier}, " +
+                    $"pregnancyChanceMultiplier={_config.PregnancyChanceMultiplier}, multipleBirthCount={_config.MultipleBirthCount}, " +
                     $"partySizeBonus={_config.PartySizeBonus}, inventoryCapacityBonus={_config.InventoryCapacityBonus}, " +
                     $"unlockAllPerks={_config.UnlockAllPerks}, gold={_config.Gold}, " +
                     $"addAttributePoints={_config.AddAttributePoints}, addFocusPoints={_config.AddFocusPoints}, " +

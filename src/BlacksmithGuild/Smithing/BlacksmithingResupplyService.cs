@@ -13,8 +13,12 @@ namespace BlacksmithGuild.Smithing
 {
     /// <summary>
     /// Buys weapons in a town so the blacksmithing loop can keep smelting when the party
-    /// runs out of smeltable loot weapons. The most expensive affordable weapons are bought
-    /// first because higher-value weapons unlock the most parts and give the most materials.
+    /// runs out of smeltable loot weapons. It buys every smeltable weapon type the game
+    /// offers, including daggers, javelins and the ranged/thrown column (Thrown), and every
+    /// tier up to SmithingSmeltMaxWeaponTier (5 = all tiers). Weapons whose template matches
+    /// the active research focus come first, then the most expensive affordable weapons,
+    /// because the research type raises part-unlock likelihood and higher-value weapons
+    /// unlock the most parts and give the most materials.
     /// </summary>
     public static class BlacksmithingResupplyService
     {
@@ -22,6 +26,8 @@ namespace BlacksmithGuild.Smithing
         {
             public string ItemId { get; set; }
             public string ItemName { get; set; }
+            public string TemplateId { get; set; }
+            public string ItemType { get; set; }
             public int Tier { get; set; }
             public int Value { get; set; }
             public int Price { get; set; }
@@ -35,6 +41,18 @@ namespace BlacksmithGuild.Smithing
             var roster = settlement?.ItemRoster;
             var party = MobileParty.MainParty;
             if (roster == null || party == null || settlement.Town == null)
+            {
+                return offers;
+            }
+
+            // Hostile towns (faction at war with the player) have no town trade options.
+            if (HostileSettlementGuard.IsHostileToPlayer(settlement))
+            {
+                return offers;
+            }
+
+            // A besieged town opens the join_siege_event event menu, not the town menu.
+            if (TownTargetGuard.IsBesieged(settlement))
             {
                 return offers;
             }
@@ -78,6 +96,8 @@ namespace BlacksmithGuild.Smithing
                     {
                         ItemId = item.StringId,
                         ItemName = item.Name?.ToString() ?? item.StringId,
+                        TemplateId = ReadTemplateId(item),
+                        ItemType = item.ItemType.ToString(),
                         Tier = tier,
                         Value = ReadValue(item),
                         Price = price,
@@ -90,8 +110,11 @@ namespace BlacksmithGuild.Smithing
                 }
             }
 
+            var focusTemplateId = ReadResearchFocusTemplateId();
             return offers
-                .OrderByDescending(offer => offer.Price)
+                .OrderByDescending(offer => focusTemplateId != null
+                    && string.Equals(offer.TemplateId, focusTemplateId, StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(offer => offer.Price)
                 .ThenByDescending(offer => offer.Tier)
                 .ThenByDescending(offer => offer.Value)
                 .ThenBy(offer => offer.ItemName, StringComparer.OrdinalIgnoreCase)
@@ -210,6 +233,30 @@ namespace BlacksmithGuild.Smithing
             }
 
             return Math.Max(0, hero.Gold - Math.Max(0, policy.ResupplyGoldFloor));
+        }
+
+        private static string ReadResearchFocusTemplateId()
+        {
+            try
+            {
+                return BlacksmithGuild.Forge.CraftingOrderService.GetResearchFocusTemplateId();
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static string ReadTemplateId(ItemObject item)
+        {
+            try
+            {
+                return item?.WeaponDesign?.Template?.StringId;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         private static int ReadBuyPrice(Settlement settlement, ItemObject item, MobileParty party)

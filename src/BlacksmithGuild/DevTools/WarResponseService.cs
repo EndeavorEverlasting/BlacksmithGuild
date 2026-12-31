@@ -1,0 +1,590 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using BlacksmithGuild.DevTools.Reporting;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.MapEvents;
+using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Settlements;
+using TaleWorlds.Library;
+
+namespace BlacksmithGuild.DevTools
+{
+    /// <summary>
+    /// Autonomous war-response life cycle (deterministic, code only):
+    /// - Detects enemy sieges of owned towns/castles (Settlement.IsUnderSiege / SiegeEvent)
+    ///   and raids of owned villages (MapEvent.IsRaid at the village).
+    /// - When the operator is not playing (3000 ms idle gate while Bannerlord is foreground),
+    ///   moves the main party to the threatened settlement (teleport, auto-travel fallback),
+    ///   then uses the native menu options: defender side ("Break in to help the defenders")
+    ///   in join_siege_event for an owned siege, or the encounter attack option for raiders.
+    /// - The battle itself is handled by BattleOrderService (arrangement + advance orders).
+    /// Toggle: tbg.war_response on|off|toggle|status (native console), or DevToolsConfig.
+    /// </summary>
+    public static class WarResponseService
+    {
+        public const string NativeConsoleToggleCommand = "tbg.war_response";
+        public const string ResultFileName = "BlacksmithGuild_WarResponse.json";
+
+        private const int IdleThresholdMs = 3000;
+        private const int TickIntervalMs = 1000;
+        private const int AttemptIntervalMs = 1200;
+        private const int TravelTimeoutMs = 30000;
+
+        private static DateTime _lastTickUtc = DateTime.MinValue;
+        private static Settlement _target;
+        private static string _targetType;
+        private static string _phase = "idle";
+        private static bool _teleportIssued;
+        private static DateTime _travelStartedUtc = DateTime.MinValue;
+        private static DateTime _lastAttemptUtc = DateTime.MinValue;
+        private static string _detail = "idle";
+        private static readonly List<string> _events = new List<string>();
+        private static readonly List<string> _lastThreats = new List<string>();
+
+        public static bool Enabled => DevToolsConfig.WarResponseEnabled;
+        public static string Phase => _phase;
+
+        [CommandLineFunctionality.CommandLineArgumentFunction("war_response", "tbg")]
+        public static string WarResponseNativeConsoleCommand(List<string> arguments)
+        {
+            var action = arguments == null || arguments.Count == 0
+                ? "status"
+                : (arguments[0] ?? string.Empty).Trim().ToLowerInvariant();
+            if (action.Length == 0)
+            {
+                action = "status";
+            }
+
+            if (action == "on" || action == "start" || action == "1")
+            {
+                DevToolsConfig.WarResponseEnabled = true;
+                Record("on");
+                return "tbg.war_response: on (owned sieges and village raids are handled)";
+            }
+
+            if (action == "off" || action == "stop" || action == "0")
+            {
+                DevToolsConfig.WarResponseEnabled = false;
+                ResetTarget("off");
+                Record("off");
+                return "tbg.war_response: off";
+            }
+
+            if (action == "toggle")
+            {
+                DevToolsConfig.WarResponseEnabled = !DevToolsConfig.WarResponseEnabled;
+                if (!DevToolsConfig.WarResponseEnabled)
+                {
+                    ResetTarget("toggle_off");
+                }
+
+                Record("toggle");
+                return "tbg.war_response: " + (DevToolsConfig.WarResponseEnabled ? "on" : "off");
+            }
+
+            return "tbg.war_response: " + (DevToolsConfig.WarResponseEnabled ? "on" : "off")
+                + ", phase " + _phase
+                + (TargetName() == null ? string.Empty : ", target " + TargetName())
+                + " (" + _detail + ")";
+        }
+
+        public static void OnRealtimeTick()
+        {
+            var now = DateTime.UtcNow;
+            if ((now - _lastTickUtc).TotalMilliseconds < TickIntervalMs)
+            {
+                return;
+            }
+
+            _lastTickUtc = now;
+
+            try
+            {
+                if (!DevToolsConfig.WarResponseEnabled)
+                {
+                    return;
+                }
+
+                if (Campaign.Current == null || Hero.MainHero == null || MobileParty.MainParty == null)
+                {
+                    return;
+                }
+
+                if (GameSessionState.IsMissionActiveForTrace())
+                {
+                    return;
+                }
+
+                if (MapTransitionGuard.ShouldDeferHeavyCampaignTouch())
+                {
+                    return;
+                }
+
+                if (!OperatorGateOpen(out _))
+                {
+                    return;
+                }
+
+                Tick(now);
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test("[TBG WAR] tick failed: " + ex.Message, showInGame: false);
+            }
+        }
+
+        private static void Tick(DateTime now)
+        {
+            var party = MobileParty.MainParty;
+            var menuId = TownTargetGuard.CurrentMapMenuId();
+
+            if (menuId != null)
+            {
+                if (TownTargetGuard.IsSiegeArrivalMenu(menuId))
+                {
+                    var besiegedOwn = FindOwnBesiegedSettlement();
+                    if (besiegedOwn != null && TownTargetGuard.TryChooseDefenderSide(out var defenderDetail))
+                    {
+                        RecordEvent("joined_siege_defense:" + SafeName(besiegedOwn) + " " + defenderDetail);
+                        ResetTarget("defending " + SafeName(besiegedOwn));
+                        return;
+                    }
+
+                    if (TownTargetGuard.TryDismissSiegeArrivalMenu(out var leaveDetail))
+                    {
+                        RecordEvent("left_siege_arrival_menu: " + leaveDetail);
+                        ResetTarget("left siege arrival menu");
+                        return;
+                    }
+
+                    return;
+                }
+
+                if (_target != null
+                    && string.Equals(_targetType, "raid", StringComparison.OrdinalIgnoreCase)
+                    && menuId.IndexOf("encounter", StringComparison.OrdinalIgnoreCase) >= 0
+                    && BattleStartService.TryStartEncounterAttack(out var attackDetail, out _))
+                {
+                    RecordEvent("attacked_raiders:" + SafeName(_target) + " " + attackDetail);
+                    ResetTarget("attacking raiders at " + SafeName(_target));
+                    return;
+                }
+
+                // Any other map menu belongs to the operator.
+                return;
+            }
+
+            if (_target == null)
+            {
+                var threat = FindThreat();
+                if (threat == null)
+                {
+                    _phase = "idle";
+                    _detail = "no owned settlement under siege or raid";
+                    return;
+                }
+
+                _target = threat.Value.Settlement;
+                _targetType = threat.Value.Type;
+                _phase = "traveling";
+                _teleportIssued = false;
+                _travelStartedUtc = now;
+                _lastAttemptUtc = DateTime.MinValue;
+                _detail = "responding to " + _targetType + " at " + SafeName(_target);
+                RecordEvent("detected:" + _targetType + ":" + SafeName(_target));
+                DebugLogger.Test("[TBG WAR] " + _detail, showInGame: false);
+                InGameNotice.Info(ModDisplay.CompactLine("War Response", _detail + "."));
+                return;
+            }
+
+            if (party.CurrentSettlement == _target)
+            {
+                // Arrived; the game opens the arrival menu on the next tick and the menu
+                // branch above chooses defense or attack.
+                return;
+            }
+
+            if (!StillThreatened(_target, _targetType))
+            {
+                RecordEvent("threat_ended:" + _targetType + ":" + SafeName(_target));
+                ResetTarget("threat ended");
+                return;
+            }
+
+            if ((now - _travelStartedUtc).TotalMilliseconds > TravelTimeoutMs)
+            {
+                RecordEvent("travel_timeout:" + SafeName(_target));
+                ResetTarget("travel to " + SafeName(_target) + " timed out");
+                return;
+            }
+
+            if ((now - _lastAttemptUtc).TotalMilliseconds < AttemptIntervalMs)
+            {
+                return;
+            }
+
+            _lastAttemptUtc = now;
+            if (!_teleportIssued)
+            {
+                string teleportDetail;
+                var teleported = false;
+                try
+                {
+                    teleported = TeleportService.TryTeleportTo(_target.StringId, out teleportDetail);
+                }
+                catch (Exception ex)
+                {
+                    teleportDetail = ex.Message;
+                }
+
+                if (teleported)
+                {
+                    _teleportIssued = true;
+                    _detail = "teleported to " + SafeName(_target) + " gate";
+                    return;
+                }
+            }
+
+            // Gate entry after teleport, or the plain auto-travel fallback.
+            if (AutoTravelService.TryStartTravelToSettlement(_target, "war_response", out var travelDetail, null))
+            {
+                _detail = "traveling to " + SafeName(_target);
+                try
+                {
+                    CampaignClockResumeHelper.EnsureClockRunning("war_response");
+                }
+                catch
+                {
+                }
+            }
+            else
+            {
+                _detail = "travel attempt: " + (travelDetail ?? AutoTravelService.LastFailReason ?? "unknown");
+            }
+        }
+
+        private static void ResetTarget(string detail)
+        {
+            _target = null;
+            _targetType = null;
+            _phase = "idle";
+            _teleportIssued = false;
+            _detail = detail ?? "idle";
+            WriteReport();
+        }
+
+        private static void Record(string action)
+        {
+            _detail = action;
+            WriteReport();
+        }
+
+        private static void RecordEvent(string text)
+        {
+            _events.Add(DateTime.UtcNow.ToString("o") + " " + text);
+            if (_events.Count > 30)
+            {
+                _events.RemoveAt(0);
+            }
+
+            _detail = text;
+            WriteReport();
+        }
+
+        private static bool StillThreatened(Settlement settlement, string type)
+        {
+            if (settlement == null)
+            {
+                return false;
+            }
+
+            if (string.Equals(type, "siege", StringComparison.OrdinalIgnoreCase))
+            {
+                return TownTargetGuard.IsBesieged(settlement);
+            }
+
+            return FindRaidEvent(settlement) != null;
+        }
+
+        private struct ThreatInfo
+        {
+            public Settlement Settlement;
+            public string Type;
+        }
+
+        private static ThreatInfo? FindThreat()
+        {
+            _lastThreats.Clear();
+            ThreatInfo? raid = null;
+            ThreatInfo? siege = null;
+
+            try
+            {
+                foreach (var settlement in Settlement.All)
+                {
+                    if (settlement == null || !IsOwnedByPlayerFaction(settlement))
+                    {
+                        continue;
+                    }
+
+                    if (settlement.IsFortification && TownTargetGuard.IsBesieged(settlement))
+                    {
+                        _lastThreats.Add("siege:" + SafeName(settlement));
+                        if (siege == null)
+                        {
+                            siege = new ThreatInfo { Settlement = settlement, Type = "siege" };
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test("[TBG WAR] siege scan failed: " + ex.Message, showInGame: false);
+            }
+
+            try
+            {
+                foreach (var mapEvent in Campaign.Current.MapEventManager.MapEvents)
+                {
+                    if (mapEvent == null || !mapEvent.IsRaid)
+                    {
+                        continue;
+                    }
+
+                    var village = mapEvent.MapEventSettlement;
+                    if (village == null || !village.IsVillage || !IsOwnedByPlayerFaction(village))
+                    {
+                        continue;
+                    }
+
+                    _lastThreats.Add("raid:" + SafeName(village));
+                    if (raid == null)
+                    {
+                        raid = new ThreatInfo { Settlement = village, Type = "raid" };
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test("[TBG WAR] raid scan failed: " + ex.Message, showInGame: false);
+            }
+
+            // Sieges first: a fief is about to be lost; raids are interrupted next.
+            if (siege != null)
+            {
+                return siege;
+            }
+
+            return raid;
+        }
+
+        private static MapEvent FindRaidEvent(Settlement village)
+        {
+            try
+            {
+                foreach (var mapEvent in Campaign.Current.MapEventManager.MapEvents)
+                {
+                    if (mapEvent != null
+                        && mapEvent.IsRaid
+                        && ReferenceEquals(mapEvent.MapEventSettlement, village))
+                    {
+                        return mapEvent;
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            return null;
+        }
+
+        private static Settlement FindOwnBesiegedSettlement()
+        {
+            try
+            {
+                foreach (var settlement in Settlement.All)
+                {
+                    if (settlement != null
+                        && settlement.IsFortification
+                        && IsOwnedByPlayerFaction(settlement)
+                        && TownTargetGuard.IsBesieged(settlement))
+                    {
+                        return settlement;
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            return null;
+        }
+
+        private static bool IsOwnedByPlayerFaction(Settlement settlement)
+        {
+            try
+            {
+                var playerClan = Hero.MainHero?.Clan;
+                if (playerClan == null || settlement.OwnerClan == null)
+                {
+                    return false;
+                }
+
+                if (ReferenceEquals(settlement.OwnerClan, playerClan))
+                {
+                    return true;
+                }
+
+                var kingdom = playerClan.Kingdom;
+                return kingdom != null && ReferenceEquals(settlement.OwnerClan.Kingdom, kingdom);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static bool OperatorGateOpen(out long idleMs)
+        {
+            idleMs = -1;
+            try
+            {
+                if (!IsGameForeground())
+                {
+                    // Other-app activity never blocks game life cycles.
+                    return true;
+                }
+
+                var info = new LastInputInfo { cbSize = (uint)Marshal.SizeOf(typeof(LastInputInfo)) };
+                if (!GetLastInputInfo(ref info))
+                {
+                    return false;
+                }
+
+                idleMs = (long)((uint)(GetTickCount() - info.dwTime));
+                return idleMs >= IdleThresholdMs;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static bool IsGameForeground()
+        {
+            try
+            {
+                var foreground = GetForegroundWindow();
+                if (foreground == IntPtr.Zero)
+                {
+                    return false;
+                }
+
+                GetWindowThreadProcessId(foreground, out var pid);
+                return pid == (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static string TargetName()
+        {
+            return _target == null ? null : SafeName(_target);
+        }
+
+        private static string SafeName(Settlement settlement)
+        {
+            var name = settlement?.Name?.ToString();
+            return string.IsNullOrWhiteSpace(name) ? settlement?.StringId ?? "(unknown)" : name;
+        }
+
+        private static void WriteReport()
+        {
+            try
+            {
+                var builder = new StringBuilder();
+                builder.AppendLine("{");
+                builder.AppendLine("  \"schema\": \"tbg.war-response/v1\",");
+                builder.AppendLine("  \"enabled\": " + (DevToolsConfig.WarResponseEnabled ? "true" : "false") + ",");
+                builder.AppendLine("  \"phase\": \"" + Escape(_phase) + "\",");
+                builder.AppendLine("  \"targetType\": " + FormatNullable(_targetType) + ",");
+                builder.AppendLine("  \"targetId\": " + FormatNullable(_target?.StringId) + ",");
+                builder.AppendLine("  \"targetName\": " + FormatNullable(TargetName()) + ",");
+                builder.AppendLine("  \"detail\": \"" + Escape(_detail) + "\",");
+                builder.AppendLine("  \"generatedUtc\": \"" + DateTime.UtcNow.ToString("o") + "\",");
+                builder.AppendLine("  \"threats\": [" + FormatList(_lastThreats) + "],");
+                builder.AppendLine("  \"events\": [" + FormatList(_events) + "]");
+                builder.AppendLine("}");
+                File.WriteAllText(
+                    Path.Combine(BasePath.Name, ResultFileName),
+                    builder.ToString(),
+                    new UTF8Encoding(false));
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test("[TBG WAR] write report failed: " + ex.Message, showInGame: false);
+            }
+        }
+
+        private static string FormatList(List<string> items)
+        {
+            if (items == null || items.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            var builder = new StringBuilder();
+            for (var i = 0; i < items.Count; i++)
+            {
+                if (i > 0)
+                {
+                    builder.Append(", ");
+                }
+
+                builder.Append("\"" + Escape(items[i]) + "\"");
+            }
+
+            return builder.ToString();
+        }
+
+        private static string FormatNullable(string value)
+        {
+            return value == null ? "null" : "\"" + Escape(value) + "\"";
+        }
+
+        private static string Escape(string value)
+        {
+            return (value ?? string.Empty)
+                .Replace("\\", "\\\\")
+                .Replace("\"", "\\\"")
+                .Replace("\r", "\\r")
+                .Replace("\n", "\\n")
+                .Replace("\t", "\\t");
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct LastInputInfo
+        {
+            public uint cbSize;
+            public uint dwTime;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetLastInputInfo(ref LastInputInfo plii);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+        [DllImport("kernel32.dll")]
+        private static extern uint GetTickCount();
+    }
+}

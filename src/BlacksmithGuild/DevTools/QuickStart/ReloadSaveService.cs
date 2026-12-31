@@ -8,6 +8,7 @@ using BlacksmithGuild.DevTools.Reporting;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.Core;
 using TaleWorlds.Library;
+using TaleWorlds.MountAndBlade;
 
 namespace BlacksmithGuild.DevTools.QuickStart
 {
@@ -75,12 +76,58 @@ namespace BlacksmithGuild.DevTools.QuickStart
                 return Fail("save_in_progress");
             }
 
-            _activeSaveSlotName = SafeGetActiveSaveSlotName();
+            // A battle/mission must complete, and the close never fires by itself when the
+            // battle ends. While a mission is active, nothing is saved or closed; the
+            // operator or agent must ask again from a non-battle screen.
+            if (IsMissionActive())
+            {
+                return Fail("battle_or_mission_active");
+            }
+
+            _context = context;
+            _source = source;
             _operatorThresholdUtc = TryParseUtc(context?.RequestedUtc);
+            return StartAutomationSave();
+        }
+
+        private static bool IsMissionActive()
+        {
+            try
+            {
+                return GameSessionState.IsMissionActiveForTrace() || Mission.Current != null;
+            }
+            catch
+            {
+                return Mission.Current != null;
+            }
+        }
+
+        private static bool StartAutomationSave()
+        {
+            if (Campaign.Current == null || Campaign.Current.SaveHandler == null)
+            {
+                _saving = false;
+                return Fail("save_handler_unavailable");
+            }
+
+            if (Campaign.Current.SaveHandler.IsSaving)
+            {
+                _saving = false;
+                return Fail("save_in_progress");
+            }
+
+            _activeSaveSlotName = SafeGetActiveSaveSlotName();
 
             // Automation-authored save only (TBG_AI_AUTHORED_Reload_<timestamp>): the reload
-            // close never reuses an operator save and never waits for the operator to save.
-            var targetName = AiReloadSavePrefix + DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
+            // close never reuses an operator save and never overwrites an existing save.
+            var stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
+            var targetName = AiReloadSavePrefix + stamp;
+            var suffix = 1;
+            while (FindExistingSaveFilePath(targetName) != null)
+            {
+                targetName = AiReloadSavePrefix + stamp + "_" + suffix.ToString(CultureInfo.InvariantCulture);
+                suffix++;
+            }
 
             if (!DevSaveResolver.IsAiAuthoredSaveName(targetName))
             {
@@ -100,8 +147,7 @@ namespace BlacksmithGuild.DevTools.QuickStart
                 _saving = true;
                 Campaign.Current.SaveHandler.SaveAs(targetName);
                 GuildLog.Info(
-                    $"[TBG RELOADSAVE] automation-authored save started: '{targetName}' " +
-                    $"missionActive={GameSessionState.IsMissionActiveForTrace()}",
+                    $"[TBG RELOADSAVE] automation-authored save started: '{targetName}'",
                     showInGame: false);
                 return true;
             }

@@ -18,6 +18,7 @@ echo   Grant-TbgTrainer.cmd -AutoGarrison   (fill every owned town/castle garris
 echo   Grant-TbgTrainer.cmd -ReplenishCavalry   (fill remaining main party capacity with Khan's Guard)
 echo   Grant-TbgTrainer.cmd -ReplenishAll   (both at once)
 echo Native console: tbg.auto_garrison | tbg.replenish_cavalry | tbg.replenish_all (after the new build reloads).
+echo In-game hotkey: press Ctrl+Alt+A on the campaign map or in a settlement menu to fill all owned garrisons.
 echo   Grant-TbgTrainer.cmd -AllSkills 500 -UnlockAllPerks -MaxSkillLevel 500 -ViaInbox
 echo   Grant-TbgTrainer.cmd -FoodConsumptionMultiplier 0 -PartySizeBonus 200 -InventoryCapacityBonus 5000 -ViaInbox
 echo   Grant-TbgTrainer.cmd -Attributes Vigor=20,Endurance=20 -ViaInbox

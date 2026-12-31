@@ -13,37 +13,113 @@
     "expectedCommit": "5996f21deda2fd9c0e1d885858b44d046c4e1049"
   },
   "principle": "CAPABILITY_AND_EFFECT_BASED_NOT_OS_DENYLIST",
-  "protectedEffects": ["operator input and focus", "persistent storage and save files", "game process and window lifecycle", "upstream MoonWake checkout"],
+  "protectedEffects": [
+    "operator input and focus",
+    "persistent storage and save files",
+    "game process and window lifecycle",
+    "upstream MoonWake checkout"
+  ],
   "routing": [
-    { "operation": "input", "target": "active-desktop", "disposition": "REQUIRES_SCREEN_ADMISSION", "owner": ".tbg/workflows/desktop-window-admission.contract.json" },
-    { "operation": "observe", "target": "agent-output", "disposition": "EVIDENCE_ONLY", "owner": ".tbg/workflows/host-effect-boundary.contract.json" },
-    { "operation": "launch", "target": "game-session", "disposition": "REQUIRES_REGISTERED_ENTRYPOINT", "owner": ".tbg/workflows/execution-entry-points.contract.json" },
-    { "operation": "input", "target": "active-desktop", "disposition": "REQUIRES_SCREEN_ADMISSION", "owner": ".tbg/workflows/desktop-window-admission.contract.json" },
-    { "operation": "close", "target": "game-or-launcher-window", "disposition": "HARD_DENIED_TO_AGENTS", "owner": ".tbg/workflows/desktop-window-admission.contract.json" },
-    { "operation": "stop", "target": "game-session", "disposition": "FORGE_STOP_ENTRYPOINT_ONLY", "owner": "ForgeStop.cmd" },
-    { "operation": "restart", "target": "game-session", "disposition": "REQUIRES_IDLE_SAVE_VERIFIED_CLOSE", "owner": ".tbg/workflows/live-game-computer-use.contract.json" },
-    { "operation": "delete", "target": "save-file", "disposition": "OPERATOR_ONLY", "owner": ".tbg/workflows/host-effect-boundary.contract.json" },
-    { "operation": "read", "target": "upstream-moonwake", "disposition": "READ_ONLY_UPSTREAM", "owner": ".tbg/workflows/moonwake-contract-adapters.contract.json" },
-    { "operation": "commit", "target": "git-mainline", "disposition": "ISOLATED_BACKGROUND", "owner": ".tbg/workflows/implementation-completion-clean-branches.contract.json" }
+    {
+      "operation": "input",
+      "target": "active-desktop",
+      "disposition": "REQUIRES_SCREEN_ADMISSION",
+      "owner": ".tbg/workflows/desktop-window-admission.contract.json"
+    },
+    {
+      "operation": "observe",
+      "target": "agent-output",
+      "disposition": "EVIDENCE_ONLY",
+      "owner": ".tbg/workflows/host-effect-boundary.contract.json"
+    },
+    {
+      "operation": "launch",
+      "target": "game-session",
+      "disposition": "REQUIRES_REGISTERED_ENTRYPOINT",
+      "owner": ".tbg/workflows/execution-entry-points.contract.json"
+    },
+    {
+      "operation": "input",
+      "target": "active-desktop",
+      "disposition": "REQUIRES_SCREEN_ADMISSION",
+      "owner": ".tbg/workflows/desktop-window-admission.contract.json"
+    },
+    {
+      "operation": "close",
+      "target": "game-or-launcher-window",
+      "disposition": "HARD_DENIED_TO_AGENTS",
+      "owner": ".tbg/workflows/desktop-window-admission.contract.json"
+    },
+    {
+      "operation": "stop",
+      "target": "game-session",
+      "disposition": "FORGE_STOP_ENTRYPOINT_ONLY",
+      "owner": "ForgeStop.cmd"
+    },
+    {
+      "operation": "restart",
+      "target": "game-session",
+      "disposition": "REQUIRES_IDLE_SAVE_VERIFIED_CLOSE",
+      "owner": ".tbg/workflows/live-game-computer-use.contract.json"
+    },
+    {
+      "operation": "delete",
+      "target": "save-file",
+      "disposition": "OPERATOR_ONLY",
+      "owner": ".tbg/workflows/host-effect-boundary.contract.json"
+    },
+    {
+      "operation": "read",
+      "target": "upstream-moonwake",
+      "disposition": "READ_ONLY_UPSTREAM",
+      "owner": ".tbg/workflows/moonwake-contract-adapters.contract.json"
+    },
+    {
+      "operation": "commit",
+      "target": "git-mainline",
+      "disposition": "ISOLATED_BACKGROUND",
+      "owner": ".tbg/workflows/implementation-completion-clean-branches.contract.json"
+    }
   ],
   "hardDeniedPrimitives": [
-    "CLOSE_WINDOW", "CLOSE_GAME", "CLOSE_LAUNCHER", "QUIT_GAME", "QUIT_LAUNCHER", "QUIT_BROWSER",
-    "KILL_PROCESS", "ALT_F4", "CLICK_EXIT", "EXIT_GAME", "DELETE_SAVE", "DELETE_FILE",
-    "FORCE_KILL", "TASKKILL", "STOP_PROCESS", "ARCHIVE_CHAT", "DELETE_CHAT"
+    "CLOSE_WINDOW",
+    "CLOSE_GAME",
+    "CLOSE_LAUNCHER",
+    "QUIT_GAME",
+    "QUIT_LAUNCHER",
+    "QUIT_BROWSER",
+    "KILL_PROCESS",
+    "ALT_F4",
+    "CLICK_EXIT",
+    "EXIT_GAME",
+    "DELETE_SAVE",
+    "DELETE_FILE",
+    "FORCE_KILL",
+    "TASKKILL",
+    "STOP_PROCESS",
+    "ARCHIVE_CHAT",
+    "DELETE_CHAT"
   ],
   "hardDeniedDisposition": "HOLD_DESTRUCTIVE_PRIMITIVE_DENIED",
   "hardDeniedRule": "Hard-denied primitives are refused in every lifecycle and every operator state, including when the operator is idle and the goal set authorizes computer use. The single non-hard-denied close path is SAVE_VERIFIED_CLOSE through ForgeReload.cmd in every lifecycle (restart and autonomous play), which may close only after 3000 ms operator idle, a safe screen, and a save verified on disk; Alt+F4, Stop-Process, taskkill, and every listed primitive stay refused.",
-  "saveVerifiedCloseRule": "SAVE_VERIFIED_CLOSE is allowed in every lifecycle with entry ForgeReload.cmd when the operator is idle for at least 3000 ms, the game is on a safe screen, and a save is verified on disk: a fresh operator save, or the mod auto-save PrepareReloadCloseNow saves TBG_AI_AUTHORED_Reload_<time>, verifies it, and native clean-quits via Utilities.QuitGame(). There is no human authorization file and no goal-set gate. An older build falls back to the newest stable save on disk (operator or TBG_AI_AUTHORED_) and a verified-save window close (WM_CLOSE). Never Alt+F4, Stop-Process, taskkill, or FORCE_KILL; unconfirmed exit holds with HOLD_CLOSE_NOT_CONFIRMED. Battle, mission, dialogue, trade, crafting, inventory, or unknown status yields with HOLD_OPERATOR_IN_PROGRESS or HOLD_GAME_CONTEXT_REQUIRED.",
-  "registeredLaunchEntries": ["Forge.cmd", "ForgeContinue.cmd", "RunCharacterBuildAttach.cmd"],
+  "saveVerifiedCloseRule": "SAVE_VERIFIED_CLOSE and AUTOMATION_SAVE_CLEAN_CLOSE are allowed in every lifecycle with entry ForgeReload.cmd. For the automation save close the mod (PrepareReloadCloseNow) creates a NEW automation-authored save (TBG_AI_AUTHORED_Reload_*) and never overwrites an existing save; a battle or mission must complete (the gate yields YIELD_BATTLE_MUST_COMPLETE while a battle or mission is active: nothing is saved or closed, the close never fires by itself when the battle ends, and a new ForgeReload from the campaign map is required). The save is verified on disk before ForgeReload writes BlacksmithGuild_ResumeSave.json, and the mod quits cleanly through the engine. Never Alt+F4, Stop-Process, taskkill, or FORCE_KILL. There is no human authorization file and no goal-set gate.",
+  "registeredLaunchEntries": [
+    "Forge.cmd",
+    "ForgeContinue.cmd",
+    "RunCharacterBuildAttach.cmd"
+  ],
   "stopEntryPoint": "ForgeStop.cmd",
   "forceStopEntryPoint": "ForgeStop.cmd force",
   "forceStopRule": "FORGE_STOP_FORCE is human-only emergency authority: interactive console, 3000 ms operator input idle, explicit emergency authority, and typed confirmation. Noninteractive/agent attempts return HOLD_OPERATOR_CONFIRMATION_REQUIRED or HOLD_OPERATOR_NOT_IDLE. Soft ForgeStop never closes the game.",
-  "saveBeforeCloseRule": "Save before any close: a fresh operator save, or the mod auto-save PrepareReloadCloseNow saves TBG_AI_AUTHORED_Reload_<time> and verifies it before the clean quit. Every save authored by AI, scripts, or automation uses the prefix TBG_AI_AUTHORED_; human saves are never renamed or overwritten.",
+  "saveBeforeCloseRule": "Save before any close: the operator's own fresh save on disk, written before the close starts. ForgeReload never asks the mod to auto-save and never quits the game itself. Every save authored by AI, scripts, or automation uses the prefix TBG_AI_AUTHORED_; human saves are never renamed or overwritten.",
   "restartRule": "RESTART_GAME and RELOAD_MODS return HOLD_OPERATOR_NOT_IDLE when the operator is active and HOLD_RELOAD_SAVE_REQUIRED when no save is verified; when the operator is idle for 3000 ms and the save is verified they allow ALLOW_RESTART_LOAD_LATEST_MODS. There is no human authorization file and no goal-set gate. The restart entry must be ForgeStop.cmd or a registered launch entry.",
   "closingSemantics": "Closing out work means driving each lane to a proven closeout. It never means closing, quitting, or killing the game, launcher, window, or process. Closing the game is never completion.",
   "implementation": {
     "policy": "scripts/tbg/TbgInterop.ps1",
-    "functions": ["Get-TbgHostEffectDecision", "Get-TbgInteropGateDecision"],
+    "functions": [
+      "Get-TbgHostEffectDecision",
+      "Get-TbgInteropGateDecision"
+    ],
     "gate": "scripts/tbg/Invoke-TbgInteropGate.ps1",
     "validator": "scripts/tbg/Test-TbgInteropEnforcement.ps1"
   },

@@ -28,7 +28,7 @@ Operator rules, recorded and enforced:
 
 ## 2. Unlock parts with the newest parts (research)
 
-`Smithing.cmd research` / `ResearchDaggerPartsNow` and the loop hook `TryRunLoopDaggerResearch` craft daggers in Free Build from the highest-tier unlocked piece per slot, then smelt them. Both native calls grant research points, so locked parts unlock lowest tier first until the unlocked parts satisfy the order. Research selection stays tier-first on purpose.
+`Smithing.cmd research` / `ResearchDaggerPartsNow` and the loop hook `TryRunLoopDaggerResearch` craft weapons in Free Build from the highest-tier unlocked piece per slot, then smelt them. Both native calls grant research points, so locked parts unlock lowest tier first until the unlocked parts satisfy the order. Research selection stays tier-first on purpose. Dagger parts are researched first. When every dagger part is unlocked, research moves on to the next weapon type in `ResearchTemplateOrder` (`OneHandedSword`, `TwoHandedSword`, `OneHandedAxe`, `TwoHandedAxe`, `Mace`, `TwoHandedMace`, `TwoHandedPolearm`, `Pike`, `ThrowingAxe`, `Javelin`, `ThrowingKnife`) that still has locked parts. The research report field `research.template` names the current research template.
 
 Research daggers also get a semantic title before the craft finishes:
 

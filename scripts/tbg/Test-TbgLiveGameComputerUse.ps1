@@ -61,9 +61,10 @@ Require-Match 'doc covers all life cycles' $doc 'all life cycles'
 Require-Match 'doc names the save-verified close hold states' $doc 'HOLD_OPERATOR_NOT_IDLE'
 Require-Match 'doc names the 3000 ms idle signal' $doc '3000 ms'
 Require-Match 'doc states no human authorization file and no goal-set gate' $doc 'no human authorization file and no goal-set gate'
-Require-Match 'doc names the mod auto-save fallback' $doc 'TBG_AI_AUTHORED_Reload_'
-Require-Match 'doc names PrepareReloadCloseNow' $doc 'PrepareReloadCloseNow'
-Require-Match 'doc names Utilities.QuitGame clean quit' $doc 'Utilities\.QuitGame'
+if ($doc -match 'TBG_AI_AUTHORED_Reload_') { Add-Failure 'doc still describes the mod auto-save close fallback' } else { Add-Pass 'doc retires the mod auto-save close fallback' }
+Require-Match 'doc names the resume pointer' $doc 'BlacksmithGuild_ResumeSave\.json'
+Require-Match 'doc states a stale status file is unknown' $doc 'stale status file is unknown'
+Require-Match 'doc names the operator own fresh save' $doc "operator's own fresh save"
 Require-Match 'doc names ForgeStop for permitted restart' $doc 'ForgeStop\.cmd'
 Require-Match 'doc keeps launcher checkbox authority' $doc 'LauncherData\.xml'
 Require-Match 'doc names its contract' $doc 'live-game-computer-use\.contract\.json'
@@ -113,11 +114,11 @@ if ($contract) {
     if ($null -ne $ui -and (@($ui.dialogueActionKinds) -contains 'DIALOGUE_OPTION') -and (@($ui.holdStates) -contains 'HOLD_OPERATOR_DIALOGUE_ACTION_DENIED') -and ([string]$ui.rule -match 'Leave') -and ([string]$ui.rule -match 'ellipsis')) { Add-Pass 'UI affordance policy forbids dialogue options and prefers named Leave/ellipsis controls' } else { Add-Failure 'UI affordance policy forbids dialogue options and prefers named Leave/ellipsis controls' }
     if ($null -ne $contract.interoperabilityEnforcement -and (@($contract.interoperabilityEnforcement.yieldStates) -contains 'YIELD_OPERATOR_IN_PROGRESS') -and (@($contract.interoperabilityEnforcement.holdStates) -contains 'HOLD_UI_CONTROL_DISABLED')) { Add-Pass 'interoperability enforcement lists new yields and holds' } else { Add-Failure 'interoperability enforcement lists new yields and holds' }
     $svc = $contract.saveVerifiedClose
-    if ($null -ne $svc -and [string]$svc.schema -eq 'tbg.live-game-save-verified-close-policy/v2' -and [string]$svc.primitive -eq 'SAVE_VERIFIED_CLOSE' -and (@($svc.entryPoints) -contains 'ForgeReload.cmd') -and [string]$svc.lifecycles -eq 'all') { Add-Pass 'save-verified close policy binds ForgeReload entry, primitive, and all lifecycles' } else { Add-Failure 'save-verified close policy binds ForgeReload entry, primitive, and all lifecycles' }
+    if ($null -ne $svc -and [string]$svc.schema -eq 'tbg.live-game-save-verified-close-policy/v3' -and [string]$svc.primitive -eq 'SAVE_VERIFIED_CLOSE' -and (@($svc.entryPoints) -contains 'ForgeReload.cmd') -and [string]$svc.lifecycles -eq 'all') { Add-Pass 'save-verified close policy binds ForgeReload entry, primitive, and all lifecycles' } else { Add-Failure 'save-verified close policy binds ForgeReload entry, primitive, and all lifecycles' }
     $svcPre = (@($svc.preconditions) -join ' ')
     $svcClose = (@($svc.closeMethods) -join ' ')
-    if ($null -ne $svc -and $svcPre -match '3000 ms' -and $svcPre -match 'TBG_AI_AUTHORED_Reload_' -and $svcPre -match 'PrepareReloadCloseNow' -and $svc.requiresAuthorizationFile -eq $false -and $svc.goalSetGate -eq $false -and $svcClose -match 'Utilities\.QuitGame' -and $svcClose -match 'CloseMainWindow') { Add-Pass 'save-verified close policy requires idle, verified save, mod auto-save fallback, and clean close' } else { Add-Failure 'save-verified close policy requires idle, verified save, mod auto-save fallback, and clean close' }
-    if ($contract.saveAuthorship.saveVerifiedCloseAllowed -eq $true -and $contract.saveAuthorship.saveVerifiedClosePrimitive -eq 'SAVE_VERIFIED_CLOSE' -and [string]$contract.saveAuthorship.saveVerifiedCloseEntry -eq 'ForgeReload.cmd' -and $contract.saveAuthorship.automatedGameTerminationAllowed -eq $false) { Add-Pass 'save authorship allows only save-verified close' } else { Add-Failure 'save authorship allows only save-verified close' }
+    if ($null -ne $svc -and $svcPre -match 'battle/mission must complete' -and $svcPre -match 'NEW automation-authored save' -and $svcPre -match 'never overwrites' -and $svc.requiresAuthorizationFile -eq $false -and $svc.goalSetGate -eq $false -and $svcClose -match 'Utilities\.QuitGame' -and $svcClose -match 'TBG_AI_AUTHORED_Reload_') { Add-Pass 'automation save close policy requires a new automation-authored save, battle completion, and the mod clean engine quit' } else { Add-Failure 'automation save close policy requires a new automation-authored save, battle completion, and the mod clean engine quit' }
+    if ($contract.saveAuthorship.saveVerifiedCloseAllowed -eq $true -and $contract.saveAuthorship.saveVerifiedClosePrimitive -eq 'SAVE_VERIFIED_CLOSE' -and [string]$contract.saveAuthorship.saveVerifiedCloseEntry -eq 'ForgeReload.cmd' -and $contract.saveAuthorship.automatedGameTerminationAllowed -eq $true -and $contract.saveAuthorship.newSaveOnly -eq $true -and $contract.saveAuthorship.overwriteExistingSaveAllowed -eq $false -and $contract.saveAuthorship.battleMustComplete -eq $true) { Add-Pass 'save authorship allows the new automation-authored save close with battle completion' } else { Add-Failure 'save authorship allows the new automation-authored save close with battle completion' }
 }
 
 for ($mask = 0; $mask -lt 8; $mask++) {
@@ -146,10 +147,12 @@ if ($null -eq $entryContractRaw) { }
 elseif ($entryContractRaw -match '"driving the game UI with computer use"') { Add-Failure 'entry-point contract still bans all game UI computer use' }
 else { Add-Pass 'entry-point contract allows governed computer use' }
 Require-Match 'entry-point contract references the computer-use contract' $entryContractRaw 'live-game-computer-use\.contract\.json'
-Require-Match 'entry-point contract names the mod auto-save fallback' $entryContractRaw 'TBG_AI_AUTHORED_Reload_'
+if ($null -ne $entryContractRaw -and $entryContractRaw -match 'AUTOMATION_SAVE_CLEAN_CLOSE') { Add-Pass 'entry-point contract names the automation save close gate' } else { Add-Failure 'entry-point contract names the automation save close gate' }
+Require-Match 'entry-point contract names the resume pointer' $entryContractRaw 'BlacksmithGuild_ResumeSave'
 if ($null -ne $entryContractRaw -and $entryContractRaw -match 'Authorize-TbgRestart') { Add-Failure 'entry-point contract still requires human restart authorization' } else { Add-Pass 'entry-point contract retires human restart authorization' }
 Require-Match 'live-game contract binds the 3000 ms idle threshold' $contractRaw '3000'
-Require-Match 'live-game contract names the mod auto-save fallback' $contractRaw 'TBG_AI_AUTHORED_Reload_'
+if ($null -ne $contractRaw -and $contractRaw -match 'TBG_AI_AUTHORED_Reload_' -and $contractRaw -match 'AUTOMATION_SAVE_CLEAN_CLOSE') { Add-Pass 'live-game contract names the new automation-authored save close' } else { Add-Failure 'live-game contract names the new automation-authored save close' }
+Require-Match 'live-game contract names the resume pointer' $contractRaw 'BlacksmithGuild_ResumeSave'
 if ($null -ne $contractRaw -and $contractRaw -match 'Authorize-TbgRestart') { Add-Failure 'live-game contract still binds human restart authorization' } else { Add-Pass 'live-game contract retires human restart authorization' }
 
 $result = [ordered]@{

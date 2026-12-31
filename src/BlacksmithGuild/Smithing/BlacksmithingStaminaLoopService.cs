@@ -39,6 +39,9 @@ namespace BlacksmithGuild.Smithing
 
         private const string TownMenuId = "town";
         private const string TownWaitMenuId = "town_wait_menus";
+        // Game gate menu at a settlement the party cannot enter (hostile town: faction at war
+        // with the player). It has no town options, so the loop leaves it and goes elsewhere.
+        private const string TownOutsideMenuId = "town_outside";
         private const float ProbeMaxCampaignHours = 96f;
         private const float ProbeMaxRealSeconds = 420f;
         private const float LoopWaitMaxRealSeconds = 180f;
@@ -50,6 +53,8 @@ namespace BlacksmithGuild.Smithing
         // after the loop hopped from town to town (teleport, buy, smelt, teleport) every ~2 s.
         // Resupply travel now needs real time between towns and only starts when a smith can act.
         private const double ResupplyMinTravelIntervalSeconds = 60;
+        // Order travel uses the same real-time spacing between town hops as resupply.
+        private const double OrderTravelMinTravelIntervalSeconds = 60;
 
         private enum RunMode
         {
@@ -105,7 +110,11 @@ namespace BlacksmithGuild.Smithing
         private static readonly Dictionary<string, int> _waitStartStamina = new Dictionary<string, int>(StringComparer.Ordinal);
         private static readonly HashSet<string> _waitRosterNames = new HashSet<string>(StringComparer.Ordinal);
         private static bool _resupplyActive;
+        private static bool _orderTravelActive;
+        private static DateTime _orderTravelLastUtc = DateTime.MinValue;
         private static readonly HashSet<string> _resupplyVisited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> _tradePassVisited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly List<TownTradePassResult> _trades = new List<TownTradePassResult>();
         private static readonly List<ResupplyRecord> _resupplies = new List<ResupplyRecord>();
         private static DateTime _resupplyLastCompletedUtc = DateTime.MinValue;
         private static DateTime _resupplyIdleWriteUtc = DateTime.MinValue;
@@ -126,6 +135,70 @@ namespace BlacksmithGuild.Smithing
         public static string LoopReportPath => Path.Combine(BasePath.Name, LoopReportFileName);
 
         public static string ProbeReportPath => Path.Combine(BasePath.Name, ProbeReportFileName);
+
+        public const string NativeConsoleToggleCommand = "tbg.blacksmithing_loop";
+
+        /// <summary>
+        /// Native developer console toggle for the whole autonomous life cycle (town
+        /// traversal, trading, blacksmithing, order completion, resupply and continuation
+        /// are one loop): tbg.blacksmithing_loop on | off | toggle | status. No wrapper and
+        /// no agent are needed. The same toggle is on the in-game hotkeys Ctrl+Alt+J (on)
+        /// and Ctrl+Alt+K (off).
+        /// </summary>
+        [CommandLineFunctionality.CommandLineArgumentFunction("blacksmithing_loop", "tbg")]
+        public static string BlacksmithingLoopNativeConsoleCommand(List<string> arguments)
+        {
+            var action = arguments == null || arguments.Count == 0
+                ? "on"
+                : (arguments[0] ?? string.Empty).Trim().ToLowerInvariant();
+            if (action.Length == 0)
+            {
+                action = "on";
+            }
+
+            if (action == "status")
+            {
+                return "tbg.blacksmithing_loop: loop " + (IsRunning ? "running" : "stopped")
+                    + ", autopilot " + (BlacksmithingAutopilotService.IsArmed ? "armed" : "disarmed")
+                    + ", status " + _status
+                    + (string.IsNullOrEmpty(_detail) ? string.Empty : " (" + _detail + ")");
+            }
+
+            if (action == "off" || action == "stop" || action == "abort" || action == "0")
+            {
+                return AbortNow(NativeConsoleToggleCommand)
+                    ? "tbg.blacksmithing_loop: off (loop aborted and autopilot disarmed)"
+                    : "tbg.blacksmithing_loop: off failed (see the loop report)";
+            }
+
+            if (action == "on" || action == "start" || action == "1")
+            {
+                if (IsRunning)
+                {
+                    return "tbg.blacksmithing_loop: already on";
+                }
+
+                return StartLoopNow(NativeConsoleToggleCommand)
+                    ? "tbg.blacksmithing_loop: on (town traversal, trading, smithing and resupply are running)"
+                    : "tbg.blacksmithing_loop: on failed: " + (LastFailReason ?? "unknown");
+            }
+
+            if (action == "toggle")
+            {
+                if (IsRunning)
+                {
+                    return AbortNow(NativeConsoleToggleCommand)
+                        ? "tbg.blacksmithing_loop: off (loop aborted and autopilot disarmed)"
+                        : "tbg.blacksmithing_loop: off failed (see the loop report)";
+                }
+
+                return StartLoopNow(NativeConsoleToggleCommand)
+                    ? "tbg.blacksmithing_loop: on (town traversal, trading, smithing and resupply are running)"
+                    : "tbg.blacksmithing_loop: on failed: " + (LastFailReason ?? "unknown");
+            }
+
+            return "Usage: tbg.blacksmithing_loop [on|off|toggle|status]. Hotkeys: Ctrl+Alt+J on, Ctrl+Alt+K off.";
+        }
 
         // ------------------------------------------------------------------
         // Command entry points
@@ -168,6 +241,7 @@ namespace BlacksmithGuild.Smithing
             _detail = "starting: resolving nearest smithy town";
             WriteLoopReport();
             ForgeStatus.SetTest(LoopCommand, "PASS");
+            BlacksmithingAutopilotService.OnLoopStarted(source);
             InGameNotice.Info(ModDisplay.CompactLine("Blacksmith Loop", "started; going to the nearest smithy town."));
             DebugLogger.Test("[TBG LOOP] start source=" + source, showInGame: false);
             return true;
@@ -178,6 +252,7 @@ namespace BlacksmithGuild.Smithing
             // Always stop any town wait / fast-forward left behind, even if the loop already yielded
             // or finished. Abort must never leave the operator stuck in the wait screen.
             StopSettlementWait();
+            BlacksmithingAutopilotService.OnManualAbort(source);
             if (_mode == RunMode.None)
             {
                 if (string.Equals(_status, "Running", StringComparison.OrdinalIgnoreCase))
@@ -459,7 +534,51 @@ namespace BlacksmithGuild.Smithing
                 var menuId = GetCurrentMenuId();
                 if (menuId == TownMenuId && settlement.IsTown)
                 {
+                    // Resupply travel buys smeltables on arrival; order travel and ordinary
+                    // arrivals go straight to Decide (the order completion hook runs there).
+                    var arrivedForOrder = _orderTravelActive;
+                    _orderTravelActive = false;
+                    if (arrivedForOrder)
+                    {
+                        _resupplyActive = false;
+                        _phase = LoopPhase.Decide;
+                        _detail = "arrived at " + SafeSettlementName(settlement) + " to complete the dagger order";
+                        WriteLoopReport();
+                        return;
+                    }
+
                     _phase = _resupplyActive ? LoopPhase.Resupply : LoopPhase.Decide;
+                    return;
+                }
+
+                // Hostile-town gate menu: the game opens "town_outside" when the party arrives
+                // at a settlement whose faction is at war with the player (approach, disguise,
+                // besiege, leave; no town options). That is the game's arrival screen, not an
+                // operator screen. Leave the gate and go to a friendly town.
+                if (string.Equals(menuId, TownOutsideMenuId, StringComparison.Ordinal))
+                {
+                    var friendly = FindNearestTown(party);
+                    if (friendly == null)
+                    {
+                        FinishLoop(
+                            "Blocked",
+                            "stuck at the gate of " + SafeSettlementName(settlement) + ": no friendly town with a smithy was found");
+                        return;
+                    }
+
+                    if (!TryStartTravelToTown(friendly, now, out var gateTravelDetail))
+                    {
+                        FinishLoop("Blocked", gateTravelDetail ?? "travel start failed");
+                        return;
+                    }
+
+                    _phase = LoopPhase.Travel;
+                    _detail = "left the gate of " + SafeSettlementName(settlement)
+                        + (HostileSettlementGuard.IsHostileToPlayer(settlement) ? " (hostile town)" : string.Empty)
+                        + "; traveling to nearest friendly smithy town " + _targetSettlementName;
+                    WriteLoopReport();
+                    InGameNotice.Info(ModDisplay.CompactLine("Blacksmith Loop", "leaving the gate of " + SafeSettlementName(settlement) + "; heading to " + _targetSettlementName + "."));
+                    DebugLogger.Test("[TBG LOOP] gate travel from " + SafeSettlementName(settlement) + " to " + _targetSettlementName + " detail=" + gateTravelDetail, showInGame: false);
                     return;
                 }
 
@@ -472,9 +591,25 @@ namespace BlacksmithGuild.Smithing
                 return;
             }
 
+            var openMenuId = GetCurrentMenuId();
+            if (TownTargetGuard.IsSiegeArrivalMenu(openMenuId))
+            {
+                // The game's siege arrival menu (join_siege_event) is not an operator screen:
+                // the party stands at a besieged town. Leave it with the native leave option
+                // ("Don't get involved.") and pick a non-besieged town on the next tick.
+                if (LeaveSiegeArrivalMenuInLoop())
+                {
+                    _phase = LoopPhase.Resolve;
+                    _detail = "left the siege arrival menu '" + openMenuId + "'; selecting a non-besieged town";
+                    WriteLoopReport();
+                }
+
+                return;
+            }
+
             if (GameSessionState.IsMapMenuOpen)
             {
-                FinishLoop("Aborted", "operator opened the map menu '" + (GetCurrentMenuId() ?? "unknown") + "'; loop yielded and stopped");
+                FinishLoop("Aborted", "operator opened the map menu '" + (openMenuId ?? "unknown") + "'; loop yielded and stopped");
                 return;
             }
 
@@ -496,6 +631,24 @@ namespace BlacksmithGuild.Smithing
             WriteLoopReport();
             InGameNotice.Info(ModDisplay.CompactLine("Blacksmith Loop", "heading to nearest smithy town " + _targetSettlementName + "."));
             DebugLogger.Test("[TBG LOOP] travel to " + _targetSettlementName + " detail=" + travelDetail, showInGame: false);
+        }
+
+        /// <summary>
+        /// Leaves the siege arrival menu (join_siege_event) in code with the native leave
+        /// option. Never leaves any other map menu: those belong to the operator.
+        /// </summary>
+        private static bool LeaveSiegeArrivalMenuInLoop()
+        {
+            if (!TownTargetGuard.TryDismissSiegeArrivalMenu(out var dismissDetail))
+            {
+                FinishLoop("Blocked", "cannot leave the siege arrival menu: " + (dismissDetail ?? "no leave option"));
+                return false;
+            }
+
+            GameSessionState.Refresh();
+            DebugLogger.Test("[TBG LOOP] left siege arrival menu: " + dismissDetail, showInGame: false);
+            InGameNotice.Info(ModDisplay.CompactLine("Blacksmith Loop", "left the siege arrival menu; heading to a non-besieged town."));
+            return true;
         }
 
         private static bool TryStartTravelToTown(Settlement target, DateTime now, out string detail)
@@ -621,9 +774,24 @@ namespace BlacksmithGuild.Smithing
                 return;
             }
 
+            var travelMenuId = GetCurrentMenuId();
+            if (TownTargetGuard.IsSiegeArrivalMenu(travelMenuId))
+            {
+                if (LeaveSiegeArrivalMenuInLoop())
+                {
+                    _travelByTeleport = false;
+                    _travelTarget = null;
+                    _phase = LoopPhase.Resolve;
+                    _detail = "left the siege arrival menu '" + travelMenuId + "' during travel; selecting a non-besieged town";
+                    WriteLoopReport();
+                }
+
+                return;
+            }
+
             if (GameSessionState.IsMapMenuOpen)
             {
-                FinishLoop("Aborted", "operator opened the map menu '" + (GetCurrentMenuId() ?? "unknown") + "'; loop yielded and stopped");
+                FinishLoop("Aborted", "operator opened the map menu '" + (travelMenuId ?? "unknown") + "'; loop yielded and stopped");
                 return;
             }
 
@@ -758,6 +926,46 @@ namespace BlacksmithGuild.Smithing
             var canAct = state.Heroes.Any(h => h.StaminaKnown && policy.CanSpend(h.Stamina));
             var hasStep = plan.Steps.Any(IsExecutableStep);
 
+            // Trading lifecycle in the town traversal: on each town visit sell trade goods
+            // only at the native red (HighProfit) price; non-red goods are never sold.
+            RunTownTradePassForVisit();
+
+            // Order lifecycle in code: complete a satisfiable dagger order in its town here in
+            // the loop. No separate agentic complete-order step is needed between cycles.
+            if (canAct && BlacksmithGuild.Forge.CraftingOrderService.TryRunLoopOrderCompletion(_source, out var loopOrderDetail))
+            {
+                _detail = "loop order completion: " + loopOrderDetail;
+                WriteLoopReport();
+                DebugLogger.Test("[TBG LOOP] decide order completion: " + loopOrderDetail, showInGame: false);
+                return;
+            }
+
+            // Order lifecycle in code: when a satisfiable dagger order is in another friendly
+            // town, travel there (same 60 s cooldown as resupply) and complete it on arrival.
+            if (canAct && OrderTravelCooldownElapsed(now))
+            {
+                Settlement loopOrderTown = null;
+                try
+                {
+                    loopOrderTown = BlacksmithGuild.Forge.CraftingOrderService.GetLoopOrderTown(out _);
+                }
+                catch
+                {
+                    loopOrderTown = null;
+                }
+
+                var loopParty = MobileParty.MainParty;
+                if (loopOrderTown != null
+                    && loopParty != null
+                    && !ReferenceEquals(loopParty.CurrentSettlement, loopOrderTown))
+                {
+                    if (TryStartOrderTravel(loopOrderTown, now, out _))
+                    {
+                        return;
+                    }
+                }
+            }
+
             // Currency management comes first: when the party has no smeltable weapons at all,
             // travel to the next town to buy weapons before spending stamina on grunt work
             // (charcoal refinement) or waiting. This needs a smith who can act right now and
@@ -775,13 +983,14 @@ namespace BlacksmithGuild.Smithing
                 return;
             }
 
-            // Dagger part research: when the gang leader dagger order cannot be met with
-            // the unlocked parts, craft daggers from the highest-quality unlocked pieces
-            // and smelt them. Both steps grant research points, so locked dagger parts
-            // unlock (lowest tier first) until the order can be satisfied.
-            if (canAct && BlacksmithGuild.Forge.CraftingOrderService.TryRunLoopDaggerResearch(out var researchDetail))
+            // Part research: while the gang leader dagger order cannot be met with the
+            // unlocked parts, craft daggers from the highest-quality unlocked pieces and
+            // smelt them. Both steps grant research points, so locked parts unlock (lowest
+            // tier first). Once every dagger part is unlocked, research moves on to the next
+            // weapon type that still has locked parts.
+            if (canAct && BlacksmithGuild.Forge.CraftingOrderService.TryRunLoopDaggerResearch(_source, out var researchDetail))
             {
-                DebugLogger.Test("[TBG LOOP] decide dagger research: " + researchDetail, showInGame: false);
+                DebugLogger.Test("[TBG LOOP] decide part research: " + researchDetail, showInGame: false);
                 return;
             }
 
@@ -842,10 +1051,56 @@ namespace BlacksmithGuild.Smithing
             StartLoopWait(hours, now);
         }
 
+        private static void RunTownTradePassForVisit()
+        {
+            try
+            {
+                var party = MobileParty.MainParty;
+                var settlement = party?.CurrentSettlement;
+                if (settlement == null || !settlement.IsTown || settlement.Town == null)
+                {
+                    return;
+                }
+
+                var key = settlement.StringId ?? SafeSettlementName(settlement);
+                if (!_tradePassVisited.Add(key))
+                {
+                    return;
+                }
+
+                TownTradeService.TryRunTownTradePass(settlement, out var tradePass, out var tradeDetail);
+                if (tradePass == null)
+                {
+                    DebugLogger.Test("[TBG LOOP] trade pass in " + SafeSettlementName(settlement) + ": " + (tradeDetail ?? "unavailable"), showInGame: false);
+                    return;
+                }
+
+                _trades.Add(tradePass);
+                _detail = "trading in " + SafeSettlementName(settlement) + ": " + tradePass.Detail;
+                DebugLogger.Test("[TBG LOOP] trade pass in " + SafeSettlementName(settlement) + ": " + tradePass.Detail, showInGame: false);
+                if (tradePass.SoldUnits > 0)
+                {
+                    InGameNotice.Success(ModDisplay.CompactLine("Blacksmith Loop", "sold " + tradePass.SoldUnits + " red-price trade good(s) in " + SafeSettlementName(settlement) + "."));
+                }
+
+                WriteLoopReport();
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test("[TBG LOOP] trade pass failed: " + ex.Message, showInGame: false);
+            }
+        }
+
         private static bool ResupplyCooldownElapsed(DateTime now)
         {
             return _resupplyLastCompletedUtc == DateTime.MinValue
                 || (now - _resupplyLastCompletedUtc).TotalSeconds >= ResupplyMinTravelIntervalSeconds;
+        }
+
+        private static bool OrderTravelCooldownElapsed(DateTime now)
+        {
+            return _orderTravelLastUtc == DateTime.MinValue
+                || (now - _orderTravelLastUtc).TotalSeconds >= OrderTravelMinTravelIntervalSeconds;
         }
 
         private static double ResupplyRemainingSeconds(DateTime now)
@@ -966,12 +1221,38 @@ namespace BlacksmithGuild.Smithing
                 return;
             }
 
+            _orderTravelActive = false;
             _resupplyActive = true;
             _phase = LoopPhase.Travel;
             _detail = "traveling to " + _targetSettlementName + " to buy expensive weapons for smelting";
             WriteLoopReport();
             InGameNotice.Info(ModDisplay.CompactLine("Blacksmith Loop", "no smeltables left; going to " + _targetSettlementName + " to buy weapons."));
             DebugLogger.Test("[TBG LOOP] resupply travel to " + _targetSettlementName + " detail=" + travelDetail, showInGame: false);
+        }
+
+        private static bool TryStartOrderTravel(Settlement orderTown, DateTime now, out string detail)
+        {
+            detail = null;
+            if (orderTown == null)
+            {
+                detail = "no order town";
+                return false;
+            }
+
+            if (!TryStartTravelToTown(orderTown, now, out detail))
+            {
+                return false;
+            }
+
+            _orderTravelLastUtc = now;
+            _orderTravelActive = true;
+            _resupplyActive = false;
+            _phase = LoopPhase.Travel;
+            _detail = "traveling to " + _targetSettlementName + " to complete the dagger order";
+            WriteLoopReport();
+            InGameNotice.Info(ModDisplay.CompactLine("Blacksmith Loop", "dagger order ready; going to " + _targetSettlementName + "."));
+            DebugLogger.Test("[TBG LOOP] order travel to " + _targetSettlementName + " detail=" + detail, showInGame: false);
+            return true;
         }
 
         private static void TickLoopResupply(DateTime now)
@@ -1011,6 +1292,7 @@ namespace BlacksmithGuild.Smithing
             var townKey = settlement.StringId ?? SafeSettlementName(settlement);
             _resupplyVisited.Add(townKey);
             _resupplyActive = false;
+            _orderTravelActive = false;
 
             var record = new ResupplyRecord
             {
@@ -1039,7 +1321,7 @@ namespace BlacksmithGuild.Smithing
                 {
                     foreach (var offer in offers)
                     {
-                        record.Bought.Add(offer.ItemName + "@" + offer.Price);
+                        record.Bought.Add(offer.ItemName + "@" + offer.Price + " [" + offer.ItemType + "]");
                     }
                 }
 
@@ -1276,6 +1558,7 @@ namespace BlacksmithGuild.Smithing
             _completedUtc = DateTime.UtcNow;
             _mode = RunMode.None;
             _phase = LoopPhase.Done;
+            BlacksmithingAutopilotService.OnLoopFinished(status, detail);
             WriteLoopReport();
             ForgeStatus.SetTest(LoopCommand, status == "Complete" ? "PASS" : (status == "Aborted" ? "PASS" : "BLOCKED"), detail);
             var line = "done: " + status + " cycles=" + _cycles + " actions=" + _totalActions + " waits=" + _waitCount;
@@ -1475,7 +1758,11 @@ namespace BlacksmithGuild.Smithing
             _waitStartStamina.Clear();
             _waitRosterNames.Clear();
             _resupplyActive = false;
+            _orderTravelActive = false;
+            _orderTravelLastUtc = DateTime.MinValue;
             _resupplyVisited.Clear();
+            _tradePassVisited.Clear();
+            _trades.Clear();
             _resupplies.Clear();
             _resupplyLastCompletedUtc = DateTime.MinValue;
             _resupplyIdleWriteUtc = DateTime.MinValue;
@@ -1633,12 +1920,26 @@ namespace BlacksmithGuild.Smithing
 
             Settlement best = null;
             var bestDistance = float.MaxValue;
+            var current = party.CurrentSettlement;
             try
             {
                 var origin = party.GetPosition2D;
                 foreach (var settlement in Settlement.All)
                 {
-                    if (settlement == null || !settlement.IsTown)
+                    if (settlement == null || !settlement.IsTown || ReferenceEquals(settlement, current))
+                    {
+                        continue;
+                    }
+
+                    // Hostile towns (faction at war with the player) have no town options;
+                    // never travel there for smithing.
+                    if (HostileSettlementGuard.IsHostileToPlayer(settlement))
+                    {
+                        continue;
+                    }
+
+                    // A besieged town opens the join_siege_event event menu, not the town menu.
+                    if (TownTargetGuard.IsBesieged(settlement))
                     {
                         continue;
                     }
@@ -2008,8 +2309,10 @@ namespace BlacksmithGuild.Smithing
                 sb.AppendLine("  \"policy\": {");
                 sb.AppendLine("    \"staminaLock\": " + _waitLockThreshold + ",");
                 sb.AppendLine("    \"travelMode\": \"teleport first (TeleportService.TryTeleportTo), auto travel fallback\",");
-                sb.AppendLine("    \"restartRule\": \"currency management first: when no smeltable weapons exist, travel by teleport to the next town and buy the most expensive affordable weapons; then spend every usable point of stamina down to the stamina lock; lowest-skill smiths refine hardwood into charcoal (multi-click grunt work) and smelt the highest-value weapons first; wait in the town wait menu (fast-forward) until the earliest smith reaches 100% stamina; stop the wait at once when a companion returns from a mission with usable stamina; resupply travel needs a smith who can act and waits at least 60 real seconds between resupply towns (town-hopping crash protection)\"");
+                sb.AppendLine("    \"tradeRule\": " + J(TownTradeService.Rule) + ",");
+                sb.AppendLine("    \"restartRule\": \"currency management first: when no smeltable weapons exist, travel by teleport to the next town and buy the most expensive affordable smeltable weapons (research-focus type first, including daggers, javelins and thrown weapons, all tiers); on every town visit sell trade goods only at the native red (HighProfit) price and never non-red; then spend every usable point of stamina down to the stamina lock; lowest-skill smiths refine hardwood into charcoal (multi-click grunt work) and smelt the highest-value weapons first; wait in the town wait menu (fast-forward) until the earliest smith reaches 100% stamina; stop the wait at once when a companion returns from a mission with usable stamina; resupply travel needs a smith who can act and waits at least 60 real seconds between resupply towns (town-hopping crash protection)\"");
                 sb.AppendLine("  },");
+                sb.AppendLine("  \"autopilot\": " + BlacksmithingAutopilotService.BuildReportJson() + ",");
                 sb.AppendLine("  \"authorship\": {");
                 sb.AppendLine("    \"report\": \"" + BlacksmithItemAuthorshipService.ReportFileName + "\",");
                 sb.AppendLine("    \"ledger\": \"" + BlacksmithItemAuthorshipService.LedgerFileName + "\",");
@@ -2075,6 +2378,43 @@ namespace BlacksmithGuild.Smithing
                 {
                     var travel = _travels[i];
                     sb.AppendLine("    { \"atUtc\": " + J(travel.AtUtc) + ", \"target\": " + J(travel.Target) + ", \"method\": " + J(travel.Method) + ", \"detail\": " + J(travel.Detail) + " }" + (i < _travels.Count - 1 ? "," : string.Empty));
+                }
+
+                sb.AppendLine("  ],");
+                sb.AppendLine("  \"trades\": [");
+                for (var i = 0; i < _trades.Count; i++)
+                {
+                    var trade = _trades[i];
+                    sb.AppendLine("    {");
+                    sb.AppendLine("      \"atUtc\": " + J(trade.AtUtc) + ",");
+                    sb.AppendLine("      \"settlement\": " + J(trade.Settlement) + ",");
+                    sb.AppendLine("      \"detail\": " + J(trade.Detail) + ",");
+                    sb.AppendLine("      \"townGoldBefore\": " + trade.TownGoldBefore + ",");
+                    sb.AppendLine("      \"townGoldAfter\": " + trade.TownGoldAfter + ",");
+                    sb.AppendLine("      \"heroGoldBefore\": " + trade.HeroGoldBefore + ",");
+                    sb.AppendLine("      \"heroGoldAfter\": " + trade.HeroGoldAfter + ",");
+                    sb.AppendLine("      \"redCandidates\": " + trade.RedCandidates + ",");
+                    sb.AppendLine("      \"soldUnits\": " + trade.SoldUnits + ",");
+                    sb.AppendLine("      \"sold\": [");
+                    for (var s = 0; s < trade.Sold.Count; s++)
+                    {
+                        sb.AppendLine("        " + J(trade.Sold[s]) + (s < trade.Sold.Count - 1 ? "," : string.Empty));
+                    }
+
+                    sb.AppendLine("      ],");
+                    sb.AppendLine("      \"evaluated\": [");
+                    for (var e = 0; e < trade.Evaluated.Count; e++)
+                    {
+                        var item = trade.Evaluated[e];
+                        sb.AppendLine("        { \"itemId\": " + J(item.ItemId) + ", \"itemName\": " + J(item.ItemName) +
+                            ", \"owned\": " + item.Owned + ", \"sellPrice\": " + item.SellPrice +
+                            ", \"averagePrice\": " + item.AveragePrice + ", \"nativeProfitType\": " + J(item.NativeProfitType) +
+                            ", \"nativeProfitTypeValue\": " + item.NativeProfitTypeValue + ", \"redPrice\": " + B(item.RedPrice) +
+                            ", \"sold\": " + item.Sold + " }" + (e < trade.Evaluated.Count - 1 ? "," : string.Empty));
+                    }
+
+                    sb.AppendLine("      ]");
+                    sb.AppendLine(i < _trades.Count - 1 ? "    }," : "    }");
                 }
 
                 sb.AppendLine("  ]");

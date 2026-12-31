@@ -4,7 +4,8 @@ cd /d "%~dp0"
 echo.
 echo [TBG] ForgeReload - automation-save close and reload of the latest mod build (restart and autonomous play)
 echo No flags needed. No human authorization file. No goal-set gate.
-echo If the game is running (any screen, including battles): writes the PrepareReloadCloseNow command.
+echo If the game is running (any non-battle screen): writes the PrepareReloadCloseNow command.
+echo If a battle or mission is active: holds and leaves the game open. The close never fires by itself when the battle ends.
 echo The mod creates a fresh TBG_AI_AUTHORED_Reload_* save, verifies it, writes
 echo BlacksmithGuild_ReloadSave.json and quits the engine cleanly. ForgeReload verifies the save,
 echo writes BlacksmithGuild_ResumeSave.json so the relaunched game resumes THAT save, then builds

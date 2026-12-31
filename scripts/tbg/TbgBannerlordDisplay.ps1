@@ -1,0 +1,282 @@
+﻿# Leftmost-display coexistence governance (all lifecycles).
+# Bannerlord lives on the leftmost display while another app or game (for example The Sims 4)
+# is active on the other display. The game never needs OS focus for background mod work, and
+# moving it to the leftmost display never activates it when it is not the foreground window.
+#
+# Functions:
+#   Get-TbgDisplayTopology                 - all monitor rects and the leftmost display
+#   Get-TbgBannerlordGameWindow            - the live Bannerlord game window (Bannerlord process
+#                                            or the hosted launcher window with 'Singleplayer PID')
+#   Set-TbgBannerlordWindowOnLeftmostScreen - place the game window on the leftmost display
+#   Test-TbgBannerlordOnLeftmostDisplay    - read-only check used by probes and validators
+$script:TbgDisplayAllowedProcesses = @('Bannerlord', 'TaleWorlds.MountAndBlade.Launcher', 'TaleWorlds.MountAndBlade', 'MountAndBlade')
+
+if (-not ('TbgDisplayNative' -as [type])) {
+    $tbgDisplaySource = @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class TbgDisplayNative
+{
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] public struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags; }
+    public delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, ref RECT lprcMonitor, IntPtr dwData);
+
+    [DllImport("user32.dll")] public static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr lprcClip, MonitorEnumProc lpfnEnum, IntPtr dwData);
+    [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+    [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+    [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextLength(IntPtr hWnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int maxCount);
+    public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    public static List<IntPtr> EnumTopLevelWindows()
+    {
+        var result = new List<IntPtr>();
+        EnumWindows(delegate(IntPtr hWnd, IntPtr lParam) { result.Add(hWnd); return true; }, IntPtr.Zero);
+        return result;
+    }
+
+    public static string ReadWindowTitle(IntPtr hWnd)
+    {
+        try
+        {
+            int len = GetWindowTextLength(hWnd);
+            if (len <= 0) { return string.Empty; }
+            var sb = new StringBuilder(len + 2);
+            GetWindowText(hWnd, sb, sb.Capacity);
+            return sb.ToString();
+        }
+        catch { return string.Empty; }
+    }
+
+    public static bool ForceForeground(IntPtr hWnd)
+    {
+        try
+        {
+            if (hWnd == IntPtr.Zero) { return false; }
+            IntPtr fg = GetForegroundWindow();
+            uint fgPid = 0;
+            uint curTid = GetCurrentThreadId();
+            uint fgTid = fg == IntPtr.Zero ? 0 : GetWindowThreadProcessId(fg, out fgPid);
+            if (fgTid != 0 && fgTid != curTid) { AttachThreadInput(curTid, fgTid, true); }
+            bool ok = SetForegroundWindow(hWnd);
+            if (!ok) { ok = BringWindowToTop(hWnd); }
+            if (fgTid != 0 && fgTid != curTid) { AttachThreadInput(curTid, fgTid, false); }
+            return ok;
+        }
+        catch { return false; }
+    }
+}
+'@
+    Add-Type -TypeDefinition $tbgDisplaySource -Language CSharp -ErrorAction Stop | Out-Null
+}
+
+function Get-TbgDisplayTopology {
+    $monitors = New-Object System.Collections.ArrayList
+    $callback = [TbgDisplayNative+MonitorEnumProc] {
+        param($hMonitor, $hdc, [ref]$lprcMonitor, $data)
+        $info = New-Object 'TbgDisplayNative+MONITORINFO'
+        $info.cbSize = [System.Runtime.InteropServices.Marshal]::SizeOf([type]'TbgDisplayNative+MONITORINFO')
+        if ([TbgDisplayNative]::GetMonitorInfo($hMonitor, [ref]$info)) {
+            [void]$monitors.Add([pscustomobject]@{
+                left = [int]$info.rcMonitor.Left
+                top = [int]$info.rcMonitor.Top
+                right = [int]$info.rcMonitor.Right
+                bottom = [int]$info.rcMonitor.Bottom
+                workLeft = [int]$info.rcWork.Left
+                workTop = [int]$info.rcWork.Top
+                workRight = [int]$info.rcWork.Right
+                workBottom = [int]$info.rcWork.Bottom
+                primary = (($info.dwFlags -band 1) -ne 0)
+            })
+        }
+        return $true
+    }
+    [void][TbgDisplayNative]::EnumDisplayMonitors([IntPtr]::Zero, [IntPtr]::Zero, $callback, [IntPtr]::Zero)
+    $sorted = @($monitors | Sort-Object left, top)
+    $leftmost = if ($sorted.Count -gt 0) { $sorted[0] } else { $null }
+    return [pscustomobject]@{
+        monitors = $sorted
+        monitorCount = $sorted.Count
+        leftmost = $leftmost
+        hasMultipleDisplays = ($sorted.Count -gt 1)
+    }
+}
+
+function Get-TbgBannerlordGameWindow {
+    $candidates = @()
+    foreach ($procName in $script:TbgDisplayAllowedProcesses) {
+        foreach ($proc in @(Get-Process -Name $procName -ErrorAction SilentlyContinue)) {
+            $hwnd = [IntPtr]$proc.MainWindowHandle
+            if ($hwnd -eq [IntPtr]::Zero) { continue }
+            $title = [string]$proc.MainWindowTitle
+            if ([string]::IsNullOrWhiteSpace($title)) { try { $title = [TbgDisplayNative]::ReadWindowTitle($hwnd) } catch { } }
+            $isGame = ($proc.ProcessName -eq 'Bannerlord') -or ($title -match 'Singleplayer PID\s*:') -or ($title -match 'Multiplayer PID\s*:')
+            if (-not $isGame) { continue }
+            $rect = New-Object 'TbgDisplayNative+RECT'
+            [void][TbgDisplayNative]::GetWindowRect($hwnd, [ref]$rect)
+            $candidates += [pscustomobject]@{
+                hwnd = $hwnd
+                pid = [int]$proc.Id
+                processName = [string]$proc.ProcessName
+                title = $title
+                left = [int]$rect.Left; top = [int]$rect.Top; right = [int]$rect.Right; bottom = [int]$rect.Bottom
+                visible = [bool][TbgDisplayNative]::IsWindowVisible($hwnd)
+                maximized = [bool][TbgDisplayNative]::IsZoomed($hwnd)
+            }
+        }
+    }
+    return ($candidates | Where-Object { $_.visible } | Sort-Object { ($_.right - $_.left) * ($_.bottom - $_.top) } -Descending | Select-Object -First 1)
+}
+
+function Get-TbgRectCenter {
+    param([int]$Left, [int]$Top, [int]$Right, [int]$Bottom)
+    return [pscustomobject]@{ x = [int](($Left + $Right) / 2); y = [int](($Top + $Bottom) / 2) }
+}
+
+function Test-TbgRectCenterInMonitor {
+    param($Rect, $Monitor)
+    if ($null -eq $Rect -or $null -eq $Monitor) { return $false }
+    $c = Get-TbgRectCenter -Left $Rect.left -Top $Rect.top -Right $Rect.right -Bottom $Rect.bottom
+    return ($c.x -ge $Monitor.left -and $c.x -lt $Monitor.right -and $c.y -ge $Monitor.top -and $c.y -lt $Monitor.bottom)
+}
+
+function Find-TbgOperatorWindow {
+    # Best-effort operator app window on another display: the largest visible non-Bannerlord
+    # top-level window whose center is on a non-leftmost monitor. Used only when the game holds
+    # the foreground after a placement and -RestoreOperatorFocus was requested.
+    param($Leftmost, $GamePid)
+    $best = $null
+    $bestArea = 0
+    foreach ($hwnd in [TbgDisplayNative]::EnumTopLevelWindows()) {
+        if (-not [TbgDisplayNative]::IsWindowVisible($hwnd)) { continue }
+        if ([TbgDisplayNative]::IsIconic($hwnd)) { continue }
+        [uint32]$wpid = 0
+        [void][TbgDisplayNative]::GetWindowThreadProcessId($hwnd, [ref]$wpid)
+        if ([int]$wpid -eq [int]$GamePid) { continue }
+        if ($wpid -eq [uint32]$PID) { continue }
+        $title = [TbgDisplayNative]::ReadWindowTitle($hwnd)
+        if ([string]::IsNullOrWhiteSpace($title)) { continue }
+        $rect = New-Object 'TbgDisplayNative+RECT'
+        [void][TbgDisplayNative]::GetWindowRect($hwnd, [ref]$rect)
+        $w = [int]($rect.Right - $rect.Left); $h = [int]($rect.Bottom - $rect.Top)
+        if ($w -lt 200 -or $h -lt 150) { continue }
+        if ($null -ne $Leftmost -and (Test-TbgRectCenterInMonitor -Rect ([pscustomobject]@{ left = $rect.Left; top = $rect.Top; right = $rect.Right; bottom = $rect.Bottom }) -Monitor $Leftmost)) { continue }
+        $area = $w * $h
+        if ($area -gt $bestArea) { $bestArea = $area; $best = [pscustomobject]@{ hwnd = $hwnd; pid = [int]$wpid; title = $title; rect = $rect } }
+    }
+    return $best
+}
+
+function Set-TbgBannerlordWindowOnLeftmostScreen {
+    param(
+        [switch]$RestoreOperatorFocus,
+        [int]$WaitSec = 0,
+        [string]$ReportPath = ''
+    )
+    $deadline = (Get-Date).AddSeconds([Math]::Max(0, $WaitSec))
+    $game = $null
+    while ($true) {
+        $game = Get-TbgBannerlordGameWindow
+        if ($null -ne $game -or (Get-Date) -ge $deadline) { break }
+        Start-Sleep -Milliseconds 500
+    }
+    $topology = Get-TbgDisplayTopology
+    $leftmost = $topology.leftmost
+    $result = [ordered]@{
+        schema = 'tbg.leftmost-display-coexistence/v1'
+        checkedUtc = (Get-Date).ToUniversalTime().ToString('o')
+        monitorCount = $topology.monitorCount
+        leftmostDisplay = $leftmost
+        gameWindowFound = ($null -ne $game)
+        applied = $false
+        alreadyOnLeftmost = $false
+        unplaced = $false
+        reason = ''
+        hwnd = if ($null -ne $game) { $game.hwnd.ToInt64() } else { 0 }
+        pid = if ($null -ne $game) { $game.pid } else { 0 }
+        processName = if ($null -ne $game) { $game.processName } else { '' }
+        windowRectBefore = $null
+        windowRectAfter = $null
+        foregroundWasGame = $false
+        operatorFocusRestored = $false
+    }
+    if (-not $topology.hasMultipleDisplays) {
+        $result.reason = 'single_display'
+        if ($ReportPath) { ($result | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath $ReportPath -Encoding UTF8 }
+        return [pscustomobject]$result
+    }
+    if ($null -eq $game) {
+        $result.reason = 'no_bannerlord_window'
+        if ($ReportPath) { ($result | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath $ReportPath -Encoding UTF8 }
+        return [pscustomobject]$result
+    }
+    $result.windowRectBefore = [pscustomobject]@{ left = $game.left; top = $game.top; right = $game.right; bottom = $game.bottom }
+    $fg = [TbgDisplayNative]::GetForegroundWindow()
+    $result.foregroundWasGame = ($fg -eq $game.hwnd)
+    if (Test-TbgRectCenterInMonitor -Rect $result.windowRectBefore -Monitor $leftmost) {
+        $result.alreadyOnLeftmost = $true
+        $result.reason = 'already_on_leftmost_display'
+    }
+    else {
+        $h = $game.hwnd
+        $target = $leftmost
+        $wasZoomed = [bool][TbgDisplayNative]::IsZoomed($h)
+        if ($wasZoomed) { [void][TbgDisplayNative]::ShowWindow($h, 9) }
+        # SWP_NOZORDER=0x4, SWP_NOACTIVATE=0x10, SWP_SHOWWINDOW=0x40
+        $moved = [TbgDisplayNative]::SetWindowPos($h, [IntPtr]::Zero, $target.left, $target.top, ($target.right - $target.left), ($target.bottom - $target.top), (0x4 -bor 0x10 -bor 0x40))
+        if ($wasZoomed) { [void][TbgDisplayNative]::ShowWindow($h, 3) }
+        $rect = New-Object 'TbgDisplayNative+RECT'
+        [void][TbgDisplayNative]::GetWindowRect($h, [ref]$rect)
+        $result.windowRectAfter = [pscustomobject]@{ left = [int]$rect.Left; top = [int]$rect.Top; right = [int]$rect.Right; bottom = [int]$rect.Bottom }
+        $result.applied = [bool]$moved
+        $result.unplaced = -not [bool]$moved
+        $result.reason = if ($moved) { 'moved_to_leftmost_display' } else { 'set_window_pos_failed' }
+    }
+    if (-not $result.applied -and -not $result.alreadyOnLeftmost) {
+        # keep the window rect after for evidence
+    }
+    if ($RestoreOperatorFocus -and ($result.foregroundWasGame -or ([TbgDisplayNative]::GetForegroundWindow() -eq $game.hwnd))) {
+        $operator = Find-TbgOperatorWindow -Leftmost $leftmost -GamePid $game.pid
+        if ($null -ne $operator) {
+            $result.operatorFocusRestored = [bool][TbgDisplayNative]::ForceForeground($operator.hwnd)
+            $result | Add-Member -NotePropertyName operatorWindowTitle -NotePropertyValue $operator.title -Force
+        }
+    }
+    if ($ReportPath) {
+        try {
+            $dir = Split-Path -Parent $ReportPath
+            if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+            ($result | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath $ReportPath -Encoding UTF8
+        }
+        catch { }
+    }
+    return [pscustomobject]$result
+}
+
+function Test-TbgBannerlordOnLeftmostDisplay {
+    $topology = Get-TbgDisplayTopology
+    $game = Get-TbgBannerlordGameWindow
+    if (-not $topology.hasMultipleDisplays) {
+        return [pscustomobject]@{ required = $false; monitorCount = $topology.monitorCount; windowFound = ($null -ne $game); onLeftmost = $true }
+    }
+    $onLeftmost = $false
+    if ($null -ne $game -and $null -ne $topology.leftmost) {
+        $onLeftmost = Test-TbgRectCenterInMonitor -Rect ([pscustomobject]@{ left = $game.left; top = $game.top; right = $game.right; bottom = $game.bottom }) -Monitor $topology.leftmost
+    }
+    return [pscustomobject]@{ required = $true; monitorCount = $topology.monitorCount; windowFound = ($null -ne $game); onLeftmost = $onLeftmost }
+}

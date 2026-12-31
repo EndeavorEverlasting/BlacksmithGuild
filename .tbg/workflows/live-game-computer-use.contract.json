@@ -7,40 +7,70 @@
   "lane": "launcher-lifecycle",
   "authority": "docs/conventions/live-game-computer-use.md",
   "validator": "scripts/tbg/Test-TbgLiveGameComputerUse.ps1",
-  "purpose": "Govern computer use inside an existing Bannerlord session across all life cycles, yield whenever the operator is in battle/mission or dialogue or another in-progress gameplay state, activate only visible enabled controls read from the current screen, and gate save-verified close, restart-with-latest-mods, and autonomous play across all life cycles on 3000 ms operator idle, a safe screen, and a verified save (fresh operator save or mod auto-save TBG_AI_AUTHORED_Reload_*). There is no human authorization file and no goal-set gate.",
+  "purpose": "Govern computer use inside an existing Bannerlord session across all life cycles, yield whenever the operator is in battle/mission or dialogue or another in-progress gameplay state, activate only visible enabled controls read from the current screen, and gate save-verified close, restart-with-latest-mods, and autonomous play across all life cycles on 3000 ms operator idle, a safe screen with a fresh status file (a stale status file is unknown, never a safe screen), and the operator's own fresh save on disk (never TBG_AI_AUTHORED_*; the mod never auto-saves or quits for the close; ForgeReload records that save in BlacksmithGuild_ResumeSave.json and the relaunched game resumes it instead of the disposable dev save). There is no human authorization file and no goal-set gate.",
   "computerUse": {
     "allowedInsideExistingSession": true,
     "scope": "inside an existing Bannerlord session (game or its launcher already open)",
     "authoritySource": "active goal set and task workflow",
-    "recordRequired": ["surface", "choiceOrResult", "timestamp", "goalSetRef"],
+    "recordRequired": [
+      "surface",
+      "choiceOrResult",
+      "timestamp",
+      "goalSetRef"
+    ],
     "lifecycles": [
       {
         "id": "launcher-dialogs",
-        "surfaces": ["Caution", "Module Mismatch", "Mod change detected", "Safe Mode"],
+        "surfaces": [
+          "Caution",
+          "Module Mismatch",
+          "Mod change detected",
+          "Safe Mode"
+        ],
         "allowed": true,
         "note": "game-asked launcher dialogs that no registered entry point owns; starting a new session still uses a registered entry point"
       },
       {
         "id": "main-menu-new-campaign",
-        "surfaces": ["Main menu", "New Campaign start dialog"],
+        "surfaces": [
+          "Main menu",
+          "New Campaign start dialog"
+        ],
         "allowed": true,
         "note": "pick the start the goal set names when the workflow leaves the choice to the session"
       },
       {
         "id": "character-creation",
-        "surfaces": ["Culture", "Narrative", "Face", "Banner", "Clan naming", "Review", "Options", "Final skills Done"],
+        "surfaces": [
+          "Culture",
+          "Narrative",
+          "Face",
+          "Banner",
+          "Clan naming",
+          "Review",
+          "Options",
+          "Final skills Done"
+        ],
         "allowed": true,
         "note": "read offered options on screen and pick the route the goal set names"
       },
       {
         "id": "campaign-map",
-        "surfaces": ["Campaign map", "Pause menu", "Party and settlement menus"],
+        "surfaces": [
+          "Campaign map",
+          "Pause menu",
+          "Party and settlement menus"
+        ],
         "allowed": true,
         "note": "act on the goal set's game work within task workflow authority only after current game status is on a safe surface; yield in battle, mission, dialogue, trade, crafting, or inventory"
       },
       {
         "id": "menus-dialogs",
-        "surfaces": ["Save dialog", "Exit confirmation", "In-game prompts"],
+        "surfaces": [
+          "Save dialog",
+          "Exit confirmation",
+          "In-game prompts"
+        ],
         "allowed": true,
         "note": "answer only current-screen game-asked non-dialogue prompts with an enabled named control; never select NPC dialogue options; never click a disabled/grayed control; agent input never confirms a stop or restart on its own"
       }
@@ -60,19 +90,62 @@
     "schema": "tbg.live-game-operator-progress-policy/v1",
     "activityHelper": "scripts/tbg/TbgSessionGuard.ps1#Get-TbgLiveGameActivityFromStatus",
     "policyFunction": "scripts/tbg/TbgInterop.ps1#Get-TbgLiveGameContextDecision",
-    "inProgressActivities": ["MISSION", "BATTLE", "TRADE", "CRAFTING", "INVENTORY"],
-    "dialogueActivities": ["DIALOGUE", "CONVERSATION"],
-    "inProgressFlags": ["missionActive", "battleActive", "tradeActive", "craftingActive", "inventoryActive", "operatorInProgress"],
-    "dialogueFlags": ["conversationActive", "dialogueActive"],
+    "inProgressActivities": [
+      "MISSION",
+      "BATTLE",
+      "TRADE",
+      "CRAFTING",
+      "INVENTORY"
+    ],
+    "dialogueActivities": [
+      "DIALOGUE",
+      "CONVERSATION"
+    ],
+    "inProgressFlags": [
+      "missionActive",
+      "battleActive",
+      "tradeActive",
+      "craftingActive",
+      "inventoryActive",
+      "operatorInProgress"
+    ],
+    "dialogueFlags": [
+      "conversationActive",
+      "dialogueActive"
+    ],
     "lifecycleSafeActivities": {
-      "launcher-dialogs": ["LAUNCHER_DIALOG", "LAUNCHER", "MAIN_MENU"],
-      "main-menu-new-campaign": ["MAIN_MENU"],
-      "character-creation": ["CHARACTER_CREATION"],
-      "campaign-map": ["CAMPAIGN_MAP", "PAUSE_MENU", "SETTLEMENT_MENU"],
-      "menus-dialogs": ["SAVE_DIALOG", "EXIT_CONFIRMATION", "IN_GAME_NOTICE", "PAUSE_MENU", "SETTLEMENT_MENU"]
+      "launcher-dialogs": [
+        "LAUNCHER_DIALOG",
+        "LAUNCHER",
+        "MAIN_MENU"
+      ],
+      "main-menu-new-campaign": [
+        "MAIN_MENU"
+      ],
+      "character-creation": [
+        "CHARACTER_CREATION"
+      ],
+      "campaign-map": [
+        "CAMPAIGN_MAP",
+        "PAUSE_MENU",
+        "SETTLEMENT_MENU"
+      ],
+      "menus-dialogs": [
+        "SAVE_DIALOG",
+        "EXIT_CONFIRMATION",
+        "IN_GAME_NOTICE",
+        "PAUSE_MENU",
+        "SETTLEMENT_MENU"
+      ]
     },
-    "yieldStates": ["YIELD_OPERATOR_IN_PROGRESS", "YIELD_OPERATOR_DIALOGUE_ACTIVE"],
-    "holdStates": ["HOLD_GAME_CONTEXT_REQUIRED", "HOLD_GAME_CONTEXT_UNKNOWN"],
+    "yieldStates": [
+      "YIELD_OPERATOR_IN_PROGRESS",
+      "YIELD_OPERATOR_DIALOGUE_ACTIVE"
+    ],
+    "holdStates": [
+      "HOLD_GAME_CONTEXT_REQUIRED",
+      "HOLD_GAME_CONTEXT_UNKNOWN"
+    ],
     "battleRule": "When the operator is in a battle or mission, let the operator finish. Do not send input, do not open or close menus, and do not press Escape or Space. Re-observe after the battle ends and the game is back on a safe surface with 3000 ms operator idle.",
     "dialogueRule": "When a conversation or town dialogue is active, yield. Never choose an NPC dialogue option, even an enabled 'Sorry, I can't do that right now' item. Never click Save And Exit while the game reports an ongoing conversation; it is disabled.",
     "missingContextRule": "Missing or unknown game context holds; it never defaults to safe. The gate requires gameContext on every desktop effect."
@@ -80,64 +153,134 @@
   "uiAffordancePolicy": {
     "schema": "tbg.live-game-ui-affordance-policy/v1",
     "policyFunction": "scripts/tbg/TbgInterop.ps1#Get-TbgUiAffordanceDecision",
-    "requiredForPrimitives": ["CLICK", "DOUBLE_CLICK", "RIGHT_CLICK", "KEY", "HOTKEY", "TYPE", "PASTE", "MOVE", "SCROLL", "DRAG", "SEND_KEYS"],
-    "requiredFields": ["controlName", "controlState", "actionKind", "observedFromCurrentScreen"],
+    "requiredForPrimitives": [
+      "CLICK",
+      "DOUBLE_CLICK",
+      "RIGHT_CLICK",
+      "KEY",
+      "HOTKEY",
+      "TYPE",
+      "PASTE",
+      "MOVE",
+      "SCROLL",
+      "DRAG",
+      "SEND_KEYS"
+    ],
+    "requiredFields": [
+      "controlName",
+      "controlState",
+      "actionKind",
+      "observedFromCurrentScreen"
+    ],
     "enabledState": "enabled",
-    "disabledStates": ["disabled", "grayed", "grayed_out", "inactive", "blocked", "not_available"],
-    "dialogueActionKinds": ["DIALOGUE_OPTION", "NPC_DIALOGUE_OPTION", "DIALOGUE_CHOICE", "CONVERSATION_OPTION"],
-    "holdStates": ["HOLD_UI_AFFORDANCE_REQUIRED", "HOLD_UI_CONTROL_STATE_UNKNOWN", "HOLD_UI_CONTROL_DISABLED", "HOLD_OPERATOR_DIALOGUE_ACTION_DENIED"],
-    "preferredAffordances": ["town menu Leave item", "bottom-left ellipsis menu button", "enabled Save button in the Save dialog"],
+    "disabledStates": [
+      "disabled",
+      "grayed",
+      "grayed_out",
+      "inactive",
+      "blocked",
+      "not_available"
+    ],
+    "dialogueActionKinds": [
+      "DIALOGUE_OPTION",
+      "NPC_DIALOGUE_OPTION",
+      "DIALOGUE_CHOICE",
+      "CONVERSATION_OPTION"
+    ],
+    "holdStates": [
+      "HOLD_UI_AFFORDANCE_REQUIRED",
+      "HOLD_UI_CONTROL_STATE_UNKNOWN",
+      "HOLD_UI_CONTROL_DISABLED",
+      "HOLD_OPERATOR_DIALOGUE_ACTION_DENIED"
+    ],
+    "preferredAffordances": [
+      "town menu Leave item",
+      "bottom-left ellipsis menu button",
+      "enabled Save button in the Save dialog"
+    ],
     "rule": "Read the current screen before every activation and name the target control. Click only an enabled visible control. A grayed-out or disabled control is never an option: do not click it, do not retry with Escape or Space. Prefer the named visible Leave affordance in the town menu or the bottom-left ellipsis menu button over blind key sequences. Never select an NPC dialogue option."
   },
   "saveAuthorship": {
     "aiAuthoredSavePrefix": "TBG_AI_AUTHORED_",
     "humanSavesUntouched": true,
     "saveBeforeClose": true,
-    "automatedGameTerminationAllowed": false,
+    "automatedGameTerminationAllowed": true,
     "operatorIdleBeforeGameEffectMs": 3000,
     "saveVerifiedCloseAllowed": true,
     "saveVerifiedClosePrimitive": "SAVE_VERIFIED_CLOSE",
     "saveVerifiedCloseEntry": "ForgeReload.cmd",
-    "saveVerifiedCloseRule": "The only automated close is the registered ForgeReload.cmd lifecycle, available in every lifecycle (restart and autonomous play). It closes only after 3000 ms of operator input idle, a safe screen, and a verified save on disk: a fresh operator save, or the mod auto-save PrepareReloadCloseNow saves TBG_AI_AUTHORED_Reload_<time>, verifies it, and clean-quits via Utilities.QuitGame(). There is no human authorization file and no goal-set gate; -GoalIncludesRestart changes nothing. Alt+F4, process kill, Stop-Process, taskkill, and all hard-denied close primitives remain refused."
+    "saveVerifiedCloseRule": "The only automated close is the registered ForgeReload.cmd lifecycle, available in every lifecycle (restart and autonomous play). It closes only after 3000 ms of operator input idle, a safe screen, a fresh status file and the operator's own fresh save on disk (never TBG_AI_AUTHORED_*; the mod never auto-saves or quits for the close). ForgeReload writes BlacksmithGuild_ResumeSave.json so the relaunched game resumes that save instead of the dev save. There is no human authorization file and no goal-set gate; -GoalIncludesRestart changes nothing. Alt+F4, process kill, Stop-Process, taskkill, and all hard-denied close primitives remain refused.",
+    "automationSaveCleanCloseAllowed": true,
+    "automationSaveCleanClosePrimitive": "AUTOMATION_SAVE_CLEAN_CLOSE",
+    "automationSavePrefix": "TBG_AI_AUTHORED_Reload_",
+    "newSaveOnly": true,
+    "overwriteExistingSaveAllowed": false,
+    "battleMustComplete": true
   },
   "saveVerifiedClose": {
-    "schema": "tbg.live-game-save-verified-close-policy/v2",
+    "schema": "tbg.live-game-save-verified-close-policy/v3",
     "primitive": "SAVE_VERIFIED_CLOSE",
     "lifecycles": "all",
-    "entryPoints": ["ForgeReload.cmd"],
+    "entryPoints": [
+      "ForgeReload.cmd"
+    ],
     "policyFunction": "scripts/tbg/TbgInterop.ps1#Get-TbgHostEffectDecision",
     "requiresAuthorizationFile": false,
     "goalSetGate": false,
     "idleThresholdMs": 3000,
     "preconditions": [
-      "operator idle for at least 3000 ms",
-      "game status is a safe activity (not battle, mission, dialogue, trade, crafting, inventory, or unknown)",
-      "save verified stable on disk before close: a fresh operator save, or the mod auto-save PrepareReloadCloseNow saves TBG_AI_AUTHORED_Reload_<time> and verifies it before Utilities.QuitGame(); an older build falls back to the newest stable save on disk (operator or TBG_AI_AUTHORED_) and CloseMainWindow"
+      "the game is running and ForgeReload.cmd asks the mod for the automation save close (PrepareReloadCloseNow) through the centralized interop gate primitive AUTOMATION_SAVE_CLEAN_CLOSE",
+      "the mod creates a NEW automation-authored save (TBG_AI_AUTHORED_Reload_*) and never overwrites an existing save",
+      "a battle/mission must complete: while a battle or mission is active the interop gate yields YIELD_BATTLE_MUST_COMPLETE at once, nothing is saved or closed, the close never fires by itself when the battle ends, and a new ForgeReload from the campaign map is required",
+      "the save is verified on disk before the resume pointer is written and the mod quits cleanly through the engine"
     ],
     "closeMethods": [
-      "mod clean quit: Utilities.QuitGame() after the mod saves and verifies TBG_AI_AUTHORED_Reload_<time>",
-      "verified-save window close: CloseMainWindow (WM_CLOSE) only after a verified save is stable on disk"
+      "mod automation-authored save and clean engine quit: the mod writes TBG_AI_AUTHORED_Reload_<time>, verifies it, then quits via Utilities.QuitGame; the verified save is written to BlacksmithGuild_ResumeSave.json first"
     ],
-    "forbidden": ["Alt+F4", "Stop-Process", "taskkill", "FORCE_KILL", "closing without a verified save", "closing while operator input is active", "closing during battle, mission, dialogue, trade, crafting, inventory, or unknown status"],
-    "rule": "Save-verified close is the single bounded exception to the close/exit hard-deny and applies to every lifecycle, restart and autonomous play alike. ForgeReload.cmd requires only 3000 ms operator idle, a safe screen, and a verified save; there is no human authorization file and no goal-set gate. If the game does not exit it holds with HOLD_CLOSE_NOT_CONFIRMED and never kills the process."
+    "forbidden": [
+      "Alt+F4",
+      "Stop-Process",
+      "taskkill",
+      "FORCE_KILL",
+      "closing without a verified save",
+      "overwriting an existing save",
+      "saving or closing in the middle of a battle or mission",
+      "closing before the battle completes"
+    ],
+    "rule": "The automation save close is the registered ForgeReload.cmd close in every lifecycle. ForgeReload asks the mod for a NEW automation-authored save (TBG_AI_AUTHORED_Reload_*) and a clean engine quit. A battle/mission must complete: the gate yields YIELD_BATTLE_MUST_COMPLETE while a battle or mission is active, nothing is saved or closed, the close never fires by itself when the battle ends, and a new ForgeReload from the campaign map is required. The mod never overwrites an existing save. There is no human authorization file and no goal-set gate."
   },
   "restartGate": {
     "actor": "TBG application and mod",
     "effect": "restart the game, reload the latest mods, and autonomously play the game",
     "requiresAll": true,
     "preconditions": [
-      { "id": "operator-idle", "description": "operator input is idle for at least 3000 ms (the same signal as operator-idle-interop)" },
-      { "id": "safe-game-screen", "description": "game status is a safe activity; battle, mission, dialogue, trade, crafting, inventory, or unknown yields or holds" },
-      { "id": "save-verified", "description": "a fresh operator save is verified stable on disk, or the mod auto-save saves TBG_AI_AUTHORED_Reload_<time> and verifies it before a clean quit" }
+      {
+        "id": "operator-idle",
+        "description": "operator input is idle for at least 3000 ms (the same signal as operator-idle-interop)"
+      },
+      {
+        "id": "safe-game-screen",
+        "description": "game status is a safe activity; battle, mission, dialogue, trade, crafting, inventory, or unknown yields or holds"
+      },
+      {
+        "id": "save-verified",
+        "description": "the operator's own fresh save (never TBG_AI_AUTHORED_*) is verified stable on disk before the close and recorded in BlacksmithGuild_ResumeSave.json for the resume"
+      }
     ],
     "allowedState": "ALLOW_RESTART_LOAD_LATEST_MODS",
-    "holdStates": ["HOLD_OPERATOR_NOT_IDLE", "HOLD_OPERATOR_IN_PROGRESS", "HOLD_GAME_CONTEXT_REQUIRED", "HOLD_RELOAD_SAVE_REQUIRED"],
+    "holdStates": [
+      "HOLD_OPERATOR_NOT_IDLE",
+      "HOLD_OPERATOR_IN_PROGRESS",
+      "HOLD_GAME_CONTEXT_REQUIRED",
+      "HOLD_RELOAD_SAVE_REQUIRED"
+    ],
     "noHumanAuthorizationFile": true,
     "noGoalSetGate": true,
     "sequence": [
       "confirm 3000 ms of operator input idle and a safe game screen",
-      "verify a save stable on disk: a fresh operator save, or ask the mod to run PrepareReloadCloseNow so it saves TBG_AI_AUTHORED_Reload_<time>, verifies it, and clean-quits via Utilities.QuitGame()",
-      "if the mod auto-save did not run, close the game cleanly through ForgeReload.cmd (SAVE_VERIFIED_CLOSE) with a verified-save window close (WM_CLOSE) after the newest verified save; never Alt+F4 or a process kill; hold with HOLD_CLOSE_NOT_CONFIRMED if exit is unconfirmed",
+      "wait for and verify the operator's own fresh save stable on disk (never TBG_AI_AUTHORED_*); keep the game running when no fresh operator save exists",
+      "write BlacksmithGuild_ResumeSave.json for the verified save so the relaunched game resumes that save instead of the disposable dev save",
+      "close the game cleanly through ForgeReload.cmd (SAVE_VERIFIED_CLOSE) with a verified-save window close (WM_CLOSE) only after the operator save, the 3000 ms idle and the fresh safe status still hold; never Alt+F4 or a process kill; hold with HOLD_CLOSE_NOT_CONFIRMED if exit is unconfirmed",
       "build and install the latest mods through ForgeContinue.cmd",
       "relaunch through the registered entry point that matches the work, one game at a time",
       "record the save verification, close gate decision, close method, stop audit line (ForgeStop), and new launch intent"
@@ -162,9 +305,28 @@
     "contract": ".tbg/workflows/interoperability-enforcement.contract.json",
     "gate": "scripts/tbg/Invoke-TbgInteropGate.ps1",
     "operatorEntry": "Invoke-InteropGate.cmd",
-    "hardDeniedPrimitives": ["CLOSE_WINDOW", "CLOSE_GAME", "CLOSE_LAUNCHER", "QUIT_GAME", "KILL_PROCESS", "ALT_F4", "CLICK_EXIT", "DELETE_SAVE"],
-    "yieldStates": ["YIELD_OPERATOR_IN_PROGRESS", "YIELD_OPERATOR_DIALOGUE_ACTIVE"],
-    "holdStates": ["HOLD_GAME_CONTEXT_REQUIRED", "HOLD_GAME_CONTEXT_UNKNOWN", "HOLD_UI_AFFORDANCE_REQUIRED", "HOLD_UI_CONTROL_STATE_UNKNOWN", "HOLD_UI_CONTROL_DISABLED", "HOLD_OPERATOR_DIALOGUE_ACTION_DENIED"],
+    "hardDeniedPrimitives": [
+      "CLOSE_WINDOW",
+      "CLOSE_GAME",
+      "CLOSE_LAUNCHER",
+      "QUIT_GAME",
+      "KILL_PROCESS",
+      "ALT_F4",
+      "CLICK_EXIT",
+      "DELETE_SAVE"
+    ],
+    "yieldStates": [
+      "YIELD_OPERATOR_IN_PROGRESS",
+      "YIELD_OPERATOR_DIALOGUE_ACTIVE"
+    ],
+    "holdStates": [
+      "HOLD_GAME_CONTEXT_REQUIRED",
+      "HOLD_GAME_CONTEXT_UNKNOWN",
+      "HOLD_UI_AFFORDANCE_REQUIRED",
+      "HOLD_UI_CONTROL_STATE_UNKNOWN",
+      "HOLD_UI_CONTROL_DISABLED",
+      "HOLD_OPERATOR_DIALOGUE_ACTION_DENIED"
+    ],
     "rule": "Every computer-use action in every lifecycle passes the interoperability gate first with current gameContext and UI affordance state. A HOLD is never sidestepped; a yield is a checkpoint, not a failure; closing the game is never completion."
   },
   "requiredArtifacts": [
@@ -176,6 +338,9 @@
     "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgLiveGameComputerUse.ps1",
     "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgExecutionEntryPoints.ps1"
   ],
-  "exitCodes": { "0": "all checks pass", "1": "at least one check failed" },
+  "exitCodes": {
+    "0": "all checks pass",
+    "1": "at least one check failed"
+  },
   "proofBoundary": "This contract governs authority for computer use inside an existing game and for restart-with-latest-mods. It grants no gameplay, save, or certification authority by itself, and validation does not start, stop, or restart any game."
 }

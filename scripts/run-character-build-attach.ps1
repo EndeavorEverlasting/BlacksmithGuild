@@ -197,6 +197,13 @@ try {
     } else {
         & (Join-Path $repoRoot 'forge.ps1') -Launch -LaunchIntent play -SkipInstall -SkipSaveBackup -KeepCharacterConfig | Out-Host
     }
+    # Leftmost-display coexistence (all lifecycles): the Bannerlord window lives on the leftmost display.
+    try {
+        $displayHelper = Join-Path $PSScriptRoot 'tbg/TbgBannerlordDisplay.ps1'
+        if (-not (Get-Command Set-TbgBannerlordWindowOnLeftmostScreen -ErrorAction SilentlyContinue)) { . $displayHelper }
+        $null = Set-TbgBannerlordWindowOnLeftmostScreen -RestoreOperatorFocus -WaitSec 20
+    }
+    catch { }
 
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
     $rules = $null

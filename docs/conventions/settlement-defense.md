@@ -15,12 +15,18 @@ tbg.replenish_all
 tbg.replenish_all khans guard
 ```
 
-- `tbg.auto_garrison` visits every player-owned town and castle. It adds only the deficit needed to reach the game's full garrison size limit (`CalculateGarrisonPartySizeLimit`). It never removes troops. If a newly captured town or castle has no garrison party yet, it calls `Settlement.AddGarrisonParty()` before filling the keep garrison. If that helper still leaves the party null, it reuses an existing settlement garrison component or calls `GarrisonPartyComponent.CreateGarrisonParty(...)` directly and attaches the returned party.
+- `tbg.auto_garrison` visits every player-owned town and castle. It adds only the deficit needed to reach the real garrison cap (`Party.PartySizeLimit`, with `Floor(CalculateGarrisonPartySizeLimit)` as fallback). It never rounds up above the cap. If a garrison is already one troop over the cap, it trims that extra troop so vanilla desertion stops. If a newly captured town or castle has no garrison party yet, it calls `Settlement.AddGarrisonParty()` before filling the keep garrison. If that helper still leaves the party null, it reuses an existing settlement garrison component or calls `GarrisonPartyComponent.CreateGarrisonParty(...)` directly and attaches the returned party.
 - `tbg.replenish_cavalry` fills only the remaining main-party capacity (`PartySizeLimit - MemberRoster.TotalManCount`) with the chosen troop. If the party is full, it changes nothing.
 - `tbg.replenish_all` runs both actions in one call.
 - The default troop is Khuzait Khan's Guard (`khuzait_khans_guard`). You can pass any Soldier/Gangster troop by exact id, display name, or alias. Bandit troops are rejected for defense. This fills every owned settlement with Khan's Guard by default.
 - Each run verifies the roster totals after writing and fails if the result does not match.
 - Receipts appear in the in-game message feed and the TBG console report. Results are written to `BlacksmithGuild_SettlementDefense.json` and `BlacksmithGuild_Status.json` tests `tbg.auto_garrison`, `tbg.replenish_cavalry`, or `tbg.replenish_all`.
+
+## In-game hotkey
+
+Press **Ctrl+Alt+A** on the campaign map or in a settlement menu to fill every owned town and castle garrison with Khan's Guard. It runs the same `tbg.auto_garrison` logic as the console command and writes the same receipt and result file. The key works on the campaign map and in settlement menus; it is a help hotkey, not a risky-only hotkey.
+
+Press **Ctrl+Alt+E** in the siege menu (`Lead an assault`) or an encounter menu (`Attack`) to start the battle from the keyboard. On the deployment screen, **Ctrl+Alt+E** presses the native Ready button (`ExecuteBeginMission`) when Ready is enabled. `Ctrl+Alt+E` is also a help hotkey.
 
 ## Wrapper path
 

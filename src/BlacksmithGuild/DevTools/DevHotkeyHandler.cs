@@ -39,6 +39,8 @@ namespace BlacksmithGuild.DevTools
         private static bool _legacyNWasDown;
         private static bool _legacyJWasDown;
         private static bool _legacyKWasDown;
+        private static bool _ctrlAltAWasDown;
+        private static bool _ctrlAltEWasDown;
         private static bool _leftMouseWasDown;
 
         public static void Poll()
@@ -176,6 +178,24 @@ namespace BlacksmithGuild.DevTools
                     return;
                 }
 
+                if (TryHelpHotkey(
+                        InputKey.E,
+                        "Ctrl+Alt+E",
+                        BattleStartService.StartBattleHotkeyCommand,
+                        ref _ctrlAltEWasDown))
+                {
+                    return;
+                }
+
+                if (TryHelpHotkey(
+                        InputKey.A,
+                        "Ctrl+Alt+A",
+                        SettlementDefenseService.AutoGarrisonHotkeyCommand,
+                        ref _ctrlAltAWasDown))
+                {
+                    return;
+                }
+
                 if (TryHelpHotkey(InputKey.D7, "Ctrl+Alt+7", DevCommandRegistry.ShowForgeStatusCommand, ref _fallback7WasDown))
                 {
                     return;
@@ -292,6 +312,8 @@ namespace BlacksmithGuild.DevTools
             _legacyNWasDown = Input.IsKeyDown(InputKey.N);
             _legacyJWasDown = Input.IsKeyDown(InputKey.J);
             _legacyKWasDown = Input.IsKeyDown(InputKey.K);
+            _ctrlAltAWasDown = Input.IsKeyDown(InputKey.A);
+            _ctrlAltEWasDown = Input.IsKeyDown(InputKey.E);
         }
 
         private static bool TryTeleportClickHotkey()

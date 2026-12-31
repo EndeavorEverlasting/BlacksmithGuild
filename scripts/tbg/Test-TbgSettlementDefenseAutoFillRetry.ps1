@@ -1,4 +1,4 @@
-# Focused test for the settlement-defense watcher retry state machine.
+﻿# Focused test for the settlement-defense watcher retry state machine.
 # Tests the same state functions used by Invoke-TbgSettlementDefenseAutoFill.ps1.
 $ErrorActionPreference = 'Stop'
 $watcherPath = Join-Path $PSScriptRoot 'Invoke-TbgSettlementDefenseAutoFill.ps1'

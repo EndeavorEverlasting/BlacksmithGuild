@@ -188,7 +188,7 @@ Inspect `BlacksmithGuild_FoodAdvisory.json` for food runway, diversity, forecast
 
 ## Settlement defense and cavalry
 
-- Native console (after reload): `tbg.auto_garrison` fills every owned town/castle garrison to its full size limit; `tbg.replenish_cavalry` fills remaining main-party capacity; `tbg.replenish_all` runs both. Default troop is `khans guard` (`khuzait_khans_guard`). See [conventions/settlement-defense.md](conventions/settlement-defense.md).
+- Native console (after reload): `tbg.auto_garrison` fills every owned town/castle garrison to its full size limit; `tbg.replenish_cavalry` fills remaining main-party capacity; `tbg.replenish_all` runs both. Default troop is `khans guard` (`khuzait_khans_guard`). In-game hotkey **Ctrl+Alt+A** runs the garrison fill on the campaign map or in a settlement menu. In-game hotkey **Ctrl+Alt+E** starts the enabled siege assault or encounter attack and presses Ready on the deployment screen. See [conventions/settlement-defense.md](conventions/settlement-defense.md).
 - Wrapper: `Grant-TbgTrainer.cmd -AutoGarrison`, `-ReplenishCavalry`, or `-ReplenishAll` through the hidden backend.
 - Automatic hooks: post-reload and conquest fills run on safe idle after 3000 ms; daily-tick repeat stays off by default. `ForgeReload` starts `scripts/tbg/Invoke-TbgSettlementDefenseAutoFill.ps1`. Result file: `BlacksmithGuild_SettlementDefense.json`.
 

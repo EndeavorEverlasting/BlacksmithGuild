@@ -45,6 +45,8 @@ namespace BlacksmithGuild.DevTools
                 CharacterProgressionTestScenarios.AddEnduranceAttributeCommand,
                 CharacterProgressionTestScenarios.GrantProgressionPointsCommand,
                 NativeConsoleTransportService.RunCommand,
+                SettlementDefenseService.AutoGarrisonHotkeyCommand,
+                BattleStartService.StartBattleHotkeyCommand,
                 TrainerModelService.ApplyCommand,
                 TrainerModelService.ShowCommand,
                 TroopLevelingService.LevelTroopNowCommand,

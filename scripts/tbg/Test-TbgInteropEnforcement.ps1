@@ -87,7 +87,9 @@ Require-Match 'doc names 500 ms probe freshness' $doc '500 ms'
 Require-Match 'doc names 200 ms double check' $doc '200 ms'
 Require-Match 'doc names hard-deny disposition' $doc 'HOLD_DESTRUCTIVE_PRIMITIVE_DENIED'
 Require-Match 'doc names save-verified close hold states' $doc 'HOLD_OPERATOR_NOT_IDLE'
-Require-Match 'doc names the mod auto-save fallback' $doc 'TBG_AI_AUTHORED_Reload_'
+Require-Match 'doc names the resume pointer' $doc 'BlacksmithGuild_ResumeSave\.json'
+Require-Match 'doc states a stale status file is unknown' $doc 'stale status file is unknown'
+if ($doc -match 'TBG_AI_AUTHORED_Reload_') { Add-Failure 'doc still describes the mod auto-save close fallback' } else { Add-Pass 'doc retires the mod auto-save close fallback' }
 if ($doc -match 'Authorize-TbgRestart|operator restart authorization') { Add-Failure 'doc still requires human restart authorization' } else { Add-Pass 'doc retires human restart authorization' }
 Require-Match 'doc names restart gate verified-save clause' $doc 'verified save on disk'
 Require-Match 'doc names premature termination refusal' $doc 'REJECTED_PREMATURE_TERMINATION'
@@ -207,7 +209,7 @@ if ($null -ne $hostContract) {
     Assert-True 'host effect contract hard-denies close and destructive primitives' (@($requiredHard | Where-Object { $hard -notcontains $_ }).Count -eq 0)
     Assert-True 'host effect contract close semantics' ([string]$hostContract.closingSemantics -match 'never means closing')
     Assert-True 'host effect contract restart rule' ([string]$hostContract.restartRule -match 'HOLD_OPERATOR_NOT_IDLE' -and [string]$hostContract.restartRule -match 'no goal-set gate')
-    Assert-True 'host effect contract save-verified close rule' ([string]$hostContract.saveVerifiedCloseRule -match 'TBG_AI_AUTHORED_Reload_' -and [string]$hostContract.saveVerifiedCloseRule -match 'no human authorization file')
+    Assert-True 'host effect contract save-verified close rule' ([string]$hostContract.saveVerifiedCloseRule -match 'AUTOMATION_SAVE_CLEAN_CLOSE' -and [string]$hostContract.saveVerifiedCloseRule -match 'battle or mission must complete' -and [string]$hostContract.saveVerifiedCloseRule -match 'never overwrites an existing save' -and [string]$hostContract.saveVerifiedCloseRule -match 'PrepareReloadCloseNow' -and [string]$hostContract.saveVerifiedCloseRule -match 'no human authorization file')
     Assert-True 'host effect contract stop entry' ([string]$hostContract.stopEntryPoint -eq 'ForgeStop.cmd')
     Assert-True 'host effect contract force stop human-only' ([string]$hostContract.forceStopRule -match 'human-only' -and [string]$hostContract.forceStopRule -match 'typed confirmation' -and [string]$hostContract.forceStopRule -match '3000 ms')
     Assert-True 'host effect contract save-before-close and AI prefix' ([string]$hostContract.saveBeforeCloseRule -match 'TBG_AI_AUTHORED_' -and [string]$hostContract.saveBeforeCloseRule -match 'save')
@@ -238,9 +240,9 @@ if ($null -ne $liveContract) {
     Assert-True 'live contract restart gate preconditions are idle, safe screen, verified save' (($livePreconditionIds -join ',') -eq 'operator-idle,safe-game-screen,save-verified')
     Assert-True 'live contract drops human authorization file and goal-set gate' ($liveContract.restartGate.noHumanAuthorizationFile -eq $true -and $liveContract.restartGate.noGoalSetGate -eq $true -and $liveContract.saveVerifiedClose.requiresAuthorizationFile -eq $false -and $liveContract.saveVerifiedClose.goalSetGate -eq $false)
     $liveClosePre = (@($liveContract.saveVerifiedClose.preconditions) -join ' ')
-    Assert-True 'live contract save-verified close requires 3000 ms idle and a verified save with mod auto-save fallback' ($liveClosePre -match '3000 ms' -and $liveClosePre -match 'fresh operator save' -and $liveClosePre -match 'TBG_AI_AUTHORED_Reload_' -and $liveClosePre -match 'PrepareReloadCloseNow')
+    Assert-True 'live contract automation save close requires battle completion and a new automation-authored save' ($liveClosePre -match 'battle/mission must complete' -and $liveClosePre -match 'NEW automation-authored save' -and $liveClosePre -match 'YIELD_BATTLE_MUST_COMPLETE' -and $liveClosePre -match 'never overwrites')
     $liveCloseMethods = (@($liveContract.saveVerifiedClose.closeMethods) -join ' ')
-    Assert-True 'live contract save-verified close allows mod clean quit and clean window close' ($liveCloseMethods -match 'Utilities\.QuitGame' -and $liveCloseMethods -match 'CloseMainWindow')
+    Assert-True 'live contract automation save close uses the mod clean engine quit' ($liveCloseMethods -match 'Utilities\.QuitGame' -and $liveCloseMethods -match 'TBG_AI_AUTHORED_Reload_')
     Assert-True 'live contract save-verified close is not restricted to one lifecycle' ([string]$liveContract.saveVerifiedClose.lifecycles -eq 'all')
 }
 if ($null -ne $closeoutContract) {
@@ -271,7 +273,9 @@ Require-Match 'execution entry points contract references interop master contrac
 Require-Match 'MoonWake adapter doc references interop enforcement' $moonDoc 'interoperability-enforcement\.md'
 Require-Match 'AGENTS names save-verified close rule' $agents 'SAVE_VERIFIED_CLOSE'
 Require-Match 'AGENTS names the 3000 ms idle verified-save rule' $agents 'operator is idle for 3000 ms'
-Require-Match 'AGENTS names the mod auto-save fallback' $agents 'TBG_AI_AUTHORED_Reload_'
+Require-Match 'AGENTS names the resume pointer' $agents 'BlacksmithGuild_ResumeSave\.json'
+Require-Match 'AGENTS states a stale status file is unknown' $agents 'stale status file is unknown'
+if ($agents -match 'TBG_AI_AUTHORED_Reload_') { Add-Failure 'AGENTS still describes the mod auto-save close fallback' } else { Add-Pass 'AGENTS retires the mod auto-save close fallback' }
 if ($null -ne $agents -and $agents -match 'Authorize-TbgRestart') { Add-Failure 'AGENTS still requires human restart authorization' } else { Add-Pass 'AGENTS retires human restart authorization' }
 Require-Match 'AGENTS names no-automation-kill rule' $agents 'hard-denied'
 Require-Match 'AGENTS states agents and repo lifecycles continue across apps' $agents 'agents and repo lifecycles continue'
@@ -884,7 +888,8 @@ $statusTempDir = Join-Path ([IO.Path]::GetTempPath()) ('tbg-interop-status-' + [
 New-Item -ItemType Directory -Path $statusTempDir -Force | Out-Null
 try {
     function Write-TbgStatusFixture {
-        param([string]$Name, [hashtable]$Overrides = @{}, [hashtable]$SessionOverrides = @{})
+        param([string]$Name, [hashtable]$Overrides = @{}, [hashtable]$SessionOverrides = @{}, [string]$UpdatedAt = '')
+        $stamp = if ([string]::IsNullOrWhiteSpace($UpdatedAt)) { (Get-Date).ToUniversalTime().ToString('o') } else { $UpdatedAt }
         $state = [ordered]@{
             activeStateName = 'MapState'; gameplaySurface = 'campaign_map'; gameLifecycle = 'campaign_loaded'; isCampaignLoaded = $true; isMapStateActive = $true
             isMissionActive = $false; isBattle = $false; isConversation = $false; isTournament = $false; isSmithing = $false; isTrading = $false; isMapMenuOpen = $false
@@ -892,7 +897,7 @@ try {
         foreach ($key in $Overrides.Keys) { $state[$key] = $Overrides[$key] }
         $session = [ordered]@{ phase = 'MapActive'; settlementMenuOpen = $false }
         foreach ($key in $SessionOverrides.Keys) { $session[$key] = $SessionOverrides[$key] }
-        $fixture = [ordered]@{ updatedAt = '2026-12-27T08:00:00Z'; stateMachine = $state; session = $session }
+        $fixture = [ordered]@{ updatedAt = $stamp; stateMachine = $state; session = $session }
         $path = Join-Path $statusTempDir ($Name + '.json')
         [IO.File]::WriteAllText($path, ($fixture | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
         return $path
@@ -922,6 +927,15 @@ try {
     $a = Get-TbgLiveGameActivityFromStatus -StatusPath (Write-TbgStatusFixture 'map')
     Assert-True 'status: campaign map maps to CAMPAIGN_MAP' ($a.activity -eq 'CAMPAIGN_MAP' -and $a.operatorInProgress -eq $false)
     Assert-State 'status: campaign map is safe for campaign-map' (Get-TbgLiveGameContextDecision -GameContext $a -Lifecycle 'campaign-map') 'GAME_CONTEXT_SAFE' 0
+    $stalePath = Write-TbgStatusFixture 'stale' -UpdatedAt ((Get-Date).ToUniversalTime().AddMinutes(-15).ToString('o'))
+    $a = Get-TbgLiveGameActivityFromStatus -StatusPath $stalePath
+    Assert-True 'status: stale status file is unobserved and UNKNOWN' ($a.observed -eq $false -and $a.activity -eq 'UNKNOWN' -and $a.statusFresh -eq $false -and $a.statusAgeSec -gt 10 -and $a.operatorInProgress -eq $false) "observed=$($a.observed) activity=$($a.activity) age=$($a.statusAgeSec)"
+    Assert-State 'status: stale status snapshot holds in campaign-map gate' (Get-TbgLiveGameContextDecision -GameContext $a -Lifecycle 'campaign-map') 'HOLD_GAME_CONTEXT_UNKNOWN' 2
+    Assert-State 'status: stale status snapshot holds close gate' (Get-TbgLiveGameContextDecision -GameContext $a -Lifecycle 'restart-reload') 'HOLD_GAME_CONTEXT_UNKNOWN' 2
+    $staleLiveProbe = [pscustomobject]@{ observed = $false; idleObserved = $true; idleMs = 5000; idleThresholdMs = 3000; operatorIdle = $true; activity = 'UNKNOWN'; gameObserved = $false; gameContext = $a; checkedUtc = '2026-12-28T00:00:00Z' }
+    $staleCloseReq = [pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'restart-reload'; primitive = 'SAVE_VERIFIED_CLOSE'; entryPoint = 'ForgeReload.cmd'; gameRunning = $true; goalSet = [pscustomobject]@{ operatorSaved = $true; operatorIdle = $true } }
+    $d = Get-TbgInteropGateDecision $staleCloseReq -LiveProbe -LiveProbeResult $staleLiveProbe
+    Assert-State 'gate live probe: stale status makes activity unknown and holds the close' $d 'HOLD_GAME_CONTEXT_UNKNOWN' 2
     $a = Get-TbgLiveGameActivityFromStatus -StatusPath (Join-Path $statusTempDir 'missing.json')
     Assert-True 'status: missing status file stays unobserved and UNKNOWN' ($a.observed -eq $false -and $a.activity -eq 'UNKNOWN')
     Assert-State 'status: missing status snapshot holds' (Get-TbgLiveGameContextDecision -GameContext $a -Lifecycle 'campaign-map') 'HOLD_GAME_CONTEXT_UNKNOWN' 2
@@ -1045,22 +1059,97 @@ Assert-True 'cli: malformed request exits 1 with HOLD_INVALID_REQUEST' ($cli.Exi
     Require-Match 'ForgeReload gate uses live probe' (Get-Text 'scripts/forge-reload.ps1') 'Get-TbgInteropGateDecision \$gateRequest -LiveProbe'
     Require-Match 'ForgeReload close checks the interop gate SAVE_VERIFIED_CLOSE decision' (Get-Text 'scripts/forge-reload.ps1') 'Get-ForgeReloadCloseGateDecision'
     $reloadGateSource = Get-Text 'scripts/forge-reload.ps1'
-    $modCloseGateIndex = $reloadGateSource.IndexOf('$modCloseGate = Get-ForgeReloadCloseGateDecision', [StringComparison]::Ordinal)
-    $autoSaveSendIndex = $reloadGateSource.IndexOf('$autoSave = Send-PrepareReloadCloseNow', [StringComparison]::Ordinal)
-    Assert-True 'ForgeReload mod auto-save close passes the gate before the mod saves and quits' ($modCloseGateIndex -ge 0 -and $autoSaveSendIndex -gt $modCloseGateIndex) "gate=$modCloseGateIndex send=$autoSaveSendIndex"
+    Assert-True 'ForgeReload asks the mod for a new automation-authored save and clean close' ($reloadGateSource -match 'PrepareReloadCloseNow' -and $reloadGateSource -match 'TBG_AI_AUTHORED_Reload_') ''
+    Require-Match 'ForgeReload gates the automation close through the centralized interop gate' $reloadGateSource "primitive              = 'AUTOMATION_SAVE_CLEAN_CLOSE'"
+    Assert-True 'ForgeReload automation close requires a new save and never overwrites' ($reloadGateSource -match 'newSaveOnly\s*=\s*\$true' -and $reloadGateSource -match 'overwriteExistingSave\s*=\s*\$false') ''
+    Require-Match 'ForgeReload waits for a battle to complete' $reloadGateSource 'YIELD_BATTLE_MUST_COMPLETE'
+    $resumeWriteIndex = $reloadGateSource.IndexOf('Write-ResumeSavePointer -SaveFile', [StringComparison]::Ordinal)
+    $continueIndex = $reloadGateSource.IndexOf('ForgeReload: running ForgeContinue.cmd', [StringComparison]::Ordinal)
+    Assert-True 'ForgeReload writes the resume pointer before the relaunch' ($resumeWriteIndex -ge 0 -and $continueIndex -gt $resumeWriteIndex) "resume=$resumeWriteIndex continue=$continueIndex"
+    Require-Match 'ForgeReload resume pointer file name' $reloadGateSource 'BlacksmithGuild_ResumeSave\.json'
     Require-Match 'display config writes go through the interop gate' (Get-Text 'scripts/tbg/TbgDisplaySettings.ps1') 'SET_GAME_SCREEN'
     Require-Match 'display config removes the separate game-running bypass message path' (Get-Text 'scripts/tbg/TbgDisplaySettings.ps1') 'Get-TbgInteropGateDecision'
     Require-Match 'launcher start checks the interop gate LAUNCH_GAME decision' (Get-Text 'scripts/open-bannerlord-launcher.ps1') "primitive   = 'LAUNCH_GAME'"
     Require-Match 'AGENTS names the single enforcement point' (Get-Text 'AGENTS.md') 'Single enforcement point'
     Require-Match 'doc describes the live idle probe' (Get-Text 'docs/conventions/interoperability-enforcement.md') 'Get-TbgLiveInteropProbe'
+    $liveOtherAppProbe = [pscustomobject]@{
+        schema = 'tbg.live-interop-probe/v1'; observed = $true; idleObserved = $true; idleMs = 100; idleThresholdMs = 3000
+        operatorIdle = $true; rawOperatorInputIdle = $false; gameWindowFocused = $false; operatorInputOnOtherApp = $true; activity = 'CAMPAIGN_MAP'; gameObserved = $true; gameContext = (New-GameContext -Activity 'CAMPAIGN_MAP'); checkedUtc = '2026-12-31T00:00:00Z'
+    }
+    $loopReq = [pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'blacksmithing-stamina'; primitive = 'BLACKSMITHING_LOOP'; entryPoint = 'Smithing.cmd'; goalSet = [pscustomobject]@{ operatorIdle = $false } }
+    $d = Get-TbgInteropGateDecision $loopReq -LiveProbe -LiveProbeResult $liveOtherAppProbe
+    Assert-True 'gate live probe: input in another app does not hold back background mod work' ($d.liveProbe.operatorInputOnOtherApp -eq $true -and $d.liveProbe.gameWindowFocused -eq $false -and $d.liveProbe.operatorIdle -eq $true -and [string]$d.state -eq 'ALLOW_SMITHING_ENTRYPOINT') ("state=$($d.state)")
+    $d = Get-TbgInteropGateDecision $claimedCloseReq -LiveProbe -LiveProbeResult $liveOtherAppProbe
+    Assert-True 'gate live probe: input on the other screen never interrupts save-verified close on screen 2' ([string]$d.state -eq 'ALLOW_SAVE_VERIFIED_CLOSE' -and $d.liveProbe.operatorRealIdle -eq $false -and $d.liveProbe.operatorInputOnOtherApp -eq $true) ("state=$($d.state)")
+    $focusedActiveProbe = [pscustomobject]@{
+        schema = 'tbg.live-interop-probe/v1'; observed = $true; idleObserved = $true; idleMs = 100; idleThresholdMs = 3000
+        operatorIdle = $false; rawOperatorInputIdle = $false; gameWindowFocused = $true; operatorInputOnOtherApp = $false; activity = 'CAMPAIGN_MAP'; gameObserved = $true; gameContext = (New-GameContext -Activity 'CAMPAIGN_MAP'); checkedUtc = '2026-12-31T00:00:00Z'
+    }
+    $d = Get-TbgInteropGateDecision $claimedCloseReq -LiveProbe -LiveProbeResult $focusedActiveProbe
+    Assert-True 'gate live probe: operator active in foreground Bannerlord holds save-verified close' ([string]$d.state -eq 'HOLD_OPERATOR_NOT_IDLE' -and $d.liveProbe.gameWindowFocused -eq $true) ("state=$($d.state)")
+    $d = Get-TbgInteropGateDecision $loopReq -LiveProbe -LiveProbeResult $focusedActiveProbe
+    Assert-True 'gate live probe: operator active in foreground Bannerlord holds blacksmithing loop' ([string]$d.state -eq 'HOLD_OPERATOR_NOT_IDLE') ("state=$($d.state)")
+    $autoCloseReq = [pscustomobject]@{ schema = 'tbg.interop-gate.request/v1'; lifecycle = 'restart-reload'; primitive = 'AUTOMATION_SAVE_CLEAN_CLOSE'; entryPoint = 'ForgeReload.cmd'; gameRunning = $true; newSaveOnly = $true; overwriteExistingSave = $false; battleOrMissionActive = $false; goalSet = [pscustomobject]@{ operatorSaved = $true; operatorIdle = $false } }
+    $d = Get-TbgInteropGateDecision $autoCloseReq -LiveProbe -LiveProbeResult $liveOtherAppProbe
+    Assert-True 'gate live probe: input on the other screen never interrupts automation save, close and relaunch on screen 2' ([string]$d.state -eq 'ALLOW_AUTOMATION_SAVE_CLEAN_CLOSE' -and $d.liveProbe.operatorInputOnOtherApp -eq $true) ("state=$($d.state)")
+    $d = Get-TbgInteropGateDecision $autoCloseReq -LiveProbe -LiveProbeResult $liveIdleProbe
+    Assert-True 'gate live probe: real 3000 ms idle allows automation save and close' ([string]$d.state -eq 'ALLOW_AUTOMATION_SAVE_CLEAN_CLOSE' -and $d.liveProbe.operatorRealIdle -eq $true) ("state=$($d.state)")
+    $d = Get-TbgInteropGateDecision (New-DesktopRequest -Lifecycle 'campaign-map' -Idle 5000) -LiveProbe -LiveProbeResult $liveOtherAppProbe
+    Assert-True 'gate live probe: desktop input still needs Bannerlord in the foreground' ($d.allowed -ne $true) ("state=$($d.state)")
+    Require-Match 'gate applies unfocused continuity to every game-session primitive including close and reload' (Get-Text 'scripts/tbg/TbgInterop.ps1') 'if \(\$probeInputOnOtherApp\) \{ \$probeOperatorIdle = \$true \}'
+    Assert-True 'gate no longer restricts unfocused continuity to background primitives' ((Get-Text 'scripts/tbg/TbgInterop.ps1') -notmatch 'probeRealIdlePrimitives') ''
+    Require-Match 'automation save close holds when operator is active in the game' (Get-Text 'scripts/tbg/TbgInterop.ps1') 'AUTOMATION_SAVE_CLEAN_CLOSE'
+    Require-Match 'doc states operator input on the other screen never interrupts screen 2' (Get-Text 'docs/conventions/interoperability-enforcement.md') 'operator may click, type, dictate, or play on the other screen without interrupting'
+    Require-Match 'doc states focus priority is operator first' (Get-Text 'docs/conventions/interoperability-enforcement.md') 'Focus priority \(operator first\)'
+    Require-Match 'contract states operator input on the other screen never interrupts screen 2' (Get-Text '.tbg/workflows/interoperability-enforcement.contract.json') 'operator input on the other screen \(click, type, dictate, play another game\) never interrupts'
+    Require-Match 'contract states focus priority is operator first' (Get-Text '.tbg/workflows/interoperability-enforcement.contract.json') '"focusPriority": \{'
+    Require-Match 'agents states operator input on the other screen never interrupts screen 2' (Get-Text 'AGENTS.md') 'Operator input on the other screen \(click, type, dictate, play another game\) never interrupts'
+    Require-Match 'agents states focus priority is operator first' (Get-Text 'AGENTS.md') 'Focus priority is operator first'
+    Require-Match 'live probe detects Bannerlord foreground window' (Get-Text 'scripts/tbg/TbgInterop.ps1') 'Test-TbgBannerlordForegroundWindow'
+    Require-Match 'live probe records other-app operator input' (Get-Text 'scripts/tbg/TbgInterop.ps1') 'operatorInputOnOtherApp'
+    Require-Match 'doc describes background work without focused control' (Get-Text 'docs/conventions/interoperability-enforcement.md') 'gameWindowFocused=false'
+    Require-Match 'contract states background work without focused control' (Get-Text '.tbg/workflows/interoperability-enforcement.contract.json') 'without focused control of the screen'
+    Require-Match 'agents contract states background mod work while Bannerlord is unfocused' (Get-Text 'AGENTS.md') 'background mod work \(command inbox, blacksmithing loop, automation save and reload\)'
+
+    # ---------------- Leftmost-display coexistence (all lifecycles, governance 2026-12-31) ----------------
+    $leftmostProbe = [pscustomobject]@{
+        schema = 'tbg.live-interop-probe/v1'; observed = $true; idleObserved = $true; idleMs = 100; idleThresholdMs = 3000
+        operatorIdle = $true; rawOperatorInputIdle = $false; gameWindowFocused = $false; operatorInputOnOtherApp = $true; leftmostDisplayRequired = $true; gameWindowOnLeftmostDisplay = $true; activity = 'CAMPAIGN_MAP'; gameObserved = $true; gameContext = (New-GameContext -Activity 'CAMPAIGN_MAP'); checkedUtc = '2026-12-31T00:00:00Z'
+    }
+    $d = Get-TbgInteropGateDecision $loopReq -LiveProbe -LiveProbeResult $leftmostProbe
+    Assert-True 'gate live probe: records leftmost-display coexistence evidence' ($d.liveProbe.leftmostDisplayRequired -eq $true -and $d.liveProbe.gameWindowOnLeftmostDisplay -eq $true -and [string]$d.state -eq 'ALLOW_SMITHING_ENTRYPOINT') ("state=$($d.state)")
+    Require-Match 'leftmost-display helper defines the placement function' (Get-Text 'scripts/tbg/TbgBannerlordDisplay.ps1') 'function Set-TbgBannerlordWindowOnLeftmostScreen'
+    Require-Match 'leftmost-display helper never activates the game' (Get-Text 'scripts/tbg/TbgBannerlordDisplay.ps1') 'SWP_NOZORDER=0x4, SWP_NOACTIVATE=0x10'
+    Require-Match 'leftmost-display placement entry exists' (Get-Text 'scripts/tbg/Ensure-TbgBannerlordLeftmostScreen.ps1') 'Set-TbgBannerlordWindowOnLeftmostScreen'
+    Require-Match 'launcher lifecycle places Bannerlord on the leftmost display' (Get-Text 'scripts/launcher-frozen-context-nav.ps1') 'Set-TbgBannerlordWindowOnLeftmostScreen -RestoreOperatorFocus'
+    Require-Match 'ForgeReload lifecycle places Bannerlord on the leftmost display' $reloadGateSource 'Ensure-TbgBannerlordLeftmostScreen'
+    Require-Match 'ForgeReload records the leftmost-display step' $reloadGateSource "Name 'leftmost-display'"
+    Require-Match 'RunCharacterBuildAttach lifecycle places Bannerlord on the leftmost display' (Get-Text 'scripts/run-character-build-attach.ps1') 'Set-TbgBannerlordWindowOnLeftmostScreen'
+    Require-Match 'mod service enforces leftmost display on lifecycle hooks' (Get-Text 'src/BlacksmithGuild/DevTools/DisplayCoexistenceService.cs') 'public static void OnLifecycle'
+    Require-Match 'mod moves window without activating when unfocused' (Get-Text 'src/BlacksmithGuild/DevTools/DisplayCoexistenceService.cs') 'SwpNoZOrder \| SwpNoActivate \| SwpShowWindow'
+    Require-Match 'mod loads display coexistence service' (Get-Text 'src/BlacksmithGuild/SubModule.cs') 'DisplayCoexistenceService\.OnModuleLoad\(\)'
+    Require-Match 'mod polls display coexistence service' (Get-Text 'src/BlacksmithGuild/SubModule.cs') 'DisplayCoexistenceService\.Poll\(\)'
+    Require-Match 'focus continuity runs display coexistence on every lifecycle hook' (Get-Text 'src/BlacksmithGuild/DevTools/FocusContinuityService.cs') 'DisplayCoexistenceService\.OnLifecycle\(phase\)'
+    Require-Match 'status exposes displayCoexistence block' (Get-Text 'src/BlacksmithGuild/ForgeStatus.cs') 'DisplayCoexistenceService\.BuildStatusJsonBlock\(\)'
+    Require-Match 'live probe reports leftmost-display state' (Get-Text 'scripts/tbg/TbgInterop.ps1') 'Test-TbgBannerlordOnLeftmostDisplay'
+    Require-Match 'gate live probe carries leftmost-display fields' (Get-Text 'scripts/tbg/TbgInterop.ps1') 'gameWindowOnLeftmostDisplay = if \(\$null -ne \$probe\)'
+    Require-Match 'AGENTS records leftmost-display governance across all lifecycles' (Get-Text 'AGENTS.md') 'Leftmost-display coexistence \(all lifecycles\)'
+    Require-Match 'doc records leftmost-display governance' (Get-Text 'docs/conventions/interoperability-enforcement.md') 'Leftmost-display coexistence \(all lifecycles, governance\)'
+    Require-Match 'contract records leftmost-display governance' (Get-Text '.tbg/workflows/interoperability-enforcement.contract.json') '"leftmostDisplayCoexistence": \{'
+    Require-Match 'entry-point doc records leftmost placement on launch and reload' (Get-Text 'docs/conventions/execution-entry-points.md') 'placed on the leftmost display'
+    if (-not (Get-Command Set-TbgBannerlordWindowOnLeftmostScreen -ErrorAction SilentlyContinue)) { . (Join-Path $RepoRoot 'scripts/tbg/TbgBannerlordDisplay.ps1') }
+    $topology = Get-TbgDisplayTopology
+    Assert-True 'leftmost helper: leftmost display is the minimum-left monitor' ($topology.monitorCount -ge 1 -and $null -ne $topology.leftmost -and (@($topology.monitors | Where-Object { $_.left -lt $topology.leftmost.left }).Count -eq 0)) ("count=$($topology.monitorCount)")
+    Assert-True 'leftmost helper: rect on the leftmost display is accepted' (Test-TbgRectCenterInMonitor -Rect ([pscustomobject]@{ left = -1920; top = 0; right = 0; bottom = 1080 }) -Monitor ([pscustomobject]@{ left = -1920; top = 0; right = 0; bottom = 1080 })) ''
+    Assert-True 'leftmost helper: rect on the right display is rejected' (-not (Test-TbgRectCenterInMonitor -Rect ([pscustomobject]@{ left = 0; top = 0; right = 1920; bottom = 1080 }) -Monitor ([pscustomobject]@{ left = -1920; top = 0; right = 0; bottom = 1080 }))) ''
 
     # ---------------- Regression guards: no human authorization file, save-verified close only ----------------
     $reloadSource = Get-Text 'scripts/forge-reload.ps1'
-    Require-Match 'ForgeReload uses save-verified close decision' $reloadSource 'Get-TbgOperatorApprovedCloseDecision'
-    Require-Match 'ForgeReload records SAVE_VERIFIED_CLOSE gate state before close' $reloadSource "primitive   = 'SAVE_VERIFIED_CLOSE'"
+    Require-Match 'ForgeReload uses the centralized automation save close gate' $reloadSource "primitive              = 'AUTOMATION_SAVE_CLEAN_CLOSE'"
     Require-Match 'ForgeReload holds when no verified save exists' $reloadSource 'HOLD_RELOAD_SAVE_REQUIRED'
-    Require-Match 'ForgeReload asks the mod to auto-save before clean quit' $reloadSource 'PrepareReloadCloseNow'
-    Require-Match 'ForgeReload accepts the mod auto-save fallback' $reloadSource 'TBG_AI_AUTHORED_Reload_'
+    Require-Match 'ForgeReload uses the mod auto-save command' $reloadSource 'PrepareReloadCloseNow'
+    Require-Match 'ForgeReload closes only on a new automation-authored save' $reloadSource 'TBG_AI_AUTHORED_Reload_'
+    Assert-True 'ForgeReload never overwrites an existing save' ($reloadSource -match 'overwriteExistingSave\s*=\s*\$false' -and $reloadSource -match 'newSaveOnly\s*=\s*\$true') ''
     Assert-True 'ForgeReload has no human authorization file' ($reloadSource -notmatch 'Test-TbgOperatorRestartAuthorization|Authorize-TbgRestart|operator-restart-authorization')
     Assert-True 'human restart authorization files are retired' (-not (Test-Path -LiteralPath (Join-Path $RepoRoot 'Authorize-TbgRestart.cmd')) -and -not (Test-Path -LiteralPath (Join-Path $RepoRoot 'scripts/tbg/TbgRestartAuthorization.ps1')) -and -not (Test-Path -LiteralPath (Join-Path $RepoRoot 'scripts/tbg/Authorize-TbgRestart.ps1')))
     $gateSource = Get-Text 'scripts/tbg/TbgInterop.ps1'
@@ -1071,11 +1160,11 @@ Assert-True 'cli: malformed request exits 1 with HOLD_INVALID_REQUEST' ($cli.Exi
     $reloadFreshSource = Get-Text 'scripts/forge-reload.ps1'
     $evidenceLibSource = Get-Text 'scripts/tbg/TbgReloadSaveEvidence.ps1'
     Require-Match 'ForgeReload loads the shared reload-save evidence library' $reloadFreshSource 'TbgReloadSaveEvidence\.ps1'
-    Require-Match 'ForgeReload validates auto-save evidence with the shared check' $reloadFreshSource 'Test-TbgReloadSaveEvidence'
-    Require-Match 'ForgeReload uses the fresh-only save lookup' $reloadFreshSource 'Get-TbgFreshSaveFile'
-    Require-Match 'ForgeReload deletes any stale reload-save artifact before requesting a save' $reloadFreshSource 'Remove-Item -LiteralPath \$reloadSave'
-    Require-Match 'ForgeReload passes the close request start to the mod auto-save' $reloadFreshSource 'Send-PrepareReloadCloseNow -RequestStartUtc \$closeRequestStartUtc'
-    Require-Match 'ForgeReload re-checks idle and safe screen at close time' $reloadFreshSource 'save-verified-close-recheck'
+    Require-Match 'ForgeReload uses the fresh-only operator save lookup' $reloadFreshSource 'Get-TbgFreshSaveFile'
+    Require-Match 'ForgeReload waits for the operator save with a deadline' $reloadFreshSource 'OperatorSaveWaitSec'
+    Assert-True 'ForgeReload no longer requests a mod auto-save artifact' ($reloadFreshSource -notmatch 'Send-PrepareReloadCloseNow') ''
+    Require-Match 'ForgeReload verifies the automation save with the shared evidence check' $reloadFreshSource 'Test-TbgReloadSaveEvidence'
+    Require-Match 'ForgeReload requires an automation-authored reload save name' $reloadFreshSource 'TBG_AI_AUTHORED_Reload_'
     Assert-True 'ForgeReload never returns a non-fresh save candidate' ($reloadFreshSource -notmatch '-Fresh \$false' -and $reloadFreshSource -notmatch '\$all\[0\]') ''
     Assert-True 'ForgeReload never falls back to the newest save on disk' ($reloadFreshSource -notmatch 'return \(Get-SaveFileInfo -File \$all') ''
     Assert-True 'ForgeReload close policy requires a fresh save and forbids stale fallback' ($reloadFreshSource -match 'freshSaveRequired = \$true' -and $reloadFreshSource -match 'staleSaveFallbackAllowed = \$false') ''

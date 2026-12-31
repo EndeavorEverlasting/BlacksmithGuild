@@ -176,6 +176,15 @@ namespace BlacksmithGuild.Forge
         {
             detail = null;
 
+            // Crash guard: native DoSmelting dereferences WeaponDesign.Template; any item
+            // without a crafting-template design (ammo, shields, bows, crossbows) throws a
+            // null reference in the native smelt path.
+            if (!SmithingLootWeaponScanner.HasSmeltableWeaponDesign(item))
+            {
+                detail = "item has no crafting-template weapon design (native smelt null-ref guard)";
+                return false;
+            }
+
             if (_isItemSmeltableMethod != null)
             {
                 try

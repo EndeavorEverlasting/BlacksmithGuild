@@ -11,6 +11,7 @@ param(
     [string]$Culture = '',
     [switch]$List,
     [switch]$DryRun,
+    [switch]$Legacy,
     [switch]$ShowConsole,
     [switch]$RestoreFocus,
     [string]$CatalogRoot = ''
@@ -250,17 +251,21 @@ if ($total -gt $maxTotal) {
 
 $addEntries = New-Object System.Collections.Generic.List[string]
 $prisonerEntries = New-Object System.Collections.Generic.List[string]
+$nativeEntries = New-Object System.Collections.Generic.List[string]
 Write-Host "TBG troop spawn plan (rule $ruleId):"
 foreach ($plan in $planned) {
     $species = if ($plan.bandit) { 'bandit' } else { 'troop' }
     $destination = if ($plan.bandit) { ' [prisoner roster]' } else { '' }
     Write-Host ("  '{0}' -> {1} | {2} | {3}, level {4}, {5} | +{6}{7}" -f $plan.query, $plan.id, $plan.name, $plan.culture, $plan.level, $species, $plan.count, $destination)
     $entry = "$($plan.id) | $($plan.count)"
+    $nativeEntries.Add("$($plan.id) $($plan.count)") | Out-Null
     if ($plan.bandit) { $prisonerEntries.Add($entry) | Out-Null } else { $addEntries.Add($entry) | Out-Null }
 }
 
 if ($DryRun) {
-    Write-Host 'DryRun: native dev console commands (nothing sent):'
+    Write-Host 'DryRun: preferred native console command (in-game, after the mod reloads the new build; nothing sent):'
+    foreach ($native in $nativeEntries) { Write-Host "  tbg.spawn_troops $native" }
+    Write-Host 'DryRun: legacy / fallback native dev console commands (nothing sent):'
     foreach ($native in $addEntries) { Write-Host "  campaign.add_troops $native" }
     foreach ($native in $prisonerEntries) { Write-Host "  campaign.add_prisoner $native" }
     if ($prisonerEntries.Count -gt 0) { Write-Host '  Note: bandit occupation is rejected by campaign.add_troops; prisoner entries must be recruited in the Party screen.' }
@@ -272,6 +277,25 @@ if ($prisonerEntries.Count -gt 0) {
 }
 
 $trainerPath = Join-Path $repoRoot 'scripts/tbg/Invoke-TbgTrainer.ps1'
+
+# Strangler pattern: prefer the deterministic tbg.spawn_troops native command through the
+# hidden backend. The old campaign.add_troops/add_prisoner route stays runnable as the
+# fallback until the running mod build includes tbg.spawn_troops and the cutover is certified.
+if (-not $Legacy -and -not $ShowConsole) {
+    $nativeForward = @{ SpawnTroops = [string[]]$nativeEntries.ToArray() }
+    try {
+        & $trainerPath @nativeForward
+        exit $LASTEXITCODE
+    }
+    catch {
+        $nativeError = $_.Exception.Message
+        if ($nativeError -notmatch "tbg\.spawn_troops.*(not recognized|not found|not allowed|not whitelisted)|(not recognized|not found|not allowed|not whitelisted).*tbg\.spawn_troops") {
+            throw
+        }
+        Write-Host 'tbg.spawn_troops is not present in the running mod build; using the legacy campaign.add_troops / campaign.add_prisoner path (Strangler fallback).' -ForegroundColor Yellow
+    }
+}
+
 $forward = @{}
 if ($addEntries.Count -gt 0) { $forward['AddTroops'] = [string[]]$addEntries.ToArray() }
 if ($prisonerEntries.Count -gt 0) { $forward['AddPrisoners'] = [string[]]$prisonerEntries.ToArray() }

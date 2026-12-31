@@ -1,9 +1,9 @@
 ﻿# Save-verified close library (all lifecycles).
 # A close is allowed when the operator is idle for 3000 ms, the game is on a safe screen,
-# and a save is verified on disk (a fresh operator save or a TBG_AI_AUTHORED_ save such as
-# the mod auto-save TBG_AI_AUTHORED_Reload_*). There is no human authorization file and no
-# goal-set gate. The close itself is always clean: the mod's Utilities.QuitGame when the
-# mod auto-save path runs, or a graceful window close (WM_CLOSE). Never Alt+F4 or a kill.
+# and the operator's own fresh save is verified on disk (never a TBG_AI_AUTHORED_ save).
+# There is no human authorization file and no goal-set gate. The close itself is always clean:
+# a graceful window close (WM_CLOSE) after the operator save, the 3000 ms idle and the fresh
+# safe status hold. Never Alt+F4 or a kill.
 # ForgeReload.cmd owns the full save-verified close and reload flow and calls these helpers.
 
 function Get-TbgOperatorApprovedCloseDecision {
@@ -36,7 +36,7 @@ function Get-TbgOperatorApprovedCloseDecision {
     }
     if (-not $OperatorSaved -or -not $SaveVerified) {
         $decision.state = 'HOLD_RELOAD_SAVE_REQUIRED'
-        $decision.reason = 'no verified save on disk (operator save or TBG_AI_AUTHORED_Reload_* auto-save)'
+        $decision.reason = 'no verified operator save on disk (never TBG_AI_AUTHORED_*)'
         return [pscustomobject]$decision
     }
     $decision.state = 'ALLOW_OPERATOR_APPROVED_CLOSE'

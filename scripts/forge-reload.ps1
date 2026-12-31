@@ -368,6 +368,60 @@ if ($gameRunning) {
         Complete-ForgeReload -Verdict 'DRY_RUN_ALLOWED' -ExitCode 0 -NextCommand '.\ForgeReload.cmd'
     }
 
+    # Central interoperability gate: a battle/mission must complete, and the mod may only
+    # create a new automation-authored save (never overwrite an existing save).
+    $lastGateState = ''
+    $gateDeadline = (Get-Date).AddHours(6)
+    while ($true) {
+        $closeGateRequest = ([ordered]@{
+                schema                 = 'tbg.interop-gate.request/v1'
+                lifecycle              = 'restart-reload'
+                primitive              = 'AUTOMATION_SAVE_CLEAN_CLOSE'
+                entryPoint             = 'ForgeReload.cmd'
+                gameRunning            = $true
+                newSaveOnly            = $true
+                overwriteExistingSave  = $false
+                battleOrMissionActive  = $false
+                goalSet                = [ordered]@{ operatorSaved = $true; operatorIdle = $true }
+            } | ConvertTo-Json -Depth 6 | ConvertFrom-Json)
+        # Wait up to -IdleTimeoutSec for a real 3000 ms operator input idle window before
+        # asking the gate, so a brief touch while the game is unfocused does not end the
+        # run. The gate still does its own live probe and holds with HOLD_OPERATOR_NOT_IDLE
+        # if the operator is active at the moment of the check.
+        $idleWaitDeadline = (Get-Date).AddSeconds([Math]::Max(0, $IdleTimeoutSec))
+        while ((Get-Date) -lt $idleWaitDeadline) {
+            $idleNow = Get-TbgOperatorIdleMs
+            if ($null -ne $idleNow -and [long]$idleNow -ge 3000) { break }
+            Start-Sleep -Milliseconds 100
+        }
+        $closeGateDecision = Get-TbgInteropGateDecision $closeGateRequest -LiveProbe
+        $gateState = [string](Get-Prop $closeGateDecision 'state')
+        $result.closeGate.state = $gateState
+        $result.closeGate.allowed = [bool](Get-Prop $closeGateDecision 'allowed')
+        if ($gateState -ne $lastGateState) {
+            $lastGateState = $gateState
+            if ($gateState -eq 'YIELD_BATTLE_MUST_COMPLETE') {
+                Add-ReloadStep -Name 'interop-gate' -Status 'YIELD' -Message 'battle/mission in progress; the battle must complete; nothing was saved or closed; run ForgeReload again when back on the campaign map'
+            }
+            elseif ([bool](Get-Prop $closeGateDecision 'allowed')) {
+                Add-ReloadStep -Name 'interop-gate' -Status 'PASS' -Message $gateState
+            }
+        }
+        if ($gateState -eq 'YIELD_BATTLE_MUST_COMPLETE') {
+            # A battle/mission must complete, and the close must never fire by itself when
+            # the battle ends. ForgeReload holds here: nothing is saved, nothing is closed,
+            # and the game is left open. Run ForgeReload again from the campaign map.
+            Complete-ForgeReload -Verdict 'YIELD_BATTLE_MUST_COMPLETE' -ExitCode 2 -NextCommand 'Let the battle complete. The close will not fire by itself. Run .\ForgeReload.cmd again from the campaign map.'
+        }
+        if (-not [bool](Get-Prop $closeGateDecision 'allowed')) {
+            Add-ReloadStep -Name 'interop-gate' -Status 'HOLD' -Message $gateState
+            Complete-ForgeReload -Verdict $gateState -ExitCode 2 -NextCommand '.\ForgeReload.cmd'
+        }
+        break
+    }
+}
+
+if ($gameRunning) {
     $requestStartUtc = [datetime]::UtcNow
     $artifactPath = Join-Path $bannerlordRoot 'BlacksmithGuild_ReloadSave.json'
     $ackPath = Join-Path $bannerlordRoot 'BlacksmithGuild_CommandAck.json'
@@ -377,22 +431,37 @@ if ($gameRunning) {
     Add-ReloadStep -Name 'automation-save-close-request' -Status 'SENT' -Message ("PrepareReloadCloseNow commandId={0}" -f $request.commandId)
 
     $artifact = $null
-    $artifactDeadline = (Get-Date).AddSeconds(120)
+    $artifactReject = ''
+    $artifactDeadline = (Get-Date).AddHours(6)
+    # The mod writes BlacksmithGuild_ReloadSave.json and then quits the engine. The quit can
+    # land before the next poll tick, so after the game exits keep polling the artifact for a
+    # short grace period instead of treating an early exit as "no artifact".
+    $gameExitSeenUtc = $null
+    $artifactExitGraceSec = 15
     while ((Get-Date) -lt $artifactDeadline) {
         if (Test-Path -LiteralPath $artifactPath -PathType Leaf) {
             try {
                 $candidate = Get-Content -LiteralPath $artifactPath -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
-                $candidateRequested = ConvertTo-TbgUtcDateTime (Get-Prop $candidate 'requestedUtc')
-                if ($null -ne $candidateRequested -and $candidateRequested -ge $requestStartUtc.AddSeconds(-2)) {
+                $candidateRequested = $null
+                try { $candidateRequested = ConvertTo-TbgUtcDateTime (Get-Prop $candidate 'requestedUtc') } catch { $candidateRequested = $null }
+                $freshByRequest = ($null -ne $candidateRequested -and $candidateRequested -ge $requestStartUtc.AddSeconds(-2))
+                $freshByFile = ((Get-Item -LiteralPath $artifactPath).LastWriteTimeUtc -ge $requestStartUtc.AddSeconds(-2))
+                if ($freshByRequest -or ($null -eq $candidateRequested -and $freshByFile)) {
                     $artifact = $candidate
                     break
                 }
-            } catch { }
+                $artifactReject = ("rejected artifact requestedUtc={0} fileWriteUtc={1}" -f (Get-Prop $candidate 'requestedUtc'), (Get-Item -LiteralPath $artifactPath).LastWriteTimeUtc.ToString('o'))
+            } catch { $artifactReject = ("artifact read failed: {0}" -f $_.Exception.Message) }
+        }
+        $stillRunning = (Get-GameRunningState).running
+        if (-not $stillRunning) {
+            if ($null -eq $gameExitSeenUtc) { $gameExitSeenUtc = Get-Date }
+            elseif (((Get-Date) - $gameExitSeenUtc).TotalSeconds -ge $artifactExitGraceSec) { break }
         }
         Start-Sleep -Milliseconds 1000
     }
     if ($null -eq $artifact) {
-        Add-ReloadStep -Name 'automation-save-close-artifact' -Status 'HOLD' -Message 'no fresh BlacksmithGuild_ReloadSave.json from the mod; the game was left open'
+        Add-ReloadStep -Name 'automation-save-close-artifact' -Status 'HOLD' -Message ("no fresh BlacksmithGuild_ReloadSave.json from the mod; the game was left open; {0}" -f $artifactReject)
         Complete-ForgeReload -Verdict 'HOLD_RELOAD_SAVE_REQUIRED' -ExitCode 2 -NextCommand 'Check BlacksmithGuild_Phase1.log for [TBG RELOADSAVE], then run .\ForgeReload.cmd'
     }
 
@@ -480,8 +549,11 @@ if (-not $gameRunning) {
                 $resumeWriteUtc = ConvertTo-TbgUtcDateTime (Get-Prop $resumePointer 'saveLastWriteUtc')
                 $resumeRequestedUtc = ConvertTo-TbgUtcDateTime (Get-Prop $resumePointer 'requestedUtc')
                 $resumeShaOk = ((Get-FileSha256Lower $resumeSavePath) -eq ([string](Get-Prop $resumePointer 'saveSha256')).ToLowerInvariant())
-                $resumeTimestampOk = ($null -ne $resumeWriteUtc -and [Math]::Abs(($resumeFile.LastWriteTimeUtc - $resumeWriteUtc.Value).TotalSeconds) -le 2)
-                if ($resumeFile.Length -gt 0 -and $resumeAgeSec -ge 0 -and $pointerAgeSec -ge 0 -and $pointerAgeSec -le [Math]::Max(60, $OperatorSaveGraceSec) -and $null -ne $resumeRequestedUtc -and $resumeShaOk -and $resumeTimestampOk) {
+                $resumeTimestampOk = ($null -ne $resumeWriteUtc -and [Math]::Abs(($resumeFile.LastWriteTimeUtc - $resumeWriteUtc).TotalSeconds) -le 2)
+                # The resume pointer is a verified, byte-hashed save pointer written just before the
+                # clean quit. Keep it usable for a long grace window (24 h) so a restart held for
+                # operator idle or a slow build does not lose the verified reload save.
+                if ($resumeFile.Length -gt 0 -and $resumeAgeSec -ge 0 -and $pointerAgeSec -ge 0 -and $pointerAgeSec -le [Math]::Max(86400, $OperatorSaveGraceSec) -and $null -ne $resumeRequestedUtc -and $resumeShaOk -and $resumeTimestampOk) {
                     $savedVerified = $true
                     $result.save.verified = $true
                     $result.save.source = 'verified-resume-pointer'
@@ -532,6 +604,16 @@ $gateRequest = ([ordered]@{
             operatorIdle  = [bool]$idleReady
         }
     } | ConvertTo-Json -Depth 6 | ConvertFrom-Json)
+# Wait up to -IdleTimeoutSec for a real 3000 ms operator input idle window before asking
+# the restart gate, so a brief touch while the game is closed does not end the reload run.
+# The gate still does its own live probe and holds with HOLD_OPERATOR_NOT_IDLE when the
+# operator is active at the moment of the check.
+$gateIdleDeadline = (Get-Date).AddSeconds([Math]::Max(0, $IdleTimeoutSec))
+while ((Get-Date) -lt $gateIdleDeadline) {
+    $gateIdleNow = Get-TbgOperatorIdleMs
+    if ($null -ne $gateIdleNow -and [long]$gateIdleNow -ge 3000) { break }
+    Start-Sleep -Milliseconds 100
+}
 $gateDecision = Get-TbgInteropGateDecision $gateRequest -LiveProbe
 $result.gate.state = [string](Get-Prop $gateDecision 'state')
 $result.gate.allowed = [bool](Get-Prop $gateDecision 'allowed')
@@ -574,6 +656,22 @@ finally {
     if ($null -eq $previousNoPause) { Remove-Item Env:FORGE_NO_PAUSE -ErrorAction SilentlyContinue } else { $env:FORGE_NO_PAUSE = $previousNoPause }
 }
 Add-ReloadStep -Name 'forge-continue' -Status $(if ($continueExit -eq 0) { 'PASS' } else { 'WARN' }) -Message ("exit={0}" -f $continueExit)
+
+# Leftmost-display coexistence (all lifecycles): the relaunched Bannerlord window lives on the
+# leftmost display while another app or game keeps the other display. Never closes the game.
+try {
+    $displayScript = Join-Path $PSScriptRoot 'tbg\Ensure-TbgBannerlordLeftmostScreen.ps1'
+    if (Test-Path -LiteralPath $displayScript) {
+        $placementOutput = & $displayScript -RestoreOperatorFocus -WaitSec 15 2>&1
+        $placement = $null
+        try { $placement = ($placementOutput | Out-String | ConvertFrom-Json) } catch { $placement = $null }
+        $placementOk = ($null -ne $placement) -and ([bool]$placement.applied -or [bool]$placement.alreadyOnLeftmost -or ([string]$placement.reason -eq 'single_display'))
+        Add-ReloadStep -Name 'leftmost-display' -Status $(if ($placementOk) { 'PASS' } else { 'WARN' }) -Message ("reason={0} applied={1} alreadyOnLeftmost={2}" -f $(if ($placement) { $placement.reason } else { 'no_result' }), $(if ($placement) { [string]$placement.applied } else { '' }), $(if ($placement) { [string]$placement.alreadyOnLeftmost } else { '' }))
+    }
+}
+catch {
+    Add-ReloadStep -Name 'leftmost-display' -Status 'WARN' -Message ($_.Exception.Message -replace '[\r\n]+', ' ')
+}
 
 # ---------- 3. Readback: installed DLL hash equals built DLL hash ----------
 $builtHash = Get-FileSha256Lower $builtDll

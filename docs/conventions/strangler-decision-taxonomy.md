@@ -34,12 +34,29 @@ The deterministic dialog host is `scripts/tbg/TbgLauncherDialogs.ps1` (`Get-TbgL
 | `main-menu-new-campaign` | `DETERMINISTIC_CODE` | Mod quickstart (`MainMenuAutoLauncher`, `CampaignSetupStateTracker`); boot rule `TBG-BOOT-08` for attach Default Start |
 | `character-creation` | `DETERMINISTIC_CODE` | Mod character-build automation and `RunCharacterBuildAttach.cmd`; no manual picks |
 | `campaign-map` | `DETERMINISTIC_CODE` | Mod campaign governors and command inbox; computer use only through the interop gate |
+| `blacksmithing-stamina-loop` | `DETERMINISTIC_CODE` | `Smithing.cmd` for agents; native console `tbg.blacksmithing_loop on / off / toggle / status` and hotkeys Ctrl+Alt+J / Ctrl+Alt+K in game; `BlacksmithingStaminaLoopService` + `BlacksmithingAutopilotService` |
+| `town-trading-red-price` | `DETERMINISTIC_CODE` | `TownTradeService` + `TradeProfitColorPolicy` + `MapTradeTradeActionReflection.TryExecuteSell`; native red price only, town gold at face value |
+| `town-target-guard` | `DETERMINISTIC_CODE` | `TownTargetGuard.IsBesieged` + `HostileSettlementGuard.IsHostileToPlayer`; hostile and besieged towns are never targets |
+| `siege-arrival-menu-leave` | `DETERMINISTIC_CODE` | `TownTargetGuard.TryDismissSiegeArrivalMenu` (native leave option) + `BlacksmithingStaminaLoopService.LeaveSiegeArrivalMenuInLoop`; loop leaves `join_siege_event` and goes to a non-besieged town |
+| `war-response-sieges-and-raids` | `DETERMINISTIC_CODE` | `WarResponseService`: owned siege (`IsUnderSiege`/`SiegeEvent`) and village raid (`MapEvent.IsRaid`) detection, travel, defender option (`TryChooseDefenderSide`), encounter attack; toggle `tbg.war_response` |
+| `battle-orders-deployment-advance-reinforce` | `DETERMINISTIC_CODE` | `BattleOrderService` + `BattleOrderMissionBehavior`: horse archers circle, infantry shield wall, ranged loose, then SelectAllFormations + Advance (F1/F3); Advance again on reinforcements; toggle `tbg.battle_orders` |
+| `named-weapon-price-ladder` | `QUALIFIED_DECISION_MODEL` | `NamedWeaponPriceLadder`; fixed 5k, 10k, 20k ... +10k targets matched to town funds at face value |
 | `menus-dialogs` | `DETERMINISTIC_CODE` | Scoped current-screen affordance rules in `TbgInterop` (`HOLD_UI_CONTROL_DISABLED`, `YIELD_OPERATOR_DIALOGUE_ACTIVE`) |
 | `session-stop` | `DETERMINISTIC_CODE` | `ForgeStop.cmd` soft stop; `ForgeStop.cmd force` is human-only emergency authority |
-| `restart-reload` | `DETERMINISTIC_CODE` | `ForgeReload.cmd` closes on 3000 ms operator idle + verified save (operator save or `TBG_AI_AUTHORED_Reload_*` auto-save); no authorization file and no goal-set gate; all dialog handling is code |
+| `restart-reload` | `DETERMINISTIC_CODE` | `ForgeReload.cmd` closes on 3000 ms operator idle + fresh status + the operator's own fresh save (never `TBG_AI_AUTHORED_*`), resumes that save, no authorization file and no goal-set gate; all dialog handling is code |
 | `upstream-contract-walk` | `QUALIFIED_DECISION_MODEL` | `Invoke-MoonWakeContract.cmd` read-only contract adapter; MoonWake stays read-only |
 | `git-evidence-commit-push` | `DETERMINISTIC_CODE` | Git hooks and validators; no human gate |
 | `closeout-report` | `QUALIFIED_DECISION_MODEL` | Parent-objective closeout evaluator in `TbgInterop`; never claims completion on close |
+
+## Strangler provenance (one entry point per life cycle)
+
+The Strangler Pattern removes the human gate in three moves: what a human can do is taught to the agent, the agent's deterministic work becomes code, and the bounded non-deterministic part becomes a decision model. Only the open-ended gap stays with an agent. Each life cycle therefore has one entry point that runs the deterministic path without an operator, an agent, or a wrapper:
+
+- **Blacksmithing life cycle** (town traversal + trading + smithing + order completion + resupply + continuation, one loop): `Smithing.cmd start|abort|status` for agents and harnesses, native developer console `tbg.blacksmithing_loop on / off / toggle / status` and hotkeys Ctrl+Alt+J (on) / Ctrl+Alt+K (off) in game. See [`blacksmithing-algorithm.md`](blacksmithing-algorithm.md) §Single entry point and §Strangler provenance.
+- **Boot and launcher**: `Forge.cmd`, `ForgeContinue.cmd`, `ForgeReload.cmd` (row `launcher-start`, `launcher-dialogs`, `restart-reload` above).
+- **Single enforcement point**: `Invoke-InteropGate.cmd` before any game-session effect.
+
+Every coded replacement records its maturity (`OBSERVED -> CODED -> TESTED -> SHADOW_PARITY -> HOST_CERTIFIED -> CUTOVER_APPROVED`) in `artifacts/strangler/events.jsonl` through `Invoke-WorkflowStrangler.cmd`; see [`workflow-strangler.md`](workflow-strangler.md).
 
 ## Evidence and proof ceiling
 

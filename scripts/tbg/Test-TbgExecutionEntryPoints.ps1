@@ -68,7 +68,9 @@ Require-Match 'doc states the idle safe verified-save rule' $doc 'when the opera
 Require-Match 'doc allows governed computer use inside an existing game' $doc 'computer use inside an existing game'
 Require-Match 'doc names save-verified close through ForgeReload' $doc 'SAVE_VERIFIED_CLOSE'
 Require-Match 'doc names no human authorization file and no goal-set gate' $doc 'no human authorization file and no goal-set gate'
-Require-Match 'doc names the mod auto-save fallback' $doc 'TBG_AI_AUTHORED_Reload_'
+Require-Match 'doc names the resume pointer' $doc 'BlacksmithGuild_ResumeSave\.json'
+Require-Match 'doc states a stale status file is unknown' $doc 'stale status file is unknown'
+if ($null -ne $doc -and $doc -match 'TBG_AI_AUTHORED_Reload_') { Add-Failure 'doc still describes the mod auto-save close fallback' } else { Add-Pass 'doc retires the mod auto-save close fallback' }
 Require-Match 'doc names Smithing.cmd as the single smithing entry point' $doc 'Smithing\.cmd'
 Require-Match 'doc forbids direct smithing commands outside Smithing.cmd' $doc 'outside `Smithing\.cmd`'
 if ($null -ne $doc -and $doc -match 'Authorize-TbgRestart') { Add-Failure 'doc still requires human restart authorization' } else { Add-Pass 'doc retires human restart authorization' }
@@ -97,9 +99,9 @@ if ($contract) {
     else { Add-Failure 'contract restart gate requires idle, safe screen, and verified save with no goal or auth gate' }
     if ($null -ne $contract.saveVerifiedClose -and [string]$contract.saveVerifiedClose.primitive -eq 'SAVE_VERIFIED_CLOSE' -and [string]$contract.saveVerifiedClose.entryPoint -eq 'ForgeReload.cmd') { Add-Pass 'contract binds save-verified close to ForgeReload' }
     else { Add-Failure 'contract binds save-verified close to ForgeReload' }
-    if ($null -ne $contract.saveVerifiedClose -and [string]$contract.saveVerifiedClose.rule -match '3000 ms' -and [string]$contract.saveVerifiedClose.rule -match 'TBG_AI_AUTHORED_Reload_' -and [string]$contract.saveVerifiedClose.rule -match 'no human authorization file') { Add-Pass 'contract save-verified close requires idle and verified save' }
+    if ($null -ne $contract.saveVerifiedClose -and [string]$contract.saveVerifiedClose.rule -match '3000 ms' -and [string]$contract.saveVerifiedClose.rule -match 'BlacksmithGuild_ResumeSave' -and [string]$contract.saveVerifiedClose.rule -notmatch 'TBG_AI_AUTHORED_Reload_' -and [string]$contract.saveVerifiedClose.rule -match 'no human authorization file') { Add-Pass 'contract save-verified close requires idle and verified save' }
     else { Add-Failure 'contract save-verified close requires idle and verified save' }
-    Require-Values 'contract restart gate preconditions' @($contract.restartGate.preconditions) @('operator input is idle for 3000 ms', 'game status is a safe activity', 'a save is verified on disk (fresh operator save or mod auto-save TBG_AI_AUTHORED_Reload_*)')
+    Require-Values 'contract restart gate preconditions' @($contract.restartGate.preconditions) @('operator input is idle for 3000 ms', 'game status is a safe activity', "the operator's own fresh save is verified on disk (never TBG_AI_AUTHORED_*)")
 }
 
 Require-Match 'AGENTS points to live-game computer-use governance' $agents 'live-game-computer-use\.md'
@@ -114,7 +116,7 @@ if ($null -ne $liveDoc) {
 
 if ($reloadScript) {
     Require-Match 'reload script sources operator-approved close library' $reloadScript 'TbgOperatorApprovedClose\.ps1'
-    Require-Match 'reload script uses operator-approved close decision' $reloadScript 'Get-TbgOperatorApprovedCloseDecision'
+    Require-Match 'reload script uses the centralized automation save close gate' $reloadScript 'AUTOMATION_SAVE_CLEAN_CLOSE'
     if ($reloadScript -match 'Get-SaveCloseGateDecision') { Add-Failure 'reload script duplicates close decision outside the close library' } else { Add-Pass 'reload script has no duplicate close decision' }
     Require-Match 'reload script closes with operator-approved close function' $reloadScript 'Close-TbgOperatorApprovedGameWindow'
     Require-Match 'reload script waits with operator-approved exit helper' $reloadScript 'Wait-TbgOperatorApprovedGameExit'
@@ -128,8 +130,8 @@ if ($closeLib) {
     if ($closeLib -match 'Stop-Process|taskkill') { Add-Failure 'close library contains a force kill' } else { Add-Pass 'close library has no force kill' }
 }
 if ($reloadScript) {
-    Require-Match 'reload script asks the mod to auto-save before clean quit' $reloadScript 'PrepareReloadCloseNow'
-    Require-Match 'reload script accepts the mod auto-save fallback' $reloadScript 'TBG_AI_AUTHORED_Reload_'
+    if ($reloadScript -match 'PrepareReloadCloseNow' -and $reloadScript -match 'TBG_AI_AUTHORED_Reload_' -and $reloadScript -match 'AUTOMATION_SAVE_CLEAN_CLOSE' -and $reloadScript -match 'YIELD_BATTLE_MUST_COMPLETE') { Add-Pass 'reload script asks the mod for a new automation-authored save, waits for a battle to complete, and closes through the interop gate' } else { Add-Failure 'reload script asks the mod for a new automation-authored save, waits for a battle to complete, and closes through the interop gate' }
+    Require-Match 'reload script writes the resume pointer' $reloadScript 'BlacksmithGuild_ResumeSave\.json'
     if ($reloadScript -match 'Test-TbgOperatorRestartAuthorization|Authorize-TbgRestart') { Add-Failure 'reload script still requires human restart authorization' } else { Add-Pass 'reload script requires no human restart authorization' }
 }
 

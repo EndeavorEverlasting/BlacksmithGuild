@@ -26,8 +26,10 @@
 - Spend every usable point of stamina down to the lock before waiting.
 - While waiting, do not wait for the earliest smith to reach the lock. Stop the wait as soon as any smith reaches **100% stamina** (`reached_full`). Never let a smith sit at full stamina.
 - When a companion arrives from a mission (not in the wait-start roster) with stamina at or above the lock, the wait stops at once (`mission_return`). The loop spends that stamina, then waits again until the next smith reaches 100%. Repeat.
-- When no executable smeltable work remains, the loop enters the **Resupply** phase: it travels to the next unvisited town that has an affordable weapon, buys the most expensive affordable weapons (highest price, then tier, then value; `value` is the best proxy for parts and material yield), and smelts them. `resupplyGoldFloor` (default 1000) is kept in reserve; `resupplyMaxWeaponsPerTown` (default 12) bounds one visit. If no town has an affordable weapon, the loop finishes (`Complete`).
+- When no executable smeltable work remains, the loop enters the **Resupply** phase: it travels to the next unvisited town that has an affordable weapon, buys affordable smeltable weapons (the current research-focus template first, then highest price, then tier, then value; `value` is the best proxy for parts and material yield), and smelts them. Resupply buys **every smeltable weapon type**, including daggers, javelins and the ranged/thrown column (`ItemTypeEnum.Thrown`: javelins, throwing axes, throwing knives with a crafting-template weapon design) and all tiers up to `SmithingSmeltMaxWeaponTier = 5`. `resupplyGoldFloor` (default 1000) is kept in reserve; `resupplyMaxWeaponsPerTown` (default 12) bounds one visit. If no town has an affordable weapon, the loop finishes (`Complete`).
 - **Resupply travel safety (native crash protection).** Resupply travel starts only when a smith can act (`canAct`) and at least **60 real seconds** (`ResupplyMinTravelIntervalSeconds`) passed since the last resupply visit completed. When every smith is below the lock, the loop waits for stamina instead of traveling. While the 60 seconds run, the loop idles in `Decide` (detail `resting after the last resupply visit`). This prevents the town-to-town churn (teleport, buy, smelt, teleport every ~2 s) that crashed the game on 2026-12-29; see `docs/incidents/2026-12-29-blacksmith-loop-native-crash.md`.
+- **Besieged towns are never targets.** A town under siege cannot offer its town menu: the game opens the `join_siege_event` map menu instead (assault the siege camp, break in, do not get involved). `TownTargetGuard.IsBesieged` (`Settlement.IsUnderSiege` or `SiegeEvent` set) is checked in nearest-town selection, resupply offers, resupply targets and order targets, so the loop never teleports into that menu. Order travel uses the same 60 real-second spacing between town hops as resupply.
+- **The siege arrival menu is left in code.** If the loop is already in `join_siege_event` (for example after a reload or auto-travel), `TownTargetGuard.TryDismissSiegeArrivalMenu` runs the native leave option (`GetVirtualMenuOptionIsLeave`, "Don't get involved.") and the loop then travels to a non-besieged town (`LeaveSiegeArrivalMenuInLoop`). The autopilot treats this arrival menu as a safe surface. Any other map menu still yields to the operator. The war-response life cycle uses the defender option of the same menu (`TryChooseDefenderSide`) for an owned settlement under siege; see `docs/conventions/war-response-and-battle-orders.md`.
 - A smelt target that fails with an engine exception (for example the NullReference seen on stacked ammo) is skipped for the rest of the loop instead of blocking the queue.
 
 - **Operator-first: never fight the operator.** The operator can stop the wait or leave town at any time. If the operator closes the town wait, opens another screen (smithy, tavern, arena, character sheet, inventory), opens a map menu, or leaves the town, the loop stops at once (`Aborted`, "operator took over; loop yielded and stopped") and leaves the game exactly where the operator put it. It never re-enters the wait menu after the operator closed it and never forces the town menu over the operator's screen. `Smithing.cmd abort` always stops any town wait and fast-forward, even if the loop already yielded.
@@ -88,17 +90,52 @@ Optional file in the Bannerlord game root: `BlacksmithGuild_SmithingTargets.json
 - `BlacksmithGuild_BlacksmithItemAuthorship.json` summarizes the log: per-hero `itemsCrafted`, `averageQualityRank`, `bestQuality`, `latestQuality`, `qualityCounts`, `qualityOverTime`, `qualityTrend` and `qualityRankDelta`. This tracks each hero's quality of work over time. It also scans the party inventory for crafted items and reports `hasAuthorshipTitle` and `makerFromLedger`.
 - `Smithing.cmd authorship` prints the authorship and quality summary through the single entry point.
 
+## Hostile towns are never lifecycle targets (governance)
+
+A settlement whose faction is at war with the player faction has **no town options**. The game only opens the hostile gate menu `town_outside` (approach the gates, disguise, besiege, leave). No smithy, no trade, no crafting order, no wait menu. Every relevant lifecycle enforces this through `HostileSettlementGuard.IsHostileToPlayer` (`src/BlacksmithGuild/DevTools/HostileSettlementGuard.cs`):
+
+- **Blacksmithing loop:** `FindNearestTown` skips hostile towns and the current settlement. When the loop wakes at a `town_outside` gate menu (a hostile town arrival, not an operator screen), it leaves the gate and travels to the nearest friendly town; it does not abort. The wait/decide/run phases need the `town` menu, so they only run in a friendly town.
+- **Crafting orders:** `FindBestDaggerOrder` skips orders in hostile towns (including the quest order fallback), and `TryStartTravelToOrderTown` refuses a hostile order town.
+- **Resupply:** `BlacksmithingResupplyService.EnumerateOffers` returns no offers for a hostile town.
+- **Auto travel:** `AutoTravelService` (command `AutoTravel:<town>` and `TryStartTravelToSettlement`) blocks a hostile destination with a clear message and emits `TravelBlocked`.
+
 ## Travel uses the teleport system
 
+- The loop never travels to a town whose faction is at war with the player; it picks the nearest friendly smithy town. See "Hostile towns are never lifecycle targets (governance)" above.
 - When the loop must travel to a new city (initial smithy town or resupply town), it leaves the current town menu, then calls the operator teleport system first: `TeleportService.TryTeleportTo(target.StringId)`. Teleport moves the party to the settlement gate at once, so game time is not spent on the road.
 - If teleport is blocked, the loop falls back to `AutoTravelService.TryStartTravelToSettlement`. Both outcomes are recorded in the loop report `travels` array with `method` = `teleport` or `auto_travel`.
-- Resupply buys only melee weapons that smelt in this build: one-handed, two-handed and polearm types. It never buys arrows, bolts, shields, bows or crossbows because native smelting throws a null reference on them.
+- Resupply buys all smeltable weapons that smelt in this build: one-handed, two-handed and polearm types, plus the thrown/ranged column (daggers, javelins, throwing axes, throwing knives) when the item has a crafting-template weapon design (`SmithingLootWeaponScanner.HasSmeltableWeaponDesign`). It never buys arrows, bolts, shields, bows or crossbows because native smelting throws a null reference on them (no crafting template). The crash guard sits in `SmithingSmeltApi.IsSmeltable` and in the scanner.
 - Bought weapons are smelted before the loop travels again: the loop waits for stamina when needed, and it starts another resupply travel only when no smeltable work exists even with every smith at full stamina, a smith can act, and 60 real seconds passed since the last resupply visit.
 - The loop report also carries an `authorship` block with the authorship report path, title rule, patch state and authored item count.
+
+## Continuation across the land and across lifecycles (Strangler-coded)
+
+The loop continues across towns and across lifecycles in code, not through an agent or script loop that restarts it. Contract block: `continuationRules` in `.tbg/workflows/blacksmithing-stamina.contract.json`.
+
+- **Armed autopilot.** `Smithing.cmd start` arms the coded autopilot (`BlacksmithingAutopilotService`, report `BlacksmithGuild_BlacksmithingAutopilot.json`); `Smithing.cmd abort` disarms it. The armed flag is persisted to the report file, so it survives a close and relaunch.
+- **Continuation rule.** While armed and the loop is not running, the mod restarts the loop in code after the finish cooldown: `Aborted` (operator yield) 15 s, `Blocked` 10 s, `Complete` 10 min, default 10 s. The restart needs a stable safe surface for at least 4000 ms: the campaign map, or the town menu (`town` or `town_outside`) of a friendly town. It never starts over an operator screen, map menu, conversation, trade, smithy, battle, or mission.
+- **Focus rule.** The autopilot restarts only when Bannerlord is unfocused (the operator is on another screen or app) or Bannerlord is focused with at least 3000 ms of system input idle (`GetLastInputInfo`). Operator input on the other screen never interrupts the loop on Bannerlord's screen.
+- **Reload and resume.** After the ForgeReload save-close, relaunch and resume, the armed autopilot restarts the loop by itself when the campaign is ready and on a safe surface. No agent or script loop is needed.
+- **Order completion in the loop.** In `Decide` the loop completes a satisfiable dagger order in its order town (`CraftingOrderService.TryRunLoopOrderCompletion`): the quest dagger order first, then any friendly town's dagger order whose unlocked parts satisfy it (`GetSatisfiableDaggerTarget`, cached 5 s; the first satisfiable target is picked, not only the alphabetically first order). When the satisfiable order is in another friendly town, the loop travels there first (`GetLoopOrderTown` → `TryStartOrderTravel`, same 60 s cooldown as resupply, enforced by `OrderTravelCooldownElapsed` and `_orderTravelLastUtc`; order travel arrives in `Decide` via `_orderTravelActive`, not in `Resupply`). The report mode is `loop-complete` with the loop source (`BlacksmithingAutopilot` when the autopilot drives it). A separate `Smithing.cmd complete-order` step between loop cycles is no longer needed.
+- **Trading lifecycle in the town traversal loop.** On every town visit (`TickLoopDecide` → `RunTownTradePassForVisit`, once per town per loop run) the loop runs `TownTradeService.TryRunTownTradePass`: it evaluates the party's trade goods against the town and sells a stack only when the item's native price color is **red**. The red rule is the game's own `SPItemVM.GetProfitTypeFromDiff` / `UpdateProfitType` logic, replicated in `TradeProfitColorPolicy`: the native average purchase price is `-IPlayerTradeBehavior.GetProjectedProfit(element, sellPrice) + sellPrice` (the game's `TradeSkillCampaignBehavior` average), and red is the `HighProfit` band: average < sell price * 0.8 (sell price grossly above average). `Profit`, `Default`, `Loss` and `HighLoss` are never sold; an item with no native average purchase price has color `Default` and is never sold. The rule is enforced at the single sell chokepoint `MapTradeTradeActionReflection.TryExecuteSell`, which blocks any non-red sale and sells through the native `SellItemsAction.Apply` (seller-first: main party sells, settlement buys), verified by gold and inventory deltas and recorded as a proven trade iteration (`direction=sell`). **Town funds are taken at face value:** `Town.Gold` is read only, never edited (`ChangeGold` is never called), and a sale never exceeds the gold the town has at that time; the native sale moves the gold at the game's own price. The loop report carries a `trades` array (`settlement`, `townGoldBefore/After`, `heroGoldBefore/After`, `redCandidates`, `soldUnits`, `sold`, and `evaluated` with each good's `owned`, `sellPrice`, `averagePrice`, `nativeProfitType`, `redPrice`, `sold`) and `policy.tradeRule`.
+- **Named weapon price ladder.** `NamedWeaponPriceLadder` gives the money side of the trading lifecycle for towns with any fund level at face value: targets 5k, 10k, 20k, 30k, 40k, 50k ... stepping +10k up to 1,000k, deterministic names (`Guild Edge 5K`, `Guild Edge 10K`, `Guild Edge 20K`, ...), `SelectTargetForTownFunds(townGold)` (highest target the town can pay, target <= town gold; the item fits the town, never the reverse) and `SelectRedTarget(averageValue)` (smallest target in the native red band: average < target * 0.8). Crafted designs that reach each target value are built from the design doctrine when the high-value formulas are pinned.
+- **Readback.** The loop report carries an `autopilot` block: armed, source, autoStarts, operatorYields, lastDecision, lastDecisionReason, safeSurfaceReason, gameForeground, systemIdleMs. `Smithing.cmd status` prints it.
 
 ## Single entry point (enforced)
 
 All agents, harnesses and lifecycles use **`Smithing.cmd`** (`scripts/tbg/Invoke-TbgSmithing.ps1`) for blacksmithing and blacksmith stamina management. Direct mod commands outside `Smithing.cmd` are an error. `Smithing.cmd` passes `Invoke-InteropGate.cmd` first (lifecycle `blacksmithing-stamina`, primitive `BLACKSMITHING_LOOP`, entryPoint `Smithing.cmd`), and the gate holds with `HOLD_SMITHING_ENTRYPOINT_REQUIRED` or `HOLD_OPERATOR_NOT_IDLE`.
+
+### Turn the life cycle on and off in game
+
+The whole autonomous life cycle (town traversal, trading, blacksmithing, order completion, resupply and continuation) is one loop, and it is toggled in the game without a wrapper or an agent:
+
+| Entry point | On | Off | Read |
+|---|---|---|---|
+| Native developer console (Alt + `) | `tbg.blacksmithing_loop on` (or `toggle`) | `tbg.blacksmithing_loop off` | `tbg.blacksmithing_loop status` |
+| In-game hotkeys | **Ctrl+Alt+J** | **Ctrl+Alt+K** | — |
+| Wrapper (agents and harnesses) | `Smithing.cmd start` | `Smithing.cmd abort` | `Smithing.cmd status` |
+
+All three toggle the same loop and the same armed autopilot. `on` arms the coded continuation (`BlacksmithingAutopilotService`); `off` stops the loop, stops any town wait and fast-forward, and disarms the autopilot.
 
 | Action | Command | Kind | Result |
 |--------|---------|------|--------|
@@ -117,7 +154,7 @@ All agents, harnesses and lifecycles use **`Smithing.cmd`** (`scripts/tbg/Invoke
 
 ### Dagger part research (craft-and-smelt)
 
-When the unlocked dagger parts cannot satisfy the gang leader dagger order, the loop and `Smithing.cmd research` build daggers from the **highest-quality unlocked piece per slot** in free-build mode (`CraftingCampaignBehavior.CreateCraftedWeaponInFreeBuildMode`), then smelt each one (`CraftingCampaignBehavior.DoSmelting`). Both calls add research points for the Dagger template, so `OpenNewPart` unlocks the lowest-tier locked part. The smith with the best Smithing skill and enough stamina crafts; the smith with the lowest Smithing skill and enough stamina smelts, so the grunt work levels the weakest smith. Each craft-and-smelt pair returns part of the materials, so the next dagger can be built from the same stock. The loop runs one craft+smelt step per decide (after resupply) while materials and stamina allow. It stops when `FindBestDesign` satisfies the active order or when no locked dagger parts remain, so unlocked parts also serve future dagger orders. The `research` block in `BlacksmithGuild_CraftingOrders.json` records `runs`, `crafted`, `smelted`, `unlockedParts`, `satisfiableNow`, `queuedDaggers` and `lastDetail`.
+When the unlocked dagger parts cannot satisfy the gang leader dagger order, the loop and `Smithing.cmd research` build daggers from the **highest-quality unlocked piece per slot** in free-build mode (`CraftingCampaignBehavior.CreateCraftedWeaponInFreeBuildMode`), then smelt each one (`CraftingCampaignBehavior.DoSmelting`). Both calls add research points for the Dagger template, so `OpenNewPart` unlocks the lowest-tier locked part. The smith with the best Smithing skill and enough stamina crafts; the smith with the lowest Smithing skill and enough stamina smelts, so the grunt work levels the weakest smith. Each craft-and-smelt pair returns part of the materials, so the next dagger can be built from the same stock. The loop runs one craft+smelt step per decide (after resupply) while materials and stamina allow. It stops when `FindBestDesign` satisfies the active order or when no locked dagger parts remain, so unlocked parts also serve future dagger orders. When every dagger part is unlocked, `FindResearchTemplate` moves research on to the next weapon type in `ResearchTemplateOrder` in the operator's focus order — **Dagger → Pike → Javelin → two-handed weapons (`TwoHandedSword`, `TwoHandedAxe`, `TwoHandedMace`) → polearms (`TwoHandedPolearm`) → the rest (`OneHandedSword`, `OneHandedAxe`, `Mace`, `ThrowingAxe`, `ThrowingKnife`)** — that still has locked parts, with the same craft-and-smelt step. Resupply reads the focus template (`CraftingOrderService.GetResearchFocusTemplateId`) and buys weapons of that template first so the smelted volume raises the likelihood of unlocking parts of that type. The `research` block in `BlacksmithGuild_CraftingOrders.json` records `template`, `runs`, `crafted`, `smelted`, `unlockedParts`, `satisfiableNow`, `queuedDaggers` and `lastDetail`.
 
 ## Design doctrine: sliders, part choice and semantic naming before Done
 
@@ -139,15 +176,38 @@ The machine-readable rule set is `.tbg/workflows/blacksmithing-stamina.contract.
 - `src/BlacksmithGuild/Smithing/BlacksmithingService.cs` — commands, bounded runner and report.
 - `src/BlacksmithGuild/Forge/SmithingForgeApi.cs` — Forge-tab read-only reflection (orders, templates, smelt yields, perks).
 - `src/BlacksmithGuild/Forge/SmithingRefineApi.cs` — generalized refining formulas.
-- `src/BlacksmithGuild/Smithing/BlacksmithingStaminaLoopService.cs` — stamina loop: full-stamina wait stop, mission-return interrupt, resupply phase.
-- `src/BlacksmithGuild/Smithing/BlacksmithingResupplyService.cs` — town weapon offers (price/tier/value), budgeted buying of the most expensive weapons.
+- `src/BlacksmithGuild/Smithing/BlacksmithingStaminaLoopService.cs` — stamina loop: full-stamina wait stop, mission-return interrupt, resupply phase, order completion and order-town travel.
+- `src/BlacksmithGuild/Smithing/BlacksmithingAutopilotService.cs` — coded loop continuation: armed flag, safe surface, focus rule, cooldown, auto-restart across towns and reload/resume.
+- `src/BlacksmithGuild/Smithing/BlacksmithingResupplyService.cs` — town weapon offers (price/tier/value/template/type), budgeted buying of all smeltable weapons (research-focus template first, then most expensive).
+- `src/BlacksmithGuild/MapTrade/TradeProfitColorPolicy.cs` — native price color rule (SPItemVM.GetProfitTypeFromDiff, HighProfit/red = grossly above average) replicated from the game assembly.
+- `src/BlacksmithGuild/MapTrade/TownTradeService.cs` — trading lifecycle for the town visit pass: evaluates trade goods, sells only red-price stacks, reads town gold at face value.
+- `src/BlacksmithGuild/MapTrade/MapTradeTradeActionReflection.cs` — `TryExecuteSell` (native SellItemsAction, profit-only red gate, town gold face value) and `TryExecuteBuy`.
+- `src/BlacksmithGuild/MapTrade/NamedWeaponPriceLadder.cs` — named weapon price ladder 5k, 10k, 20k, 30k, 40k ... +10k for town-fund matching at face value.
 - `src/BlacksmithGuild/Forge/SmithingSmeltService.cs` — selected-hero, selected-weapon smelt.
 - `src/BlacksmithGuild/Forge/BlacksmithItemAuthorshipService.cs` — `forged by <Hero Name> (Smithing <level>)` titles, authorship ledger and hero quality-over-time report.
 - `src/BlacksmithGuild/Forge/CraftingOrderService.cs` — crafting order inspection, stat-ranked dagger design/slider search, semantic title before crafting, native order crafting and delivery.
 - `src/BlacksmithGuild/Forge/ForgeDesignDoctrine.cs` — game-free semantic title builder and stat labels for `[Order]` and `[Research]` weapons.
 - `docs/conventions/blacksmithing-design-doctrine.md` — sliders, part choice, pre-Done naming and recorded video provenance.
 - `src/BlacksmithGuild/Forge/BlacksmithItemAuthorshipPatches.cs` — Harmony postfix on `CraftingCampaignBehavior.CreateCraftedWeaponInternal`.
-- `Smithing.cmd` / `scripts/tbg/Invoke-TbgSmithing.ps1` — the single enforced entry point for smithing and stamina management.
+- `src/BlacksmithGuild/DevTools/TownTargetGuard.cs` — besieged-town guard: a town under siege opens the `join_siege_event` map menu, so the loop, resupply and orders never target it.
+- `Smithing.cmd` / `scripts/tbg/Invoke-TbgSmithing.ps1` — the single enforced entry point for smithing and stamina management; the same loop is toggled in game by the native console `tbg.blacksmithing_loop on|off|toggle|status` and the hotkeys Ctrl+Alt+J / Ctrl+Alt+K.
+
+## Strangler provenance
+
+The life cycle follows the Strangler Pattern: what a human can do, the agent is taught to do; what the agent then does by rule becomes code; what is bounded but non-deterministic becomes a decision model; only the open-ended remainder stays with an agent. No step of the loop needs an operator click, an agent, or a wrapper.
+
+| Step | Strangler class | Coded owner | Gate removed |
+|---|---|---|---|
+| Town traversal (nearest friendly town, teleport, gate menus, besieged towns skipped) | deterministic code | `BlacksmithingStaminaLoopService` + `TownTargetGuard` | agent picked the next town and clicked through maps |
+| Blacksmithing (smelt, refine, wait, stamina) | deterministic code | `BlacksmithingAlgorithm` + `BlacksmithingService` | agent ran the smithy tabs |
+| Trading (native red price only, town gold at face value) | deterministic code | `TownTradeService` + `TradeProfitColorPolicy` + `MapTradeTradeActionReflection.TryExecuteSell` | agent compared prices and clicked sell |
+| Resupply (all smeltable types incl. daggers, javelins, thrown) | deterministic code | `BlacksmithingResupplyService` + `SmithingLootWeaponScanner` | agent bought weapons |
+| Order completion and part research | deterministic code | `CraftingOrderService` loop hooks | agent called `complete-order` between cycles |
+| Loop continuation across reload/resume | deterministic code | `BlacksmithingAutopilotService` | agent restarted the loop |
+| Named weapon price ladder (5k, 10k, 20k ... +10k) | decision model (policy) | `NamedWeaponPriceLadder` | agent matched items to town funds |
+| New weapon designs and novel failures | agent | open | open-ended research stays with agents |
+
+All three entry points (`Smithing.cmd`, the native console `tbg.blacksmithing_loop`, the hotkeys) toggle the same loop. The governance rule is in [`strangler-decision-taxonomy.md`](strangler-decision-taxonomy.md); the provenance ledger is `artifacts/strangler/events.jsonl` via `Invoke-WorkflowStrangler.cmd`.
 
 ## Proof boundary
 

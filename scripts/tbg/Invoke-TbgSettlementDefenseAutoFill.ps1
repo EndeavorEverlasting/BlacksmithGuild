@@ -1,4 +1,4 @@
-# TBG settlement-defense auto-fill watcher.
+﻿# TBG settlement-defense auto-fill watcher.
 # Runs after reload and stays alive during play. It sends tbg.replenish_all only when:
 #   - the status file is fresh and says the campaign is on a safe console surface;
 #   - the batch/status fields say no battle, mission, dialogue, trade, crafting, or inventory is active;

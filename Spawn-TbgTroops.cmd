@@ -17,7 +17,9 @@ echo   Add -DryRun to print resolved troop ids and commands without sending.
 echo   Add -ShowConsole to force the visible RGL console for one transaction (debug only).
 echo   Add -RestoreFocus with -ShowConsole to return focus to your previous window after sending.
 echo.
-echo Native path uses campaign.add_troops through the hidden TBG backend; no RGL console opens and no reload is needed.
+echo Native console (in-game, after this mod build is loaded): type "tbg.spawn_troops khans guard 500" or "tbg.spawn_troops looters 20".
+echo Native path uses tbg.spawn_troops through the hidden TBG backend, with automatic fallback to campaign.add_troops on older running mods; no RGL console opens.
+echo The fallback legacy path uses campaign.add_troops / campaign.add_prisoner and needs no reload.
 echo It waits for 3 seconds of operator idle, keeps the game open, and only shows RGL when -ShowConsole is explicit.
 echo Friendly aliases: looters; battanian archers / britannian archers (Fian Champion); khuzait best troops / khans guard.
 echo Save impact: adds troops to your party. Use a disposable save unless accepted.

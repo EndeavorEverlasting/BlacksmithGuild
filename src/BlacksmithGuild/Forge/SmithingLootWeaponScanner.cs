@@ -85,10 +85,42 @@ namespace BlacksmithGuild.Forge
             {
                 var type = item.ItemType;
                 // Native smelting throws a null reference for ammo, shields, bows and
-                // crossbows in this build. Only buy and smelt melee weapons that smelt proven.
+                // crossbows in this build. Melee weapons smelt proven. Thrown weapons
+                // (javelins, throwing axes, throwing knives) live in the ranged/thrown
+                // column; they smelt safely only when the item has a crafting-template
+                // weapon design (the native DoSmelting path reads WeaponDesign.Template).
+                if (type == ItemObject.ItemTypeEnum.Thrown)
+                {
+                    return HasSmeltableWeaponDesign(item);
+                }
+
                 return type == ItemObject.ItemTypeEnum.OneHandedWeapon
                     || type == ItemObject.ItemTypeEnum.TwoHandedWeapon
                     || type == ItemObject.ItemTypeEnum.Polearm;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Native DoSmelting reads item.WeaponDesign.Template for research points and
+        /// item.WeaponDesign.UsedPieces for materials; an item without a template crashes the
+        /// native smelt with a null reference (ammo, shields, bows, crossbows). This is the
+        /// crash guard for every item the smelt path accepts.
+        /// </summary>
+        public static bool HasSmeltableWeaponDesign(ItemObject item)
+        {
+            if (item == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                var design = item.WeaponDesign;
+                return design != null && design.Template != null;
             }
             catch
             {

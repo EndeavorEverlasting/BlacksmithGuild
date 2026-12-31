@@ -168,6 +168,159 @@ namespace BlacksmithGuild.MapTrade
             return false;
         }
 
+        /// <summary>
+        /// Sells an item from the main party to a town through the native SellItemsAction.
+        /// Profit-only gate: the native price color of the item must be red (HighProfit:
+        /// average purchase price &lt; sell price * 0.8) or the sale is blocked. The town's gold
+        /// is taken at face value (read only, never modified): the sale never exceeds the
+        /// gold the town has, and nothing calls ChangeGold directly.
+        /// </summary>
+        public static bool TryExecuteSell(
+            Settlement settlement,
+            ItemObject item,
+            int quantity,
+            out MapTradeExecutionResult result,
+            out string detail,
+            string itemClassification = null)
+        {
+            result = null;
+            detail = null;
+
+            if (settlement?.Town == null || item == null || quantity <= 0)
+            {
+                detail = "settlement, item, or quantity invalid";
+                return false;
+            }
+
+            if (!SaveSafetyClassifier.IsMutationAllowed(out var saveSafetyReason))
+            {
+                detail = saveSafetyReason;
+                AutomationRuntimeEventEmitter.Emit(AutomationRuntimeEventEmitter.TradeBlocked, reason: detail);
+                return false;
+            }
+
+            var mainParty = MobileParty.MainParty;
+            var hero = Hero.MainHero;
+            if (mainParty?.Party == null || mainParty.ItemRoster == null || hero == null)
+            {
+                detail = "MainParty or MainHero unavailable";
+                return false;
+            }
+
+            var owned = GetItemCount(mainParty, item);
+            if (owned <= 0)
+            {
+                detail = "item not in main party inventory";
+                return false;
+            }
+
+            if (quantity > owned)
+            {
+                quantity = owned;
+            }
+
+            int sellPrice;
+            try
+            {
+                sellPrice = settlement.Town.GetItemPrice(item, mainParty, isSelling: true);
+            }
+            catch
+            {
+                sellPrice = 0;
+            }
+
+            if (sellPrice <= 0)
+            {
+                detail = "native sell price unavailable";
+                return false;
+            }
+
+            // Profit-only rule: never sell when the native price color is not red.
+            var element = new ItemRosterElement(item, quantity);
+            var profitType = TradeProfitColorPolicy.GetNativeProfitType(element, sellPrice, out var averagePrice);
+            if (!TradeProfitColorPolicy.IsRedPrice(profitType))
+            {
+                detail = "blocked: native price color is not red (profitType=" + profitType +
+                    ", averagePrice=" + averagePrice + ", sellPrice=" + sellPrice + ")";
+                AutomationRuntimeEventEmitter.Emit(AutomationRuntimeEventEmitter.TradeBlocked, reason: detail);
+                return false;
+            }
+
+            // Take the town's gold at face value: never sell more than the town can pay.
+            var townGold = ReadTownGold(settlement);
+            var affordable = sellPrice > 0 ? townGold / sellPrice : 0;
+            if (affordable <= 0)
+            {
+                detail = "blocked: town gold " + townGold + " is below the red sell price " + sellPrice;
+                AutomationRuntimeEventEmitter.Emit(AutomationRuntimeEventEmitter.TradeBlocked, reason: detail);
+                return false;
+            }
+
+            if (quantity > affordable)
+            {
+                quantity = affordable;
+                element = new ItemRosterElement(item, quantity);
+            }
+
+            var goldBefore = hero.Gold;
+            var inventoryBefore = owned;
+            AutomationRuntimeEventEmitter.Emit(
+                AutomationRuntimeEventEmitter.TradeStarted,
+                reason: "sell",
+                payloadJson: "{\"itemId\":\"" + EscapeJson(item.StringId) + "\",\"quantity\":" + quantity +
+                    ",\"nativeProfitType\":\"" + profitType + "\",\"averagePrice\":" + averagePrice +
+                    ",\"sellPrice\":" + sellPrice + "}");
+
+            if (TryInvokeSellItemsActionSell(mainParty.Party, settlement, item, quantity, out var methodUsed))
+            {
+                var goldAfter = hero.Gold;
+                var inventoryAfter = GetItemCount(mainParty, item);
+                var goldDelta = goldAfter - goldBefore;
+                var soldDelta = inventoryBefore - inventoryAfter;
+
+                result = new MapTradeExecutionResult
+                {
+                    GoldBefore = goldBefore,
+                    GoldAfter = goldAfter,
+                    GoldDelta = goldDelta,
+                    ItemId = item.StringId,
+                    ItemName = item.Name?.ToString() ?? item.StringId,
+                    QuantityBought = soldDelta,
+                    InventoryBefore = inventoryBefore,
+                    InventoryAfter = inventoryAfter,
+                    ExecutionMethod = methodUsed,
+                    ItemClassification = string.IsNullOrWhiteSpace(itemClassification) ? "Ordinary" : itemClassification
+                };
+
+                if (soldDelta > 0 && goldDelta > 0)
+                {
+                    detail = $"sell verified via {methodUsed}: gold +{goldDelta}, items -{soldDelta}, nativeProfitType={profitType}, averagePrice={averagePrice}, sellPrice={sellPrice}";
+                    RecordProvenTradeIteration(result, "sell");
+                    return true;
+                }
+
+                detail = $"{methodUsed} invoked but delta not proven (gold {goldDelta}, items -{soldDelta})";
+                AutomationRuntimeEventEmitter.Emit(AutomationRuntimeEventEmitter.TradeBlocked, reason: detail);
+                return false;
+            }
+
+            detail = detail ?? "no applicable SellItemsAction Apply overload succeeded";
+            AutomationRuntimeEventEmitter.Emit(AutomationRuntimeEventEmitter.TradeBlocked, reason: detail);
+            return false;
+        }
+
+        private static int ReadTownGold(Settlement settlement)
+        {
+            try
+            {
+                return settlement?.Town?.Gold ?? 0;
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
         public static ItemObject ResolveItem(string itemId)
         {
             if (string.IsNullOrWhiteSpace(itemId))
@@ -236,6 +389,58 @@ namespace BlacksmithGuild.MapTrade
 
                     method.Invoke(null, args);
                     methodUsed = $"BuyItemsAction.Apply({DescribeParameters(parameters)})";
+                    return true;
+                }
+                catch
+                {
+                }
+            }
+
+            return false;
+        }
+
+        private static bool TryInvokeSellItemsActionSell(
+            PartyBase sellerParty,
+            Settlement settlement,
+            ItemObject item,
+            int quantity,
+            out string methodUsed)
+        {
+            methodUsed = null;
+            var type = ResolveType("TaleWorlds.CampaignSystem.Actions.SellItemsAction");
+            if (type == null || settlement?.Party == null)
+            {
+                return false;
+            }
+
+            var element = new ItemRosterElement(item, quantity);
+            var buyerParty = settlement.Party;
+
+            foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Static))
+            {
+                if (!string.Equals(method.Name, "Apply", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var parameters = method.GetParameters();
+                if (parameters.Length < 4)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    // SellItemsAction is seller-first: the main party sells, the settlement
+                    // buys (its roster gains the item and it pays the hero the native sell price).
+                    var args = BuildApplyArguments(parameters, sellerParty, buyerParty, settlement, element, quantity);
+                    if (args == null)
+                    {
+                        continue;
+                    }
+
+                    method.Invoke(null, args);
+                    methodUsed = $"SellItemsAction.Apply({DescribeParameters(parameters)}) party-sell";
                     return true;
                 }
                 catch

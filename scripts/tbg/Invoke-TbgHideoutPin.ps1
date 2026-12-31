@@ -1,4 +1,4 @@
-# TBG hideout pin helper: pin a newly revealed hideout through the hidden TBG console
+﻿# TBG hideout pin helper: pin a newly revealed hideout through the hidden TBG console
 # backend. Pin-only: it calls the native VisualTrackerManager registration used by the
 # hideout nameplate and never untracks or unpins any marker.
 param(

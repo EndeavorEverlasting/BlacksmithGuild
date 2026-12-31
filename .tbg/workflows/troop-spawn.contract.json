@@ -2,11 +2,19 @@
   "schema": "tbg.troop-spawn/v1",
   "ruleId": "TBG-TROOP-SPAWN-001",
   "mechanismClass": "DETERMINISTIC_CODE",
-  "meaning": "Resolve any installed Bannerlord troop by friendly name, alias, or exact id and spawn it into the player party through the gated hidden native console backend (explicit -ShowConsole can force the visible RGL console).",
+  "meaning": "Resolve any installed Bannerlord troop by friendly name, alias, or exact id and spawn it into the player party through a deterministic native console command (tbg.spawn_troops) or the gated hidden native console backend (explicit -ShowConsole can force the visible RGL console).",
   "entrypoint": "Spawn-TbgTroops.cmd",
   "script": "scripts/tbg/Invoke-TbgSpawnTroops.ps1",
   "delegatesTo": "scripts/tbg/Invoke-TbgTrainer.ps1",
-  "nativeCommand": "campaign.add_troops <TroopId> | <Count> (Soldier/Gangster); campaign.add_prisoner <TroopId> | <Count> (Bandit prisoner roster; recruit in Party screen)",
+  "nativeConsoleCommand": "tbg.spawn_troops <TroopNameOrId> <Count>",
+  "nativeConsoleSource": "src/BlacksmithGuild/DevTools/TroopSpawnService.cs",
+  "hiddenBackendDispatch": "src/BlacksmithGuild/DevTools/NativeConsoleTransportService.cs",
+  "strangler": {
+    "status": "CODED_NOT_HOST_CERTIFIED",
+    "preferredPath": "tbg.spawn_troops (native console and hidden TBG backend)",
+    "fallbackPath": "campaign.add_troops / campaign.add_prisoner (legacy wrapper path remains runnable until cutover)"
+  },
+  "nativeCommand": "tbg.spawn_troops <TroopNameOrId> <Count>; campaign.add_troops <TroopId> | <Count> (Soldier/Gangster); campaign.add_prisoner <TroopId> | <Count> (Bandit prisoner roster; recruit in Party screen)",
   "catalogSources": [
     "Modules/SandBoxCore/ModuleData/spnpccharacters.xml",
     "Modules/SandBox/ModuleData/bandits.xml"
@@ -32,6 +40,7 @@
     "HIDDEN_BACKEND_DEFAULT_NO_RGL_POPUP",
     "RGL_VISIBLE_ONLY_BY_EXPLICIT_SHOWCONSOLE",
     "RGL_CLOSED_AFTER_EVERY_COMMAND",
+    "PREFER_NATIVE_CONSOLE_WITH_LEGACY_FALLBACK",
     "NO_RAW_PRIVATE_DATA_IN_GIT"
   ],
   "missionNotes": {

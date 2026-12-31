@@ -117,6 +117,33 @@ namespace BlacksmithGuild.Trainer
         }
     }
 
+    public sealed class TrainerPregnancyModel : DefaultPregnancyModel
+    {
+        private static TrainerConfig Current => TrainerModelService.Current;
+
+        public override float GetDailyChanceOfPregnancyForHero(Hero hero)
+        {
+            var result = base.GetDailyChanceOfPregnancyForHero(hero);
+            var config = Current;
+            if (!config.Enabled || Math.Abs(config.PregnancyChanceMultiplier - 1f) < 0.0001f)
+            {
+                return result;
+            }
+
+            var chance = result * config.PregnancyChanceMultiplier;
+            if (chance < 0f)
+            {
+                chance = 0f;
+            }
+            else if (chance > 1f)
+            {
+                chance = 1f;
+            }
+
+            return chance;
+        }
+    }
+
     public sealed class TrainerPartySizeLimitModel : DefaultPartySizeLimitModel
     {
         private static readonly TextObject TrainerPartySizeText = new TextObject("{=!}TBG Trainer party size bonus");

@@ -16,6 +16,10 @@ namespace BlacksmithGuild.Trainer
         public int MaxSkillLevel { get; private set; } = 330;
         public float LearningRateMultiplier { get; private set; } = 1f;
         public float FoodConsumptionMultiplier { get; private set; } = 1f;
+        public float PregnancyChanceMultiplier { get; private set; } = 1f;
+        public int MultipleBirthCount { get; private set; }
+        public bool DeliverBirthNow { get; private set; }
+        public bool AutoBirth { get; private set; }
         public int PartySizeBonus { get; private set; }
         public int InventoryCapacityBonus { get; private set; }
         public int Gold { get; private set; }
@@ -27,6 +31,11 @@ namespace BlacksmithGuild.Trainer
         public bool IncludeCompanions { get; private set; }
         public Dictionary<string, int> AttributeTargets { get; private set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, int> SkillTargets { get; private set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        internal void DisableAutoBirth()
+        {
+            AutoBirth = false;
+        }
 
         public static TrainerConfig Load(string path)
         {
@@ -46,6 +55,10 @@ namespace BlacksmithGuild.Trainer
                 config.MaxSkillLevel = Clamp(ReadInt(raw, "maxSkillLevel", 330), 1, 1000);
                 config.LearningRateMultiplier = Clamp(ReadFloat(raw, "learningRateMultiplier", 1f), 0f, 1000f);
                 config.FoodConsumptionMultiplier = Clamp(ReadFloat(raw, "foodConsumptionMultiplier", 1f), 0f, 1000f);
+                config.PregnancyChanceMultiplier = Clamp(ReadFloat(raw, "pregnancyChanceMultiplier", 1f), 0f, 1000f);
+                config.MultipleBirthCount = Clamp(ReadInt(raw, "multipleBirthCount", 0), 0, 16);
+                config.DeliverBirthNow = ReadBool(raw, "deliverBirthNow", false);
+                config.AutoBirth = ReadBool(raw, "autoBirth", false);
                 config.PartySizeBonus = Clamp(ReadInt(raw, "partySizeBonus", 0), 0, 100000);
                 config.InventoryCapacityBonus = Clamp(ReadInt(raw, "inventoryCapacityBonus", 0), 0, 10000000);
                 config.Gold = Clamp(ReadInt(raw, "gold", 0), 0, 100000000);

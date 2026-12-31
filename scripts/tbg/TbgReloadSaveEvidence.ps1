@@ -1,10 +1,11 @@
-# Save-verified close evidence (fresh-save coalescence).
+﻿# Save-verified close evidence (fresh-save coalescence).
 # Contract: docs/conventions/interoperability-enforcement.md "Fresh-save close coalescence".
 # The only automated close (ForgeReload.cmd -> SAVE_VERIFIED_CLOSE) accepts a save only when
-# the save file itself was written for THIS close request: operator save fresh inside the
-# grace window, or the mod auto-save (PrepareReloadCloseNow) artifact requested by this run.
-# A stale save on disk or a reload-save artifact left by an earlier request never proves the
-# close. No caller invents its own freshness rule; ForgeReload and its tests share this one.
+# the save file itself was written for THIS close request by the operator (fresh inside the
+# grace window, never TBG_AI_AUTHORED_*). A stale save on disk or a reload-save artifact left
+# by an earlier request never proves the close. The evidence check below still validates mod
+# auto-save artifacts for the dev command PrepareReloadCloseNow, which ForgeReload no longer uses.
+# No caller invents its own freshness rule; ForgeReload and its tests share this one.
 
 function ConvertTo-TbgUtcDateTime {
     param([object]$Value)
@@ -117,14 +118,15 @@ function Get-TbgFreshSaveFile {
     param(
         [string]$SavesRoot,
         [datetime]$ThresholdUtc,
-        [datetime]$NowUtc = [datetime]::UtcNow
+        [datetime]$NowUtc = [datetime]::UtcNow,
+        [switch]$ExcludeAiAuthored
     )
     if ([string]::IsNullOrWhiteSpace($SavesRoot) -or -not (Test-Path -LiteralPath $SavesRoot -PathType Container)) {
         return $null
     }
     try {
         $all = @(Get-ChildItem -LiteralPath $SavesRoot -Filter '*.sav' -File -Recurse -ErrorAction SilentlyContinue |
-            Where-Object { $_.Length -gt 0 -and $_.LastWriteTimeUtc -le $NowUtc.AddSeconds(60) -and $_.LastWriteTimeUtc -ge $ThresholdUtc } |
+            Where-Object { $_.Length -gt 0 -and $_.LastWriteTimeUtc -le $NowUtc.AddSeconds(60) -and $_.LastWriteTimeUtc -ge $ThresholdUtc -and (-not $ExcludeAiAuthored -or $_.Name -notlike 'TBG_AI_AUTHORED_*') } |
             Sort-Object LastWriteTimeUtc -Descending)
         if ($all.Count -eq 0) { return $null }
         return $all[0]

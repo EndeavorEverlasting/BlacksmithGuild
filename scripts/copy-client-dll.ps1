@@ -63,7 +63,10 @@ function Copy-ModClientDll {
             $copied = $true
         } catch {
             Remove-Item -LiteralPath $tempDll -ErrorAction SilentlyContinue
-            if (-not (Test-DllCopyBlocked -Exception $_.Exception)) {
+            # Move-Item -Force over a loaded DLL reports 'Cannot create a file when that file
+            # already exists'; that is the same lock, so treat it as blockedByRunningGame.
+            $blocked = (Test-DllCopyBlocked -Exception $_.Exception) -or ($_.Exception.Message -match 'Cannot create a file when that file already exists')
+            if (-not $blocked) {
                 throw
             }
             & (Join-Path $PSScriptRoot 'write-pending-reload.ps1') `

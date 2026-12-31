@@ -93,6 +93,8 @@ Dev commands are invoked through a **command bus** (`DevCommandBus`). Hotkeys an
 | Ctrl+Alt+X | `AddSmithingXp` | Add smithing XP only |
 | Ctrl+Alt+C | `AddSmithingFocus` | Add smithing focus only |
 | Ctrl+Alt+N | `OperateAsKingdom` | Found a kingdom for your clan if needed, then open the Kingdom screen |
+| Ctrl+Alt+A | `AutoGarrisonOwnedFiefs` | Fill all owned town and castle garrisons to full size with Khan's Guard (campaign map or settlement menu; same as `tbg.auto_garrison`) |
+| Ctrl+Alt+E | `StartBattleHotkey` | Start the enabled siege assault or encounter attack; press Ready on the deployment screen |
 
 Press **Enter** on the campaign map to scroll the notice log after F7/F8. Wait for **`TBG READY: campaign map ready. Press F8 for commands.`** and **`TBG MARKET: Press Ctrl+Alt+M for market intel.`** before certifying dev hotkeys. **Close open campaign panels** (Training Field, settlement menus) if F-keys appear silent — or use **Ctrl+Alt+7–1** / **Ctrl+Alt+M**. See [docs/in-game-surfaces.md](docs/in-game-surfaces.md).
 

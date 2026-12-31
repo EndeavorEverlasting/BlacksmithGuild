@@ -153,6 +153,13 @@ namespace BlacksmithGuild.DevTools
                 return false;
             }
 
+            if (HostileSettlementGuard.IsHostileToPlayer(destination))
+            {
+                detail = $"travel blocked: {destination.Name} is a hostile town (faction at war with you); choose a friendly settlement";
+                AutomationRuntimeEventEmitter.Emit(AutomationRuntimeEventEmitter.TravelBlocked, reason: detail);
+                return false;
+            }
+
             if (TryDetectBlockingHostiles(MobileParty.MainParty, out var hostileDetail))
             {
                 detail = hostileDetail;
@@ -443,6 +450,27 @@ namespace BlacksmithGuild.DevTools
             return true;
         }
 
+        // Clears the tracked route after an out-of-band move (teleport). A route to the same
+        // settlement can survive a save load in static state; without this clear, callers that
+        // skip routing when the destination is already active never issue the route again.
+        public static bool ClearStaleRouteAfterTeleport(string caller)
+        {
+            var destination = _activeDestination;
+            _activeDestination = null;
+            _assistResult = null;
+            _hostileCheckTickCounter = 0;
+            if (destination == null)
+            {
+                return false;
+            }
+
+            var name = destination.Name?.ToString() ?? destination.StringId;
+            DebugLogger.Test(
+                $"[TBG TRAVEL] cleared stale route to {name} after teleport caller={(string.IsNullOrWhiteSpace(caller) ? "unknown" : caller)}",
+                showInGame: false);
+            return true;
+        }
+
         private static bool ShouldCheckHostilesThisTick()
         {
             _hostileCheckTickCounter++;
@@ -503,6 +531,13 @@ namespace BlacksmithGuild.DevTools
             {
                 _lastFailReason = "destination was not resolved";
                 return DevCommandResult.Failed;
+            }
+
+            if (HostileSettlementGuard.IsHostileToPlayer(destination))
+            {
+                _lastFailReason = $"destination {destination.Name} is a hostile town (faction at war with you); choose a friendly settlement";
+                InGameNotice.Blocked($"TBG TRAVEL blocked: {_lastFailReason}");
+                return DevCommandResult.Blocked;
             }
 
             if (TryDetectBlockingHostiles(MobileParty.MainParty, out var hostileDetail))

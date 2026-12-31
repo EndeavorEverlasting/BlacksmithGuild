@@ -154,7 +154,9 @@ namespace BlacksmithGuild.DevTools
         public static int HorseMarketAtlasMaxDestinationCount = 5;
         public static int HerdLedgerFreshnessHours = 6;
 
-        public static int SmithingSmeltMaxWeaponTier = 2;
+        // 5 = every weapon tier the smithy offers (tier 1..5) can be bought and smelted; the
+        // filter stays as the single bound for the smelt path (see SmithingLootWeaponScanner).
+        public static int SmithingSmeltMaxWeaponTier = 5;
         public static int SmithingSmeltMaxPerInvocation = 1;
         public static bool SmithingSmeltRequireLootOnly = true;
 
@@ -164,5 +166,12 @@ namespace BlacksmithGuild.DevTools
         public static bool AutoGarrisonOwnedFiefs = true;
         public static bool AutoReplenishCavalryOnConquest = true;
         public static bool AutoReplenishCavalryOnDailyTick = false;
+
+        // War-response life cycle: respond to owned sieges and interrupt village raids
+        // (tbg.war_response on|off|toggle|status). Battle orders: deployment arrangement
+        // (horse archers circle, infantry shield wall, ranged loose) + advance order, and
+        // advance again when reinforcements arrive (tbg.battle_orders on|off|status).
+        public static bool WarResponseEnabled = true;
+        public static bool BattleOrderAutomationEnabled = true;
     }
 }

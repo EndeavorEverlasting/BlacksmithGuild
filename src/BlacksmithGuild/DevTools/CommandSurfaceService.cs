@@ -36,6 +36,8 @@ namespace BlacksmithGuild.DevTools
             CharacterProgressionTestScenarios.AddEnduranceAttributeCommand,
             CharacterProgressionTestScenarios.GrantProgressionPointsCommand,
             TrainerModelService.ApplyCommand,
+            SettlementDefenseService.AutoGarrisonHotkeyCommand,
+            BattleStartService.StartBattleHotkeyCommand,
             AutoCharacterBuild.AutoCharacterBuildService.ApplyAutoCharacterBuildCommand,
             SmithingSafeActionService.RunSmithingSafeActionNowCommand,
             BlacksmithAutomationService.RunBlacksmithAutomationNowCommand,
@@ -130,6 +132,8 @@ namespace BlacksmithGuild.DevTools
                 new HotkeyBinding("Ctrl+Alt+P", CharacterProgressionTestScenarios.GrantProgressionPointsCommand, "Apply points/skill grant file to main hero and companions"),
                 new HotkeyBinding("Ctrl+Alt+H", TrainerModelService.ApplyCommand, "Apply trainer config levers to main hero and companions"),
                 new HotkeyBinding("Ctrl+Alt+N", PlayerKingdomService.OperateAsKingdomCommand, "Become a kingdom (if needed) and open the Kingdom screen"),
+                new HotkeyBinding("Ctrl+Alt+A", SettlementDefenseService.AutoGarrisonHotkeyCommand, "Fill all owned town and castle garrisons to full size with Khan's Guard (campaign map or settlement menu)"),
+                new HotkeyBinding("Ctrl+Alt+E", BattleStartService.StartBattleHotkeyCommand, "Start battle in the siege or encounter menu; also presses Ready on the deployment screen"),
                 new HotkeyBinding("Ctrl+Alt+D", DevCommandRegistry.AdvanceOneDayCommand, "Daily tick (fallback)"),
                 new HotkeyBinding("Ctrl+Alt+7", DevCommandRegistry.ShowForgeStatusCommand, "Status (fallback)"),
                 new HotkeyBinding("Ctrl+Alt+8", DevCommandRegistry.ListScenariosCommand, "Commands (fallback)")

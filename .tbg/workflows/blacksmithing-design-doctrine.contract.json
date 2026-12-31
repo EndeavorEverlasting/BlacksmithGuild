@@ -12,7 +12,9 @@
     "command": "Smithing.cmd",
     "script": "scripts/tbg/Invoke-TbgSmithing.ps1",
     "action": "doctrine",
-    "aliases": ["design-doctrine"],
+    "aliases": [
+      "design-doctrine"
+    ],
     "readOnly": true,
     "gateLifecycle": "blacksmithing-stamina",
     "rule": "All agents, harnesses and lifecycles read this doctrine through Smithing.cmd doctrine. No harness re-explains the sliders, part choice or naming rule.",
@@ -55,7 +57,14 @@
     "selectBestByStatsNotNewest": "The newest part is not always the best part. Order crafting evaluates every unlocked part. Parts are ranked by order stat contribution (swing cut and thrust pierce damage weigh 3x, speed/handling/accuracy 1x) with tier only as tie-breaker. Older parts stay in the candidate set up to MaxPiecesPerSlot = 10. MaxCombos = 6000.",
     "sliderRule": "The Size slider tunes the weapon against the live stat preview and Order Difficulty. The headless planner reproduces the sweep with coordinate ascent over piece scales in 60..140 in steps of 5 (ScaleStep = 5), maximizing order satisfaction margin, then stat fit.",
     "satisfactionRule": "A design satisfies the client when the summed differing stats are at least the order template's stats and thrust/swing damage types match (CraftingOrder.CheckForBonusesAndPenalties). A satisfied design can carry a lower single stat (for example Swing Cut Damage 16 vs required 28) when the total margin is positive.",
-    "statPriority": ["SwingDamage", "ThrustDamage", "SwingSpeed", "ThrustSpeed", "Handling", "Accuracy"],
+    "statPriority": [
+      "SwingDamage",
+      "ThrustDamage",
+      "SwingSpeed",
+      "ThrustSpeed",
+      "Handling",
+      "Accuracy"
+    ],
     "sourceAnchors": [
       "OrderPieceContribution",
       "MinScalePercent = 60",
@@ -66,7 +75,8 @@
       "FindBestDesign",
       "EvaluateDesign",
       "CheckForBonusesAndPenalties"
-    ]
+    ],
+    "researchSequence": "Dagger parts are researched first. When no locked dagger part remains, research moves on to the next weapon type in ResearchTemplateOrder (OneHandedSword, TwoHandedSword, OneHandedAxe, TwoHandedAxe, Mace, TwoHandedMace, TwoHandedPolearm, Pike, ThrowingAxe, Javelin, ThrowingKnife) that still has locked parts. Craft-and-smelt research uses the newest (highest-tier) unlocked piece per slot. The research report field research.template names the current template."
   },
   "namingRules": {
     "beforeDone": "The weapon title is set on the design and crafting logic BEFORE the craft finishes. In the headless order path the semantic title is assigned to WeaponDesign.WeaponName and the crafting logic name before CreateCraftedWeaponInCraftingOrderMode. In the game UI the title is typed into the name text box on the 'Weapon Crafted!' dialog before pressing Done.",
@@ -76,7 +86,10 @@
     "authorshipSuffix": " forged by <Hero Name> (Smithing <level>)",
     "fullTitle": "<semantic title> forged by <Hero Name> (Smithing <level>)",
     "titleBuiltBy": "ForgeDesignDoctrine.BuildSemanticOrderTitle / ForgeDesignDoctrine.BuildSemanticResearchTitle",
-    "reportFields": ["title", "semanticTitle"],
+    "reportFields": [
+      "title",
+      "semanticTitle"
+    ],
     "uiNamingSurface": "Forge > Free Build > Forge button > 'Weapon Crafted!' dialog > bottom-left name text box > type the semantic title > Done. Order mode titles come from the design name, which the mod sets before crafting.",
     "sourceAnchors": [
       "ForgeDesignDoctrine",
@@ -109,5 +122,8 @@
     "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgBlacksmithingStamina.ps1",
     "Smithing.cmd doctrine"
   ],
-  "exitCodes": { "0": "all checks pass", "1": "at least one check failed" }
+  "exitCodes": {
+    "0": "all checks pass",
+    "1": "at least one check failed"
+  }
 }

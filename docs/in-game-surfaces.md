@@ -68,6 +68,8 @@ Full diagnostic detail remains in:
 | **F7** | `Blacksmith Guild — Forge Status` report + compact forge/market lines |
 | **F8** | `Blacksmith Guild — Commands` + hotkey help lines |
 | **Ctrl+Alt+N** | `Blacksmith Guild — Kingdom` feed line: `OperateAsKingdom` founds the player clan's kingdom through vanilla kingdom creation if needed, then opens the Kingdom screen; report `BlacksmithGuild_PlayerKingdom.json` |
+| **Ctrl+Alt+A** | `Blacksmith Guild — Auto-Garrison` feed line: `AutoGarrisonOwnedFiefs` fills every owned town and castle garrison to full size with Khan's Guard on the campaign map or in a settlement menu; report `BlacksmithGuild_SettlementDefense.json` |
+| **Ctrl+Alt+E** | `Blacksmith Guild — Ctrl+Alt+E` feed line: `StartBattleHotkey` starts the enabled siege assault or encounter attack; on the deployment screen it presses Ready (`ExecuteBeginMission`) |
 | **Ctrl+Alt+M** | `Blacksmith Guild — Market Intel` report — **USER PASS** — colored `--- ACTION PLAN ---`, `BUY@NEAREST`, `TOP SPREADS` |
 | **Ctrl+Alt+R** | `Blacksmith Guild — Forge Recommendations` — `SOURCE HONESTY`, `MATERIAL GAPS`, `ACTION PLAN`, `CRAFT NEXT`; stub labeled until real source set |
 | **Ctrl+Alt+B** | `TBG GUILD LOOP: aborted.` / `TBG AUTOMATION: all movement automation aborted.` — stops active travel FSMs |
@@ -217,6 +219,8 @@ Achievements are disabled with unofficial modules. Console commands can corrupt 
 | **Ctrl+Alt+X** | `AddSmithingXp` |
 | **Ctrl+Alt+C** | `AddSmithingFocus` |
 | **Ctrl+Alt+N** | `OperateAsKingdom` — found a kingdom for the player clan if needed, then open the Kingdom screen |
+| **Ctrl+Alt+A** | `AutoGarrisonOwnedFiefs` — fill all owned town and castle garrisons to full size with Khan's Guard (campaign map or settlement menu)
+| **Ctrl+Alt+E** | `StartBattleHotkey` — start the enabled siege assault or encounter attack; press Ready on the deployment screen | |
 | **Ctrl+Alt+L/D/F** | Legacy list / day / fast-forward |
 | **Ctrl+Alt+B** | `AbortAutonomousGuildLoopNow` — stop all movement automation |
 | **Alt+LeftClick** / **Ctrl+LeftClick** | Teleport the main party anywhere on the campaign map: any party under the cursor wins, then the nearest town/castle/village within range, then the terrain point under the cursor only when the native campaign navigation check accepts it (plain campaign map only) |

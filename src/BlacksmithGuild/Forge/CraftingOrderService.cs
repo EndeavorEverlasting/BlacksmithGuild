@@ -55,10 +55,10 @@ namespace BlacksmithGuild.Forge
         private static DateTime _pendingDeadlineUtc;
         private static DateTime _lastGateAttemptUtc = DateTime.MinValue;
 
-        // Dagger part research: craft daggers from the highest-quality unlocked pieces, then
-        // smelt them. Both native calls grant research points, so every pair unlocks locked
-        // dagger parts (lowest tier first). The loop alternates craft and smelt until the
-        // unlocked parts can satisfy the order.
+        // Part research: craft weapons of the research focus type from the highest-quality
+        // unlocked pieces, then smelt them. Both native calls grant research points, so every
+        // pair unlocks locked parts of that type (lowest tier first). The loop alternates
+        // craft and smelt until the unlocked parts can satisfy the order.
         private const int ResearchMaxActionsPerRun = 8;
         private static readonly List<ItemObject> ResearchCraftedItems = new List<ItemObject>();
         private static readonly List<string> ResearchUnlocked = new List<string>();
@@ -67,6 +67,19 @@ namespace BlacksmithGuild.Forge
         private static int _researchSmelted;
         private static bool _researchSatisfiable;
         private static string _researchLastDetail;
+        private static string _researchTemplateId;
+
+        // Research focus order (operator rule): daggers -> pikes -> javelins -> two-handed
+        // weapons (sword, axe, mace) -> polearms -> the rest of the weapon types. When a
+        // template has no locked parts left, research moves on to the next template in this
+        // list that still has locked parts.
+        private static readonly string[] ResearchTemplateOrder = new string[]
+        {
+            DaggerTemplateId, "Pike", "Javelin",
+            "TwoHandedSword", "TwoHandedAxe", "TwoHandedMace",
+            "TwoHandedPolearm",
+            "OneHandedSword", "OneHandedAxe", "Mace", "ThrowingAxe", "ThrowingKnife"
+        };
 
         public static string LastFailReason { get; private set; }
 
@@ -139,7 +152,7 @@ namespace BlacksmithGuild.Forge
                 var target = FindBestDaggerOrder(behavior, out var findDetail);
                 if (target == null)
                 {
-                    return Block("no dagger crafting order found (" + (findDetail ?? "none") + ")");
+                    return Block("no dagger crafting order in a friendly town found (" + (findDetail ?? "none") + ")");
                 }
 
                 var party = MobileParty.MainParty;
@@ -326,12 +339,13 @@ namespace BlacksmithGuild.Forge
                     return BlockResearch("CraftingCampaignBehavior unavailable");
                 }
 
-                var template = FindDaggerTemplate();
+                var template = FindResearchTemplate(behavior, FindDaggerTemplate());
                 if (template == null)
                 {
-                    return BlockResearch("Dagger crafting template unavailable");
+                    return BlockResearch("every part of every weapon type is already unlocked");
                 }
 
+                _researchTemplateId = template.StringId;
                 var ok = RunResearchBatch(behavior, template, ResearchMaxActionsPerRun, out var detail);
                 _researchLastDetail = detail;
                 if (!ok)
@@ -361,7 +375,7 @@ namespace BlacksmithGuild.Forge
         /// parts, do one bounded craft+smelt research step. Runs only when the step can actually
         /// happen (materials and stamina); otherwise the normal loop (charcoal, smelt, wait) runs.
         /// </summary>
-        public static bool TryRunLoopDaggerResearch(out string detail)
+        public static bool TryRunLoopDaggerResearch(string source, out string detail)
         {
             detail = null;
             try
@@ -378,27 +392,29 @@ namespace BlacksmithGuild.Forge
                 }
 
                 var order = (FindDaggerQuest())?.CurrentOrder;
-                var template = order?.WeaponDesignTemplate?.Template
+                var orderTemplate = order?.WeaponDesignTemplate?.Template
                     ?? order?.PreCraftedWeaponDesignItem?.WeaponDesign?.Template
                     ?? FindDaggerTemplate();
-                if (template == null)
+                if (orderTemplate == null)
                 {
                     return false;
                 }
 
-                if (order != null && TryCheckOrderSatisfiable(behavior, out var satDetail))
+                if (AnyDaggerOrderSatisfiable(behavior, out var satDetail))
                 {
                     detail = satDetail;
                     return false;
                 }
 
-                var lockedRemaining = CountLockedPieces(behavior, template);
-                if (lockedRemaining == 0)
+                // Focus order: dagger parts first, then ResearchTemplateOrder.
+                var template = FindResearchTemplate(behavior, orderTemplate);
+                if (template == null)
                 {
-                    detail = "all dagger parts unlocked (0 locked remain)";
+                    detail = "all weapon parts are unlocked (0 locked remain)";
                     return false;
                 }
 
+                _researchTemplateId = template.StringId;
                 if (!RunResearchBatch(behavior, template, 2, out var batchDetail))
                 {
                     detail = batchDetail;
@@ -407,7 +423,7 @@ namespace BlacksmithGuild.Forge
 
                 _researchLastDetail = batchDetail;
                 detail = batchDetail;
-                WriteReport("loop-research", "RunBlacksmithingLoopNow", null, batchDetail);
+                WriteReport("loop-research", source ?? "RunBlacksmithingLoopNow", null, batchDetail);
                 DebugLogger.Test("[TBG ORDER] loop research: " + batchDetail, showInGame: false);
                 return true;
             }
@@ -415,6 +431,261 @@ namespace BlacksmithGuild.Forge
             {
                 detail = ex.Message;
                 return false;
+            }
+        }
+
+        /// <summary>
+        /// The template the resupply pass should buy first: the current research focus type
+        /// from ResearchTemplateOrder (dagger -> pike -> javelin -> two-handed -> polearm ->
+        /// rest). Null when every template is unlocked or the campaign is not ready.
+        /// </summary>
+        public static string GetResearchFocusTemplateId()
+        {
+            try
+            {
+                if (Campaign.Current == null)
+                {
+                    return _researchTemplateId;
+                }
+
+                var behavior = Campaign.Current.GetCampaignBehavior<CraftingCampaignBehavior>();
+                if (behavior == null)
+                {
+                    return _researchTemplateId;
+                }
+
+                var order = (FindDaggerQuest())?.CurrentOrder;
+                var orderTemplate = order?.WeaponDesignTemplate?.Template
+                    ?? order?.PreCraftedWeaponDesignItem?.WeaponDesign?.Template
+                    ?? FindDaggerTemplate();
+                var template = FindResearchTemplate(behavior, orderTemplate);
+                return template?.StringId ?? _researchTemplateId;
+            }
+            catch
+            {
+                return _researchTemplateId;
+            }
+        }
+
+        // Loop order lifecycle: one cached lookup of the first friendly town with a dagger
+        // order that the unlocked parts satisfy (refreshed every 5 s), one separate 5 s
+        // throttle for the actual craft-and-deliver attempt.
+        private static DateTime _lastOrderProbeUtc = DateTime.MinValue;
+        private static OrderRef _cachedSatisfiableOrder;
+        private static string _cachedSatisfiableDetail;
+        private static DateTime _lastLoopOrderTryUtc = DateTime.MinValue;
+
+        private static OrderRef GetSatisfiableDaggerTarget(out string detail)
+        {
+            detail = null;
+            var now = DateTime.UtcNow;
+            if ((now - _lastOrderProbeUtc).TotalMilliseconds < 5000)
+            {
+                detail = _cachedSatisfiableDetail;
+                return _cachedSatisfiableOrder;
+            }
+
+            _lastOrderProbeUtc = now;
+            _cachedSatisfiableOrder = null;
+            _cachedSatisfiableDetail = "no satisfiable dagger order";
+            try
+            {
+                var behavior = Campaign.Current?.GetCampaignBehavior<CraftingCampaignBehavior>();
+                if (behavior == null)
+                {
+                    _cachedSatisfiableDetail = "CraftingCampaignBehavior unavailable";
+                    detail = _cachedSatisfiableDetail;
+                    return null;
+                }
+
+                foreach (var candidate in EnumerateDaggerOrderCandidates(behavior))
+                {
+                    var settlement = candidate?.Town?.Settlement;
+                    if (settlement == null || !settlement.IsTown || HostileSettlementGuard.IsHostileToPlayer(settlement))
+                    {
+                        continue;
+                    }
+
+                    // A besieged town cannot offer its town menu; skip its orders.
+                    if (TownTargetGuard.IsBesieged(settlement))
+                    {
+                        continue;
+                    }
+
+                    if (TryCheckOrderSatisfiable(behavior, candidate, out var satDetail))
+                    {
+                        _cachedSatisfiableOrder = candidate;
+                        _cachedSatisfiableDetail = satDetail;
+                        break;
+                    }
+
+                    _cachedSatisfiableDetail = satDetail ?? _cachedSatisfiableDetail;
+                }
+            }
+            catch (Exception ex)
+            {
+                _cachedSatisfiableDetail = ex.Message;
+            }
+
+            detail = _cachedSatisfiableDetail;
+            return _cachedSatisfiableOrder;
+        }
+
+        private static List<OrderRef> EnumerateDaggerOrderCandidates(CraftingCampaignBehavior behavior)
+        {
+            var candidates = new List<OrderRef>();
+            var questOrder = GetQuestCurrentOrder();
+            if (questOrder != null)
+            {
+                var owner = questOrder.OrderOwner;
+                var town = owner?.CurrentSettlement?.Town;
+                if (town != null)
+                {
+                    candidates.Add(new OrderRef
+                    {
+                        Town = town,
+                        Order = questOrder,
+                        IsCustom = true,
+                        TemplateId = ReadTemplateId(questOrder),
+                        OwnerName = SafeHeroName(owner),
+                        OwnerOccupation = SafeOccupation(owner),
+                        TownName = SafeSettlementName(town.Settlement)
+                    });
+                }
+            }
+
+            var all = EnumerateOrders(behavior, out _);
+            foreach (var entry in all
+                .Where(e => string.Equals(e.TemplateId, DaggerTemplateId, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(e => e.IsCustom)
+                .ThenBy(e => e.TownName, StringComparer.OrdinalIgnoreCase))
+            {
+                if (questOrder != null && ReferenceEquals(entry.Order, questOrder))
+                {
+                    continue;
+                }
+
+                candidates.Add(entry);
+            }
+
+            return candidates;
+        }
+
+        private static bool AnyDaggerOrderSatisfiable(CraftingCampaignBehavior behavior, out string detail)
+        {
+            detail = null;
+            var target = GetSatisfiableDaggerTarget(out detail);
+            return target != null;
+        }
+
+        /// <summary>
+        /// Loop hook: complete a satisfiable dagger crafting order in code when the party is in
+        /// the order town. The blacksmithing loop calls this during Decide, so order completion
+        /// is part of the coded town-to-town lifecycle instead of a separate agentic
+        /// "complete-order" step between loop cycles.
+        /// </summary>
+        public static bool TryRunLoopOrderCompletion(string source, out string detail)
+        {
+            detail = null;
+            try
+            {
+                if (Campaign.Current == null || MobileParty.MainParty == null || GameSessionState.IsMissionActiveForTrace())
+                {
+                    return false;
+                }
+
+                var behavior = Campaign.Current.GetCampaignBehavior<CraftingCampaignBehavior>();
+                if (behavior == null)
+                {
+                    return false;
+                }
+
+                var target = GetSatisfiableDaggerTarget(out var findDetail);
+                if (target == null)
+                {
+                    detail = findDetail ?? "no satisfiable dagger order";
+                    return false;
+                }
+
+                var party = MobileParty.MainParty;
+                if (party.CurrentSettlement == null || party.CurrentSettlement != target.Town.Settlement)
+                {
+                    detail = "order town is " + SafeSettlementName(target.Town.Settlement);
+                    return false;
+                }
+
+                var now = DateTime.UtcNow;
+                if ((now - _lastLoopOrderTryUtc).TotalMilliseconds < 5000)
+                {
+                    return false;
+                }
+
+                _lastLoopOrderTryUtc = now;
+                if (!TryCheckOrderSatisfiable(behavior, target, out var satDetail))
+                {
+                    detail = satDetail ?? "order not satisfiable yet";
+                    return false;
+                }
+
+                var orderSource = source ?? "RunBlacksmithingLoopNow";
+                if (!TryCraftAndDeliver(target, behavior, orderSource, out var deliverDetail))
+                {
+                    detail = deliverDetail ?? "order completion failed";
+                    return false;
+                }
+
+                _pending = false;
+                WriteReport("loop-complete", orderSource, null, deliverDetail);
+                detail = "completed dagger order in " + SafeSettlementName(target.Town.Settlement) + ": " + (deliverDetail ?? "delivered");
+                DebugLogger.Test("[TBG ORDER] loop completion: " + detail, showInGame: false);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                detail = ex.Message;
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Loop hook: the friendly town of a satisfiable dagger order, so the loop can travel to
+        /// the order town and complete the order in code.
+        /// </summary>
+        public static Settlement GetLoopOrderTown(out string detail)
+        {
+            detail = null;
+            try
+            {
+                if (Campaign.Current == null || MobileParty.MainParty == null || GameSessionState.IsMissionActiveForTrace())
+                {
+                    return null;
+                }
+
+                var behavior = Campaign.Current.GetCampaignBehavior<CraftingCampaignBehavior>();
+                if (behavior == null)
+                {
+                    return null;
+                }
+
+                var target = GetSatisfiableDaggerTarget(out detail);
+                var settlement = target?.Town?.Settlement;
+                if (settlement == null || !settlement.IsTown || HostileSettlementGuard.IsHostileToPlayer(settlement))
+                {
+                    return null;
+                }
+
+                if (TownTargetGuard.IsBesieged(settlement))
+                {
+                    return null;
+                }
+
+                detail = _cachedSatisfiableDetail ?? ("satisfiable dagger order in " + SafeSettlementName(settlement));
+                return settlement;
+            }
+            catch (Exception ex)
+            {
+                detail = ex.Message;
+                return null;
             }
         }
 
@@ -429,11 +700,16 @@ namespace BlacksmithGuild.Forge
 
         private static CraftingTemplate FindDaggerTemplate()
         {
+            return FindTemplateById(DaggerTemplateId);
+        }
+
+        private static CraftingTemplate FindTemplateById(string templateId)
+        {
             try
             {
                 foreach (var template in CraftingTemplate.All)
                 {
-                    if (template != null && string.Equals(template.StringId, DaggerTemplateId, StringComparison.OrdinalIgnoreCase))
+                    if (template != null && string.Equals(template.StringId, templateId, StringComparison.OrdinalIgnoreCase))
                     {
                         return template;
                     }
@@ -446,6 +722,36 @@ namespace BlacksmithGuild.Forge
             return null;
         }
 
+        /// <summary>
+        /// Research target: the preferred template (the active order's template, otherwise
+        /// Dagger) while it still has locked parts, then the next weapon type in
+        /// ResearchTemplateOrder with locked parts. After every dagger part is unlocked the
+        /// research moves on to the next weapon type and its parts.
+        /// </summary>
+        private static CraftingTemplate FindResearchTemplate(CraftingCampaignBehavior behavior, CraftingTemplate preferred)
+        {
+            if (behavior == null)
+            {
+                return null;
+            }
+
+            if (preferred != null && CountLockedPieces(behavior, preferred) > 0)
+            {
+                return preferred;
+            }
+
+            foreach (var templateId in ResearchTemplateOrder)
+            {
+                var template = FindTemplateById(templateId);
+                if (template != null && CountLockedPieces(behavior, template) > 0)
+                {
+                    return template;
+                }
+            }
+
+            return null;
+        }
+
         private static bool RunResearchBatch(CraftingCampaignBehavior behavior, CraftingTemplate template, int maxActions, out string detail)
         {
             _researchRuns++;
@@ -453,7 +759,8 @@ namespace BlacksmithGuild.Forge
             var actions = 0;
             while (actions < maxActions)
             {
-                if (TryCheckOrderSatisfiable(behavior, out var satDetail))
+                var satTarget = GetSatisfiableDaggerTarget(out _);
+                if (satTarget != null && TryCheckOrderSatisfiable(behavior, satTarget, out var satDetail))
                 {
                     notes.Add(satDetail);
                     break;
@@ -485,19 +792,19 @@ namespace BlacksmithGuild.Forge
                 break;
             }
 
-            detail = "actions=" + actions + "; crafted=" + _researchCrafted + "; smelted=" + _researchSmelted +
+            detail = "template=" + (_researchTemplateId ?? template.StringId) +
+                "; actions=" + actions + "; crafted=" + _researchCrafted + "; smelted=" + _researchSmelted +
                 "; unlocked=[" + string.Join(",", ResearchUnlocked.Distinct()) + "]" +
                 "; satisfiable=" + _researchSatisfiable + "; " + string.Join(" | ", notes);
             return actions > 0;
         }
 
-        private static bool TryCheckOrderSatisfiable(CraftingCampaignBehavior behavior, out string detail)
+        private static bool TryCheckOrderSatisfiable(CraftingCampaignBehavior behavior, OrderRef target, out string detail)
         {
             detail = null;
             try
             {
-                var quest = FindDaggerQuest();
-                var order = quest?.CurrentOrder;
+                var order = target?.Order;
                 if (order == null)
                 {
                     return false;
@@ -514,11 +821,13 @@ namespace BlacksmithGuild.Forge
                 var choice = FindBestDesign(order, template, behavior, probeHero, out _);
                 if (choice == null || choice.Eval == null || !choice.Eval.Ok)
                 {
+                    detail = "no unlocked design satisfies the order yet (template=" + (template.StringId ?? "?") + ")";
                     return false;
                 }
 
                 _researchSatisfiable = true;
-                detail = "unlocked dagger parts now satisfy the order (margin=" +
+                detail = "unlocked " + (template.StringId ?? "weapon") + " parts now satisfy the order for " +
+                    (target.OwnerName ?? "client") + " in " + (target.TownName ?? "town") + " (margin=" +
                     choice.Eval.Margin.ToString("0.##", CultureInfo.InvariantCulture) +
                     "; pieces=" + string.Join("/", choice.PieceIds) + "; scales=" + string.Join("/", choice.Scales) + ")";
                 return true;
@@ -978,6 +1287,24 @@ namespace BlacksmithGuild.Forge
         {
             detail = null;
             var all = EnumerateOrders(behavior, out detail);
+            // Hostile towns (faction at war with the player) have no town options; skip their
+            // orders so travel and crafting never target a town the party cannot enter.
+            var hostileSkipped = 0;
+            all = all.Where(e =>
+            {
+                var hostile = HostileSettlementGuard.IsHostileToPlayer(e.Town?.Settlement);
+                if (hostile)
+                {
+                    hostileSkipped++;
+                }
+
+                return !hostile;
+            }).ToList();
+            if (hostileSkipped > 0)
+            {
+                DebugLogger.Test("[TBG ORDER] skipped " + hostileSkipped + " dagger order(s) in hostile towns (faction at war with the player)", showInGame: false);
+            }
+
             var questOrder = GetQuestCurrentOrder();
             if (questOrder != null)
             {
@@ -989,10 +1316,11 @@ namespace BlacksmithGuild.Forge
                     }
                 }
 
-                // The quest holds the order but the dictionary did not contain it; still use it.
+                // The quest holds the order but the dictionary did not contain it; still use it
+                // unless its town is hostile.
                 var owner = questOrder.OrderOwner;
                 var town = owner?.CurrentSettlement?.Town;
-                if (town != null)
+                if (town != null && !HostileSettlementGuard.IsHostileToPlayer(town.Settlement))
                 {
                     return new OrderRef
                     {
@@ -1185,6 +1513,12 @@ namespace BlacksmithGuild.Forge
                 return false;
             }
 
+            if (HostileSettlementGuard.IsHostileToPlayer(settlement))
+            {
+                detail = "order town " + SafeSettlementName(settlement) + " is hostile (faction at war with you); no town options there";
+                return false;
+            }
+
             var party = MobileParty.MainParty;
             if (party == null)
             {
@@ -1212,6 +1546,10 @@ namespace BlacksmithGuild.Forge
 
             if (teleported)
             {
+                // The teleport moved the party out of band. Drop any tracked route (for example
+                // one to this same town that survived a save load) so the pending-travel tick
+                // issues the gate route instead of skipping it as already active.
+                AutoTravelService.ClearStaleRouteAfterTeleport(CompleteDaggerOrderCommand);
                 detail = "teleport to " + SafeSettlementName(settlement) + ": " + (teleportDetail ?? "ok");
                 DebugLogger.Test("[TBG ORDER] travel teleport: " + detail, showInGame: false);
                 return true;
@@ -2060,6 +2398,7 @@ namespace BlacksmithGuild.Forge
 
                 sb.AppendLine("  ],");
                 sb.AppendLine("  \"research\": {");
+                sb.AppendLine("    \"template\": " + J(_researchTemplateId) + ",");
                 sb.AppendLine("    \"runs\": " + _researchRuns + ",");
                 sb.AppendLine("    \"crafted\": " + _researchCrafted + ",");
                 sb.AppendLine("    \"smelted\": " + _researchSmelted + ",");

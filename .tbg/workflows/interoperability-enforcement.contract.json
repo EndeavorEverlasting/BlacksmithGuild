@@ -23,7 +23,7 @@
   "freshSaveCloseCoalescence": {
     "schema": "tbg.fresh-save-close-coalescence/v1",
     "incident": "2026-12-29 ForgeReload accepted a reload-save artifact that was not written for the current close request and closed the game while the operator was playing a tournament and trading at Lycaron; the reload lost that play.",
-    "rule": "SAVE_VERIFIED_CLOSE is one coalesced decision: gate allowed (SAVE_VERIFIED_CLOSE, entry ForgeReload.cmd), operator idle >= 3000 ms, safe game screen, and a fresh save written for THIS close request (fresh operator save, or the mod auto-save PrepareReloadCloseNow whose artifact requestedUtc matches this request and whose save file on disk matches bytes, write time at or after request start, and sha256). Every condition is re-checked at close time. A stale save, a stale reload-save artifact, or a fallback to the newest save on disk never proves the close: the lifecycle holds and leaves the game running.",
+    "rule": "SAVE_VERIFIED_CLOSE is one coalesced decision: gate allowed (SAVE_VERIFIED_CLOSE, entry ForgeReload.cmd), operator idle >= 3000 ms, safe game screen, and a fresh operator save written for THIS close request (never TBG_AI_AUTHORED_*; the mod never auto-saves for the close) whose bytes, write time and sha256 stay unchanged through the final re-check. A stale status file is unknown, never a safe screen. Every condition is re-checked at close time. A stale save, a stale reload-save artifact, or a fallback to the newest save on disk never proves the close: the lifecycle holds and leaves the game running.",
     "freshSaveRequired": true,
     "staleSaveFallbackAllowed": false,
     "staleArtifactReuseAllowed": false,
@@ -32,8 +32,86 @@
     "saveSha256MustMatch": true,
     "conditionRecheckAtClose": true,
     "evidenceLibrary": "scripts/tbg/TbgReloadSaveEvidence.ps1",
-    "enforcedBy": ["scripts/forge-reload.ps1", "scripts/tbg/TbgReloadSaveEvidence.ps1", "scripts/tbg/Test-TbgInteropEnforcement.ps1"],
+    "enforcedBy": [
+      "scripts/forge-reload.ps1",
+      "scripts/tbg/TbgReloadSaveEvidence.ps1",
+      "scripts/tbg/Test-TbgInteropEnforcement.ps1"
+    ],
     "repoWideRule": "No lifecycle, script, workflow, mod command, or agent may close, quit, or kill Bannerlord outside the registered ForgeReload.cmd save-verified close path; lifecycle entry points route every game-session effect through Invoke-InteropGate.cmd; any other close primitive is a contract violation caught by the enforcement test."
+  },
+  "focusPriority": {
+    "schema": "tbg.focus-priority/v1",
+    "correctedUtc": "2026-12-31",
+    "correction": "An earlier AI-written rule was too rigid: it required 3000 ms of real operator input idle for save, close, reload, restart and force stop even when the operator was active on another screen. Operator input on the other screen must not interrupt the lifecycle on Bannerlord's screen.",
+    "operatorFirst": true,
+    "otherScreenInputInterruptsScreen2Lifecycle": false,
+    "focusFightOnlyWhenBannerlordForeground": true,
+    "automationNeverTakesOperatorFocus": true,
+    "idleGateAppliesWhen": [
+      "gameWindowFocused=true (operator is in the game)",
+      "focus unknown (probe cannot tell)"
+    ],
+    "unfocusedContinuityCoversPrimitives": [
+      "SAVE_VERIFIED_CLOSE",
+      "AUTOMATION_SAVE_CLEAN_CLOSE",
+      "RELOAD_MODS",
+      "RESTART_GAME",
+      "FORGE_STOP_FORCE",
+      "BLACKSMITHING_LOOP"
+    ],
+    "desktopInputStillNeedsForegroundBannerlordAndIdle": true,
+    "enforcedBy": [
+      "scripts/tbg/TbgInterop.ps1#Get-TbgInteropGateDecision -LiveProbe",
+      "scripts/tbg/TbgBannerlordDisplay.ps1",
+      "src/BlacksmithGuild/DevTools/DisplayCoexistenceService.cs",
+      "docs/conventions/interoperability-enforcement.md#3.6",
+      "scripts/tbg/Test-TbgInteropEnforcement.ps1"
+    ],
+    "rule": "The operator may click, type, and dictate on the other screen without interrupting what happens on Bannerlord's screen (screen 2). Focus is an issue only when parties fight for it; then the operator always wins. Automation never takes focus from the operator's active app or leaves Bannerlord in front of it. The 3000 ms real-idle gate applies only while Bannerlord is the foreground window or focus is unknown."
+  },
+  "leftmostDisplayCoexistence": {
+    "schema": "tbg.leftmost-display-coexistence/v1",
+    "incident": "2026-12-31 live blacksmithing certification ran while the operator played The Sims 4 on the right (primary) display; after ForgeReload closed and relaunched the game, the Bannerlord window stayed on the right display and took the foreground from the user's game.",
+    "rule": "On a multi-display computer the Bannerlord window lives on the leftmost display while the other display belongs to the operator (another game such as The Sims 4, a browser, a team meeting). This is repository governance across all lifecycles. Placement uses SWP_NOZORDER|SWP_NOACTIVATE and never activates the game when it is unfocused, never closes, kills, or relaunches the game, is a no-op on a single display, and needs no idle gate; when a placement finds the game in the foreground, the operator's window on another display gets focus back.",
+    "appliesAcrossAllLifecycles": true,
+    "helper": "scripts/tbg/TbgBannerlordDisplay.ps1",
+    "placementEntry": "scripts/tbg/Ensure-TbgBannerlordLeftmostScreen.ps1",
+    "launchLifecycles": [
+      "scripts/launcher-frozen-context-nav.ps1",
+      "scripts/forge-reload.ps1",
+      "scripts/run-character-build-attach.ps1"
+    ],
+    "modService": "src/BlacksmithGuild/DevTools/DisplayCoexistenceService.cs",
+    "modLifecycles": [
+      "OnModuleLoad",
+      "every named lifecycle hook through FocusContinuityService.OnLifecycle",
+      "every application tick"
+    ],
+    "reportFile": "BlacksmithGuild_DisplayCoexistence.json",
+    "statusBlock": "displayCoexistence",
+    "liveProbeFields": [
+      "leftmostDisplayRequired",
+      "gameWindowOnLeftmostDisplay"
+    ],
+    "windowProcessAllowlist": [
+      "Bannerlord",
+      "TaleWorlds.MountAndBlade.Launcher",
+      "TaleWorlds.MountAndBlade",
+      "MountAndBlade"
+    ],
+    "windowTitleMatch": "Singleplayer PID",
+    "activatesUnfocusedGame": false,
+    "closesOrRelaunchesGame": false,
+    "singleDisplayNoOp": true,
+    "enforcedBy": [
+      "scripts/tbg/TbgBannerlordDisplay.ps1",
+      "scripts/tbg/Ensure-TbgBannerlordLeftmostScreen.ps1",
+      "scripts/launcher-frozen-context-nav.ps1",
+      "scripts/forge-reload.ps1",
+      "scripts/run-character-build-attach.ps1",
+      "src/BlacksmithGuild/DevTools/DisplayCoexistenceService.cs",
+      "scripts/tbg/Test-TbgInteropEnforcement.ps1"
+    ]
   },
   "purpose": "Enforce the MoonWake interoperability standard across every TBG lifecycle: operator-first cooperative idle arbitration, host-effect boundary, per-primitive window admission, hard-denied close/destructive primitives, parent-objective continuity, closeout refusal, the RGL console overlay ban (internal transport only, started from the TBG console, closed after every command), and gameplay-state/UI-affordance admission (yield for battles, dialogue, trade, crafting, inventory; activate only a visible enabled control from the current screen; never click a disabled/grayed item; never select an NPC dialogue option). One deterministic gate decides; no lifecycle invents its own rule.",
   "consoleOverlayPolicy": {
@@ -50,12 +128,35 @@
     "rglOverlayMustCloseAfterEveryCommand": true,
     "rglOverlayCloseIncludesErrors": true,
     "noKeepOpenOrPinOption": true,
-    "mustStartFrom": ["TBG_CONSOLE", "TBG_HOME", "TBG_WRAPPER"],
-    "userFacingReceiptSurfaces": ["TBG_CONSOLE", "IN_GAME_FEED"],
-    "forbiddenReceiptSurfaces": ["RGL_OVERLAY"],
+    "mustStartFrom": [
+      "TBG_CONSOLE",
+      "TBG_HOME",
+      "TBG_WRAPPER"
+    ],
+    "userFacingReceiptSurfaces": [
+      "TBG_CONSOLE",
+      "IN_GAME_FEED"
+    ],
+    "forbiddenReceiptSurfaces": [
+      "RGL_OVERLAY"
+    ],
     "primitive": "RGL_CONSOLE_TRANSPORT",
-    "holds": ["HOLD_RGL_CONSOLE_NOT_TBG_ROUTED", "HOLD_RGL_OVERLAY_LEFT_OPEN", "HOLD_RGL_OVERLAY_NOT_USER_FACING"],
-    "transportFiles": ["scripts/tbg/TbgNativeConsole.cs", "scripts/tbg/TbgNativeConsoleTransport.ps1", "src/BlacksmithGuild/DevTools/NativeConsoleTransportService.cs", "src/BlacksmithGuild/DevTools/DevCommandFileInbox.cs", "scripts/tbg/Invoke-TbgHeroPoints.ps1", "scripts/tbg/Invoke-TbgTrainer.ps1", "scripts/tbg/TbgHome.html", "scripts/tbg/Start-TbgHome.ps1", "scripts/tbg/TbgHomeStore.ps1"],
+    "holds": [
+      "HOLD_RGL_CONSOLE_NOT_TBG_ROUTED",
+      "HOLD_RGL_OVERLAY_LEFT_OPEN",
+      "HOLD_RGL_OVERLAY_NOT_USER_FACING"
+    ],
+    "transportFiles": [
+      "scripts/tbg/TbgNativeConsole.cs",
+      "scripts/tbg/TbgNativeConsoleTransport.ps1",
+      "src/BlacksmithGuild/DevTools/NativeConsoleTransportService.cs",
+      "src/BlacksmithGuild/DevTools/DevCommandFileInbox.cs",
+      "scripts/tbg/Invoke-TbgHeroPoints.ps1",
+      "scripts/tbg/Invoke-TbgTrainer.ps1",
+      "scripts/tbg/TbgHome.html",
+      "scripts/tbg/Start-TbgHome.ps1",
+      "scripts/tbg/TbgHomeStore.ps1"
+    ],
     "rule": "The RGL Command line console is an internal transport only and is hidden by default. Default TBG native commands run through the hidden mod-side backend (RunNativeConsoleCommands), which calls Bannerlord's command dispatcher directly without opening or focusing RGL. Only an explicit -ShowConsole opt-in may force the visible RGL console for one bounded transaction, and it closes completely in the same transaction (including errors). User-facing receipts render on the TBG console or in-game message feed; an RGL overlay must never remain over the game screen."
   },
   "liveGameContextPolicy": {
@@ -64,32 +165,112 @@
     "requiredForDesktopEffects": true,
     "requiredForRglTransport": false,
     "activitySource": "scripts/tbg/TbgSessionGuard.ps1#Get-TbgLiveGameActivityFromStatus reads the fresh BlacksmithGuild_Status.json stateMachine and session fields",
-    "safeActivities": ["LAUNCHER", "LAUNCHER_DIALOG", "MAIN_MENU", "CHARACTER_CREATION", "CAMPAIGN_MAP", "PAUSE_MENU", "SETTLEMENT_MENU", "SAVE_DIALOG", "EXIT_CONFIRMATION", "IN_GAME_NOTICE"],
+    "safeActivities": [
+      "LAUNCHER",
+      "LAUNCHER_DIALOG",
+      "MAIN_MENU",
+      "CHARACTER_CREATION",
+      "CAMPAIGN_MAP",
+      "PAUSE_MENU",
+      "SETTLEMENT_MENU",
+      "SAVE_DIALOG",
+      "EXIT_CONFIRMATION",
+      "IN_GAME_NOTICE"
+    ],
     "lifecycleSafeActivities": {
-      "launcher-dialogs": ["LAUNCHER_DIALOG", "LAUNCHER", "MAIN_MENU"],
-      "main-menu-new-campaign": ["MAIN_MENU"],
-      "character-creation": ["CHARACTER_CREATION"],
-      "campaign-map": ["CAMPAIGN_MAP", "PAUSE_MENU", "SETTLEMENT_MENU"],
-      "menus-dialogs": ["SAVE_DIALOG", "EXIT_CONFIRMATION", "IN_GAME_NOTICE", "PAUSE_MENU", "SETTLEMENT_MENU"]
+      "launcher-dialogs": [
+        "LAUNCHER_DIALOG",
+        "LAUNCHER",
+        "MAIN_MENU"
+      ],
+      "main-menu-new-campaign": [
+        "MAIN_MENU"
+      ],
+      "character-creation": [
+        "CHARACTER_CREATION"
+      ],
+      "campaign-map": [
+        "CAMPAIGN_MAP",
+        "PAUSE_MENU",
+        "SETTLEMENT_MENU"
+      ],
+      "menus-dialogs": [
+        "SAVE_DIALOG",
+        "EXIT_CONFIRMATION",
+        "IN_GAME_NOTICE",
+        "PAUSE_MENU",
+        "SETTLEMENT_MENU"
+      ]
     },
-    "operatorInProgressActivities": ["MISSION", "BATTLE", "TRADE", "CRAFTING", "INVENTORY"],
-    "dialogueActivities": ["DIALOGUE", "CONVERSATION"],
-    "inProgressFlags": ["missionActive", "battleActive", "tradeActive", "craftingActive", "inventoryActive", "operatorInProgress"],
-    "dialogueFlags": ["conversationActive", "dialogueActive"],
+    "operatorInProgressActivities": [
+      "MISSION",
+      "BATTLE",
+      "TRADE",
+      "CRAFTING",
+      "INVENTORY"
+    ],
+    "dialogueActivities": [
+      "DIALOGUE",
+      "CONVERSATION"
+    ],
+    "inProgressFlags": [
+      "missionActive",
+      "battleActive",
+      "tradeActive",
+      "craftingActive",
+      "inventoryActive",
+      "operatorInProgress"
+    ],
+    "dialogueFlags": [
+      "conversationActive",
+      "dialogueActive"
+    ],
     "yieldStates": {
       "inProgress": "YIELD_OPERATOR_IN_PROGRESS",
       "dialogue": "YIELD_OPERATOR_DIALOGUE_ACTIVE"
     },
-    "holdStates": ["HOLD_GAME_CONTEXT_REQUIRED", "HOLD_GAME_CONTEXT_UNKNOWN"],
+    "holdStates": [
+      "HOLD_GAME_CONTEXT_REQUIRED",
+      "HOLD_GAME_CONTEXT_UNKNOWN"
+    ],
     "rule": "Every desktop effect must carry a gameContext read from the current game status. If a battle/mission, conversation/dialogue, town dialogue, trade, crafting, inventory, or any operator-owned in-progress screen is active, automation yields and sends no input until the operator finishes and the game returns to a safe surface. In a battle or mission, let the operator finish the battle first; then re-observe idle, save state and a safe surface before any effect. Missing or unknown gameContext holds; it never defaults to safe. Agents never select NPC dialogue options on the operator's behalf."
   },
   "uiAffordancePolicy": {
     "schema": "tbg.ui-affordance-policy/v1",
-    "requiredForDesktopEffectPrimitives": ["CLICK", "DOUBLE_CLICK", "RIGHT_CLICK", "KEY", "HOTKEY", "TYPE", "PASTE", "MOVE", "SCROLL", "DRAG", "SEND_KEYS"],
-    "requiredFields": ["controlName", "controlState", "actionKind", "observedFromCurrentScreen"],
+    "requiredForDesktopEffectPrimitives": [
+      "CLICK",
+      "DOUBLE_CLICK",
+      "RIGHT_CLICK",
+      "KEY",
+      "HOTKEY",
+      "TYPE",
+      "PASTE",
+      "MOVE",
+      "SCROLL",
+      "DRAG",
+      "SEND_KEYS"
+    ],
+    "requiredFields": [
+      "controlName",
+      "controlState",
+      "actionKind",
+      "observedFromCurrentScreen"
+    ],
     "enabledState": "enabled",
-    "disabledStates": ["disabled", "grayed", "grayed_out", "inactive", "blocked", "not_available"],
-    "dialogueActionKinds": ["DIALOGUE_OPTION", "NPC_DIALOGUE_OPTION", "DIALOGUE_CHOICE", "CONVERSATION_OPTION"],
+    "disabledStates": [
+      "disabled",
+      "grayed",
+      "grayed_out",
+      "inactive",
+      "blocked",
+      "not_available"
+    ],
+    "dialogueActionKinds": [
+      "DIALOGUE_OPTION",
+      "NPC_DIALOGUE_OPTION",
+      "DIALOGUE_CHOICE",
+      "CONVERSATION_OPTION"
+    ],
     "holdStates": {
       "missingOrUnobserved": "HOLD_UI_AFFORDANCE_REQUIRED",
       "disabled": "HOLD_UI_CONTROL_DISABLED",
@@ -97,7 +278,11 @@
       "dialogueOption": "HOLD_OPERATOR_DIALOGUE_ACTION_DENIED"
     },
     "allowedState": "UI_AFFORDANCE_BOUND",
-    "namedVisibleAffordances": ["town menu Leave item", "bottom-left ellipsis menu button", "enabled Save button in the Save dialog"],
+    "namedVisibleAffordances": [
+      "town menu Leave item",
+      "bottom-left ellipsis menu button",
+      "enabled Save button in the Save dialog"
+    ],
     "rule": "Before every activation, read the current screen and bind one named, visible control with its state. Activate only a control explicitly observed as enabled. A disabled or grayed-out item is never actionable: never click it, never retry it with Escape or another key. Prefer a named visible affordance over a blind key sequence; to leave a town menu use Leave, and to reach the game menu use the visible bottom-left ellipsis button. Agent input never selects an NPC dialogue or conversation option. Missing, unobserved, disabled, or unknown controls hold."
   },
   "upstreamStandard": {
@@ -105,35 +290,122 @@
     "commit": "5996f21deda2fd9c0e1d885858b44d046c4e1049",
     "readOnly": true,
     "contracts": [
-      { "upstreamPath": "harness/contracts/operator-idle-interop.v1.json", "upstreamSchema": "moonwake.operator-idle-interop/v1", "localContract": ".tbg/workflows/operator-idle-interop.contract.json", "localSchema": "tbg.operator-idle-interop/v1" },
-      { "upstreamPath": "harness/contracts/host-effect-boundary.v1.json", "upstreamSchema": "moonwake.host-effect-boundary/v1", "localContract": ".tbg/workflows/host-effect-boundary.contract.json", "localSchema": "tbg.host-effect-boundary/v1" },
-      { "upstreamPath": "harness/contracts/desktop-window-admission.v1.json", "upstreamSchema": "moonwake.desktop-window-admission-contract/v1", "localContract": ".tbg/workflows/desktop-window-admission.contract.json", "localSchema": "tbg.desktop-window-admission.contract/v1" },
-      { "upstreamPath": "harness/contracts/parent-objective-continuity.v1.json", "upstreamSchema": "moonwake.parent-objective-continuity/v1", "localContract": ".tbg/workflows/parent-objective-continuity.contract.json", "localSchema": "tbg.parent-objective-continuity/v1" },
-      { "upstreamPath": "harness/contracts/harness-surface-registry.v1.json", "upstreamSchema": "moonwake.harness-surface-registry/v1", "localBinding": "identityAndSurfaces", "rule": "unknown capability holds; never inferred from another surface or provider" },
-      { "upstreamPath": "harness/contracts/harness-environment-identity.v1.json", "upstreamSchema": "moonwake.harness-environment-identity/v1", "localBinding": "identityAndSurfaces", "rule": "a title, tab, screenshot or window location is never identity" },
-      { "upstreamPath": "harness/contracts/computer-use-affordance.v1.json", "upstreamSchema": "moonwake.computer-use-affordance/v1", "localBinding": "ontology" }
+      {
+        "upstreamPath": "harness/contracts/operator-idle-interop.v1.json",
+        "upstreamSchema": "moonwake.operator-idle-interop/v1",
+        "localContract": ".tbg/workflows/operator-idle-interop.contract.json",
+        "localSchema": "tbg.operator-idle-interop/v1"
+      },
+      {
+        "upstreamPath": "harness/contracts/host-effect-boundary.v1.json",
+        "upstreamSchema": "moonwake.host-effect-boundary/v1",
+        "localContract": ".tbg/workflows/host-effect-boundary.contract.json",
+        "localSchema": "tbg.host-effect-boundary/v1"
+      },
+      {
+        "upstreamPath": "harness/contracts/desktop-window-admission.v1.json",
+        "upstreamSchema": "moonwake.desktop-window-admission-contract/v1",
+        "localContract": ".tbg/workflows/desktop-window-admission.contract.json",
+        "localSchema": "tbg.desktop-window-admission.contract/v1"
+      },
+      {
+        "upstreamPath": "harness/contracts/parent-objective-continuity.v1.json",
+        "upstreamSchema": "moonwake.parent-objective-continuity/v1",
+        "localContract": ".tbg/workflows/parent-objective-continuity.contract.json",
+        "localSchema": "tbg.parent-objective-continuity/v1"
+      },
+      {
+        "upstreamPath": "harness/contracts/harness-surface-registry.v1.json",
+        "upstreamSchema": "moonwake.harness-surface-registry/v1",
+        "localBinding": "identityAndSurfaces",
+        "rule": "unknown capability holds; never inferred from another surface or provider"
+      },
+      {
+        "upstreamPath": "harness/contracts/harness-environment-identity.v1.json",
+        "upstreamSchema": "moonwake.harness-environment-identity/v1",
+        "localBinding": "identityAndSurfaces",
+        "rule": "a title, tab, screenshot or window location is never identity"
+      },
+      {
+        "upstreamPath": "harness/contracts/computer-use-affordance.v1.json",
+        "upstreamSchema": "moonwake.computer-use-affordance/v1",
+        "localBinding": "ontology"
+      }
     ],
     "ontology": {
       "canonical": "harness/contracts/moonwake-ontology.v1.json",
-      "layers": ["work", "context", "evidence", "host-effects"],
+      "layers": [
+        "work",
+        "context",
+        "evidence",
+        "host-effects"
+      ],
       "terms": [
-        { "id": "desktop-idle-signal", "layer": "host-effects", "meaning": "scoped input age and epoch in the active desktop session; presence evidence only, never authority" },
-        { "id": "desktop-action-admission", "layer": "host-effects", "meaning": "per-action decision using operator state, exclusive shared lock, fresh presence and target readback" },
-        { "id": "host-effect-observation", "layer": "host-effects", "meaning": "evidence of an admission, refusal or applied effect tied to the exact target, adapter and outcome" },
-        { "id": "parent-objective", "layer": "context", "meaning": "authorized work outcome; never replaced by a tool milestone" },
-        { "id": "work-lane", "layer": "work", "meaning": "independent item with separate decision and execution state" },
-        { "id": "unknown-effect", "layer": "evidence", "meaning": "an effect may have occurred; fresh same-target readback first, never blind retry" },
-        { "id": "recovery-avenue", "layer": "work", "meaning": "bounded path to the existing parent objective" },
-        { "id": "proof-boundary", "layer": "evidence", "meaning": "source, local artifact, provider readback and live observation stay separate" }
+        {
+          "id": "desktop-idle-signal",
+          "layer": "host-effects",
+          "meaning": "scoped input age and epoch in the active desktop session; presence evidence only, never authority"
+        },
+        {
+          "id": "desktop-action-admission",
+          "layer": "host-effects",
+          "meaning": "per-action decision using operator state, exclusive shared lock, fresh presence and target readback"
+        },
+        {
+          "id": "host-effect-observation",
+          "layer": "host-effects",
+          "meaning": "evidence of an admission, refusal or applied effect tied to the exact target, adapter and outcome"
+        },
+        {
+          "id": "parent-objective",
+          "layer": "context",
+          "meaning": "authorized work outcome; never replaced by a tool milestone"
+        },
+        {
+          "id": "work-lane",
+          "layer": "work",
+          "meaning": "independent item with separate decision and execution state"
+        },
+        {
+          "id": "unknown-effect",
+          "layer": "evidence",
+          "meaning": "an effect may have occurred; fresh same-target readback first, never blind retry"
+        },
+        {
+          "id": "recovery-avenue",
+          "layer": "work",
+          "meaning": "bounded path to the existing parent objective"
+        },
+        {
+          "id": "proof-boundary",
+          "layer": "evidence",
+          "meaning": "source, local artifact, provider readback and live observation stay separate"
+        }
       ]
     },
     "rule": "Binding an upstream contract never fuses its authority into TBG or the gate. MoonWake stays read-only upstream."
   },
   "interopContracts": [
-    { "id": "operator-idle-interop", "path": ".tbg/workflows/operator-idle-interop.contract.json", "schema": "tbg.operator-idle-interop/v1" },
-    { "id": "host-effect-boundary", "path": ".tbg/workflows/host-effect-boundary.contract.json", "schema": "tbg.host-effect-boundary/v1" },
-    { "id": "desktop-window-admission", "path": ".tbg/workflows/desktop-window-admission.contract.json", "schema": "tbg.desktop-window-admission.contract/v1" },
-    { "id": "parent-objective-continuity", "path": ".tbg/workflows/parent-objective-continuity.contract.json", "schema": "tbg.parent-objective-continuity/v1" }
+    {
+      "id": "operator-idle-interop",
+      "path": ".tbg/workflows/operator-idle-interop.contract.json",
+      "schema": "tbg.operator-idle-interop/v1"
+    },
+    {
+      "id": "host-effect-boundary",
+      "path": ".tbg/workflows/host-effect-boundary.contract.json",
+      "schema": "tbg.host-effect-boundary/v1"
+    },
+    {
+      "id": "desktop-window-admission",
+      "path": ".tbg/workflows/desktop-window-admission.contract.json",
+      "schema": "tbg.desktop-window-admission.contract/v1"
+    },
+    {
+      "id": "parent-objective-continuity",
+      "path": ".tbg/workflows/parent-objective-continuity.contract.json",
+      "schema": "tbg.parent-objective-continuity/v1"
+    }
   ],
   "identityAndSurfaces": {
     "rule": "Every gate request names its lifecycle and, for desktop effects, an allowlisted foreground process plus matching PID/HWND. A window title, screenshot or remembered tab is never identity.",
@@ -141,39 +413,334 @@
     "providerEffectAuthority": "NONE"
   },
   "lifecycleEnforcement": [
-    { "id": "launcher-start", "kind": "host-entry", "ownerDoc": "docs/conventions/execution-entry-points.md", "requiredInterop": ["host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"], "allowedPrimitives": ["LAUNCH_GAME", "OBSERVE", "READ_ONLY", "VALIDATE"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
-    { "id": "launcher-dialogs", "kind": "desktop", "ownerDoc": "docs/conventions/live-game-computer-use.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"], "allowedPrimitives": ["CLICK", "KEY", "HOTKEY", "OBSERVE", "READ_ONLY"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
-    { "id": "main-menu-new-campaign", "kind": "desktop", "ownerDoc": "docs/conventions/live-game-computer-use.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"], "allowedPrimitives": ["CLICK", "KEY", "HOTKEY", "OBSERVE", "READ_ONLY"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
-    { "id": "character-creation", "kind": "desktop", "ownerDoc": "docs/conventions/live-game-computer-use.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"], "allowedPrimitives": ["CLICK", "KEY", "TYPE", "SCROLL", "OBSERVE", "READ_ONLY"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
-    { "id": "campaign-map", "kind": "desktop", "ownerDoc": "docs/conventions/live-game-computer-use.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"], "allowedPrimitives": ["CLICK", "KEY", "HOTKEY", "MOVE", "OBSERVE", "READ_ONLY"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
-    { "id": "menus-dialogs", "kind": "desktop", "ownerDoc": "docs/conventions/live-game-computer-use.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"], "allowedPrimitives": ["CLICK", "KEY", "OBSERVE", "READ_ONLY"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
-    { "id": "tbg-computer-use", "kind": "desktop", "ownerDoc": "docs/conventions/tbg-computer-use-adapters.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"], "allowedPrimitives": ["CLICK", "KEY", "HOTKEY", "MOVE", "OBSERVE", "SCREENSHOT_OBSERVE", "READ_ONLY"], "entryPoint": "ComputerUse-Tbg.cmd", "contract": ".tbg/workflows/tbg-computer-use-adapters.contract.json", "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
-    { "id": "hideout-pinning", "kind": "host-entry", "ownerDoc": "docs/conventions/hideout-discovery.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "parent-objective-continuity"], "allowedPrimitives": ["HIDEOUT_PIN", "OBSERVE", "READ_ONLY", "VALIDATE"], "entryPoint": "Pin-Hideout.cmd", "contract": ".tbg/workflows/hideout-discovery.contract.json", "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
-    { "id": "session-stop", "kind": "host-entry", "ownerDoc": "docs/conventions/execution-entry-points.md", "requiredInterop": ["host-effect-boundary", "parent-objective-continuity"], "allowedPrimitives": ["FORGE_STOP", "FORGE_STOP_FORCE", "OBSERVE", "READ_ONLY"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
-    { "id": "restart-reload", "kind": "host-entry", "ownerDoc": "docs/conventions/live-game-computer-use.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "desktop-window-admission", "parent-objective-continuity"], "allowedPrimitives": ["RESTART_GAME", "RELOAD_MODS", "SAVE_VERIFIED_CLOSE", "FORGE_STOP", "LAUNCH_GAME", "OBSERVE"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle (hard list unchanged; SAVE_VERIFIED_CLOSE is the single bounded save-verified close primitive through ForgeReload.cmd, available in every lifecycle including autonomous play)" },
-    { "id": "game-screen-config", "kind": "host-entry", "ownerDoc": "docs/in-game-surfaces.md", "requiredInterop": ["host-effect-boundary", "parent-objective-continuity"], "allowedPrimitives": ["SET_GAME_SCREEN", "OBSERVE", "READ_ONLY"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle; SET_GAME_SCREEN may write engine_config.txt only while no Bannerlord instance or launcher is running, and it never closes or launches the game" },
-    { "id": "blacksmithing-stamina", "kind": "host-entry", "ownerDoc": "docs/conventions/blacksmithing-algorithm.md", "requiredInterop": ["operator-idle-interop", "host-effect-boundary", "parent-objective-continuity"], "allowedPrimitives": ["BLACKSMITHING_LOOP", "OBSERVE", "READ_ONLY", "VALIDATE"], "entryPoint": "Smithing.cmd", "contract": ".tbg/workflows/blacksmithing-stamina.contract.json", "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
-    { "id": "upstream-contract-walk", "kind": "isolated", "ownerDoc": "docs/conventions/moonwake-contract-adapters.md", "requiredInterop": ["host-effect-boundary", "parent-objective-continuity"], "allowedPrimitives": ["CONTRACT_WALK", "UPSTREAM_CONTRACT_WALK", "READ", "READ_ONLY", "OBSERVE", "VALIDATE"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
-    { "id": "git-evidence-commit-push", "kind": "isolated", "ownerDoc": "docs/conventions/interoperability-enforcement.md", "requiredInterop": ["host-effect-boundary", "parent-objective-continuity"], "allowedPrimitives": ["GIT_COMMIT", "GIT_PUSH", "READ", "READ_ONLY", "OBSERVE", "VALIDATE"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" },
-    { "id": "closeout-report", "kind": "closeout", "ownerDoc": "docs/conventions/interoperability-enforcement.md", "requiredInterop": ["parent-objective-continuity"], "allowedPrimitives": ["CLOSEOUT"], "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle" }
+    {
+      "id": "launcher-start",
+      "kind": "host-entry",
+      "ownerDoc": "docs/conventions/execution-entry-points.md",
+      "requiredInterop": [
+        "host-effect-boundary",
+        "desktop-window-admission",
+        "parent-objective-continuity"
+      ],
+      "allowedPrimitives": [
+        "LAUNCH_GAME",
+        "OBSERVE",
+        "READ_ONLY",
+        "VALIDATE"
+      ],
+      "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle"
+    },
+    {
+      "id": "launcher-dialogs",
+      "kind": "desktop",
+      "ownerDoc": "docs/conventions/live-game-computer-use.md",
+      "requiredInterop": [
+        "operator-idle-interop",
+        "host-effect-boundary",
+        "desktop-window-admission",
+        "parent-objective-continuity"
+      ],
+      "allowedPrimitives": [
+        "CLICK",
+        "KEY",
+        "HOTKEY",
+        "OBSERVE",
+        "READ_ONLY"
+      ],
+      "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle"
+    },
+    {
+      "id": "main-menu-new-campaign",
+      "kind": "desktop",
+      "ownerDoc": "docs/conventions/live-game-computer-use.md",
+      "requiredInterop": [
+        "operator-idle-interop",
+        "host-effect-boundary",
+        "desktop-window-admission",
+        "parent-objective-continuity"
+      ],
+      "allowedPrimitives": [
+        "CLICK",
+        "KEY",
+        "HOTKEY",
+        "OBSERVE",
+        "READ_ONLY"
+      ],
+      "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle"
+    },
+    {
+      "id": "character-creation",
+      "kind": "desktop",
+      "ownerDoc": "docs/conventions/live-game-computer-use.md",
+      "requiredInterop": [
+        "operator-idle-interop",
+        "host-effect-boundary",
+        "desktop-window-admission",
+        "parent-objective-continuity"
+      ],
+      "allowedPrimitives": [
+        "CLICK",
+        "KEY",
+        "TYPE",
+        "SCROLL",
+        "OBSERVE",
+        "READ_ONLY"
+      ],
+      "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle"
+    },
+    {
+      "id": "campaign-map",
+      "kind": "desktop",
+      "ownerDoc": "docs/conventions/live-game-computer-use.md",
+      "requiredInterop": [
+        "operator-idle-interop",
+        "host-effect-boundary",
+        "desktop-window-admission",
+        "parent-objective-continuity"
+      ],
+      "allowedPrimitives": [
+        "CLICK",
+        "KEY",
+        "HOTKEY",
+        "MOVE",
+        "OBSERVE",
+        "READ_ONLY"
+      ],
+      "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle"
+    },
+    {
+      "id": "menus-dialogs",
+      "kind": "desktop",
+      "ownerDoc": "docs/conventions/live-game-computer-use.md",
+      "requiredInterop": [
+        "operator-idle-interop",
+        "host-effect-boundary",
+        "desktop-window-admission",
+        "parent-objective-continuity"
+      ],
+      "allowedPrimitives": [
+        "CLICK",
+        "KEY",
+        "OBSERVE",
+        "READ_ONLY"
+      ],
+      "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle"
+    },
+    {
+      "id": "tbg-computer-use",
+      "kind": "desktop",
+      "ownerDoc": "docs/conventions/tbg-computer-use-adapters.md",
+      "requiredInterop": [
+        "operator-idle-interop",
+        "host-effect-boundary",
+        "desktop-window-admission",
+        "parent-objective-continuity"
+      ],
+      "allowedPrimitives": [
+        "CLICK",
+        "KEY",
+        "HOTKEY",
+        "MOVE",
+        "OBSERVE",
+        "SCREENSHOT_OBSERVE",
+        "READ_ONLY"
+      ],
+      "entryPoint": "ComputerUse-Tbg.cmd",
+      "contract": ".tbg/workflows/tbg-computer-use-adapters.contract.json",
+      "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle"
+    },
+    {
+      "id": "hideout-pinning",
+      "kind": "host-entry",
+      "ownerDoc": "docs/conventions/hideout-discovery.md",
+      "requiredInterop": [
+        "operator-idle-interop",
+        "host-effect-boundary",
+        "parent-objective-continuity"
+      ],
+      "allowedPrimitives": [
+        "HIDEOUT_PIN",
+        "OBSERVE",
+        "READ_ONLY",
+        "VALIDATE"
+      ],
+      "entryPoint": "Pin-Hideout.cmd",
+      "contract": ".tbg/workflows/hideout-discovery.contract.json",
+      "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle"
+    },
+    {
+      "id": "session-stop",
+      "kind": "host-entry",
+      "ownerDoc": "docs/conventions/execution-entry-points.md",
+      "requiredInterop": [
+        "host-effect-boundary",
+        "parent-objective-continuity"
+      ],
+      "allowedPrimitives": [
+        "FORGE_STOP",
+        "FORGE_STOP_FORCE",
+        "OBSERVE",
+        "READ_ONLY"
+      ],
+      "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle"
+    },
+    {
+      "id": "restart-reload",
+      "kind": "host-entry",
+      "ownerDoc": "docs/conventions/live-game-computer-use.md",
+      "requiredInterop": [
+        "operator-idle-interop",
+        "host-effect-boundary",
+        "desktop-window-admission",
+        "parent-objective-continuity"
+      ],
+      "allowedPrimitives": [
+        "RESTART_GAME",
+        "RELOAD_MODS",
+        "SAVE_VERIFIED_CLOSE",
+        "FORGE_STOP",
+        "LAUNCH_GAME",
+        "OBSERVE"
+      ],
+      "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle (hard list unchanged; SAVE_VERIFIED_CLOSE is the single bounded save-verified close primitive through ForgeReload.cmd, available in every lifecycle including autonomous play)"
+    },
+    {
+      "id": "game-screen-config",
+      "kind": "host-entry",
+      "ownerDoc": "docs/in-game-surfaces.md",
+      "requiredInterop": [
+        "host-effect-boundary",
+        "parent-objective-continuity"
+      ],
+      "allowedPrimitives": [
+        "SET_GAME_SCREEN",
+        "OBSERVE",
+        "READ_ONLY"
+      ],
+      "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle; SET_GAME_SCREEN may write engine_config.txt only while no Bannerlord instance or launcher is running, and it never closes or launches the game"
+    },
+    {
+      "id": "blacksmithing-stamina",
+      "kind": "host-entry",
+      "ownerDoc": "docs/conventions/blacksmithing-algorithm.md",
+      "requiredInterop": [
+        "operator-idle-interop",
+        "host-effect-boundary",
+        "parent-objective-continuity"
+      ],
+      "allowedPrimitives": [
+        "BLACKSMITHING_LOOP",
+        "OBSERVE",
+        "READ_ONLY",
+        "VALIDATE"
+      ],
+      "entryPoint": "Smithing.cmd",
+      "contract": ".tbg/workflows/blacksmithing-stamina.contract.json",
+      "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle"
+    },
+    {
+      "id": "upstream-contract-walk",
+      "kind": "isolated",
+      "ownerDoc": "docs/conventions/moonwake-contract-adapters.md",
+      "requiredInterop": [
+        "host-effect-boundary",
+        "parent-objective-continuity"
+      ],
+      "allowedPrimitives": [
+        "CONTRACT_WALK",
+        "UPSTREAM_CONTRACT_WALK",
+        "READ",
+        "READ_ONLY",
+        "OBSERVE",
+        "VALIDATE"
+      ],
+      "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle"
+    },
+    {
+      "id": "git-evidence-commit-push",
+      "kind": "isolated",
+      "ownerDoc": "docs/conventions/interoperability-enforcement.md",
+      "requiredInterop": [
+        "host-effect-boundary",
+        "parent-objective-continuity"
+      ],
+      "allowedPrimitives": [
+        "GIT_COMMIT",
+        "GIT_PUSH",
+        "READ",
+        "READ_ONLY",
+        "OBSERVE",
+        "VALIDATE"
+      ],
+      "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle"
+    },
+    {
+      "id": "closeout-report",
+      "kind": "closeout",
+      "ownerDoc": "docs/conventions/interoperability-enforcement.md",
+      "requiredInterop": [
+        "parent-objective-continuity"
+      ],
+      "allowedPrimitives": [
+        "CLOSEOUT"
+      ],
+      "hardDeniedPrimitives": "all destructive and close primitives in every lifecycle"
+    }
   ],
-  "yieldDispositions": ["WAIT_FOR_3000MS_IDLE", "YIELD_OPERATOR_INPUT", "YIELD_OR_RECHECK", "PAUSED_WAITING_IDLE", "YIELD_OPERATOR_IN_PROGRESS", "YIELD_OPERATOR_DIALOGUE_ACTIVE"],
+  "yieldDispositions": [
+    "WAIT_FOR_3000MS_IDLE",
+    "YIELD_OPERATOR_INPUT",
+    "YIELD_OR_RECHECK",
+    "PAUSED_WAITING_IDLE",
+    "YIELD_OPERATOR_IN_PROGRESS",
+    "YIELD_OPERATOR_DIALOGUE_ACTIVE"
+  ],
   "holdDispositions": [
-    "HOLD_OPERATOR_STOP", "HOLD_SESSION_UNAVAILABLE", "HOLD_SESSION_CHANGED", "HOLD_WORK_OR_AUTHORITY",
-    "HOLD_STALE_OR_INVALID_PROBE", "HOLD_SCOPE_OR_SESSION", "HOLD_UNOBSERVED", "HOLD_PRIOR_EPOCH_INVALID",
-    "HOLD_TRUSTED_HOST_ADAPTER_REQUIRED", "HOLD_HOST_OBSERVER_OR_LOCK_FAILURE", "HOLD_UNVERIFIED_EFFECT",
-    "HOLD_UNKNOWN_EFFECT_OR_CHECKPOINT", "HOLD_SOURCE_UNCERTAIN", "HOLD_INVALID_SEQUENCE",
-    "HOLD_DESTRUCTIVE_PRIMITIVE_DENIED", "HOLD_LIFECYCLE_UNKNOWN", "HOLD_INVALID_REQUEST",
-    "HOLD_RESTART_NOT_AUTHORIZED", "HOLD_RESTART_ENTRYPOINT_REQUIRED", "HOLD_STOP_ENTRYPOINT_REQUIRED",
-    "HOLD_FORCE_STOP_REQUIRES_EMERGENCY_AUTHORITY", "HOLD_GAME_RUNNING", "HOLD_LAUNCH_ENTRYPOINT_REQUIRED",
-    "HOLD_TARGET_NOT_ALLOWED", "HOLD_TARGET_MISMATCH", "HOLD_TARGET_UNOBSERVED",
-    "HOLD_GOAL_SET_DOES_NOT_AUTHORIZE_COMPUTER_USE", "HOLD_UNCLASSIFIED_PRIMITIVE",
-    "HOLD_OPERATOR_CONFIRMATION_REQUIRED", "HOLD_OPERATOR_NOT_IDLE",
-    "HOLD_RGL_CONSOLE_NOT_TBG_ROUTED", "HOLD_RGL_OVERLAY_LEFT_OPEN", "HOLD_RGL_OVERLAY_NOT_USER_FACING",
-    "HOLD_GAME_CONTEXT_REQUIRED", "HOLD_GAME_CONTEXT_UNKNOWN", "HOLD_UI_AFFORDANCE_REQUIRED",
-    "HOLD_UI_CONTROL_STATE_UNKNOWN", "HOLD_UI_CONTROL_DISABLED", "HOLD_OPERATOR_DIALOGUE_ACTION_DENIED",
-    "HOLD_SAVE_NOT_VERIFIED", "HOLD_RELOAD_SAVE_REQUIRED", "HOLD_CLOSE_NOT_CONFIRMED", "HOLD_OPERATOR_IN_PROGRESS",
-    "HOLD_SMITHING_ENTRYPOINT_REQUIRED", "HOLD_HIDEOUT_PIN_ENTRYPOINT_REQUIRED"
+    "HOLD_OPERATOR_STOP",
+    "HOLD_SESSION_UNAVAILABLE",
+    "HOLD_SESSION_CHANGED",
+    "HOLD_WORK_OR_AUTHORITY",
+    "HOLD_STALE_OR_INVALID_PROBE",
+    "HOLD_SCOPE_OR_SESSION",
+    "HOLD_UNOBSERVED",
+    "HOLD_PRIOR_EPOCH_INVALID",
+    "HOLD_TRUSTED_HOST_ADAPTER_REQUIRED",
+    "HOLD_HOST_OBSERVER_OR_LOCK_FAILURE",
+    "HOLD_UNVERIFIED_EFFECT",
+    "HOLD_UNKNOWN_EFFECT_OR_CHECKPOINT",
+    "HOLD_SOURCE_UNCERTAIN",
+    "HOLD_INVALID_SEQUENCE",
+    "HOLD_DESTRUCTIVE_PRIMITIVE_DENIED",
+    "HOLD_LIFECYCLE_UNKNOWN",
+    "HOLD_INVALID_REQUEST",
+    "HOLD_RESTART_NOT_AUTHORIZED",
+    "HOLD_RESTART_ENTRYPOINT_REQUIRED",
+    "HOLD_STOP_ENTRYPOINT_REQUIRED",
+    "HOLD_FORCE_STOP_REQUIRES_EMERGENCY_AUTHORITY",
+    "HOLD_GAME_RUNNING",
+    "HOLD_LAUNCH_ENTRYPOINT_REQUIRED",
+    "HOLD_TARGET_NOT_ALLOWED",
+    "HOLD_TARGET_MISMATCH",
+    "HOLD_TARGET_UNOBSERVED",
+    "HOLD_GOAL_SET_DOES_NOT_AUTHORIZE_COMPUTER_USE",
+    "HOLD_UNCLASSIFIED_PRIMITIVE",
+    "HOLD_OPERATOR_CONFIRMATION_REQUIRED",
+    "HOLD_OPERATOR_NOT_IDLE",
+    "HOLD_RGL_CONSOLE_NOT_TBG_ROUTED",
+    "HOLD_RGL_OVERLAY_LEFT_OPEN",
+    "HOLD_RGL_OVERLAY_NOT_USER_FACING",
+    "HOLD_GAME_CONTEXT_REQUIRED",
+    "HOLD_GAME_CONTEXT_UNKNOWN",
+    "HOLD_UI_AFFORDANCE_REQUIRED",
+    "HOLD_UI_CONTROL_STATE_UNKNOWN",
+    "HOLD_UI_CONTROL_DISABLED",
+    "HOLD_OPERATOR_DIALOGUE_ACTION_DENIED",
+    "HOLD_SAVE_NOT_VERIFIED",
+    "HOLD_RELOAD_SAVE_REQUIRED",
+    "HOLD_CLOSE_NOT_CONFIRMED",
+    "HOLD_OPERATOR_IN_PROGRESS",
+    "HOLD_SMITHING_ENTRYPOINT_REQUIRED",
+    "HOLD_HIDEOUT_PIN_ENTRYPOINT_REQUIRED"
   ],
   "globalInvariants": {
     "idlePresenceNeverGrantsAuthority": true,
@@ -184,11 +751,17 @@
     "yieldIsCheckpointNotFailure": true,
     "holdNeverSidestepped": true,
     "bindingDoesNotFuseAuthority": true,
-    "launchAuthority": "agent may choose and launch Bannerlord itself through registered entry points (Forge.cmd, ForgeContinue.cmd, RunCharacterBuildAttach.cmd) when operator idle >= 3000 ms and no Bannerlord instance is running; a different game on the host does not block; no separate workflow-contract grant required; interop gate is the single enforcement point; HOLD_GAME_RUNNING only for an already running Bannerlord instance or launcher", "crossScreenContinuity": "when the operator is active on another screen or app (for example The Sims 4), agents and repo lifecycles continue; only Bannerlord game-session effects wait for the 3000 ms idle gate; other-app activity is not a Bannerlord session and does not stall repo work, builds, tests, commits, or non-game lifecycles",     "keepOtherAppsOpen": "all agents and scripts keep other apps and games open: they never close, quit, or kill any app or game other than Bannerlord, and they never close the user's other game (for example The Sims 4)", "singleSmithingEntryPoint": "all agents, harnesses and lifecycles use Smithing.cmd (scripts/tbg/Invoke-TbgSmithing.ps1) as the single entry point for blacksmithing and blacksmith stamina management; direct RunBlacksmithingNow / PlanBlacksmithingNow / RunBlacksmithingLoopNow / AbortBlacksmithingLoopNow / MeasureStaminaRegenNow invocation outside Smithing.cmd is an error; the stamina management policy lives in .tbg/workflows/blacksmithing-stamina.contract.json and is enforced by scripts/tbg/Test-TbgBlacksmithingStamina.ps1", "automationNeverClosesRunningGame": false,
+    "launchAuthority": "agent may choose and launch Bannerlord itself through registered entry points (Forge.cmd, ForgeContinue.cmd, RunCharacterBuildAttach.cmd) when operator idle >= 3000 ms and no Bannerlord instance is running; a different game on the host does not block; no separate workflow-contract grant required; interop gate is the single enforcement point; HOLD_GAME_RUNNING only for an already running Bannerlord instance or launcher",
+    "crossScreenContinuity": "when the operator is active on another screen or app (for example The Sims 4), agents and repo lifecycles continue; only Bannerlord game-session effects wait for the 3000 ms idle gate, and only while the Bannerlord window is the foreground window; when Bannerlord is not the foreground window, operator input in another app or on another screen counts as idle for Bannerlord game-session effects so the mod works in the background without focused control of the screen (command inbox, blacksmithing loop, automation save and reload); desktop input primitives still need Bannerlord in the foreground and 3000 ms idle; operator input on the other screen (click, type, dictate, play another game) never interrupts what runs on Bannerlord's screen (screen 2): the unfocused rule covers every game-session effect, including SAVE_VERIFIED_CLOSE, AUTOMATION_SAVE_CLEAN_CLOSE, RELOAD_MODS, RESTART_GAME and FORGE_STOP_FORCE, so the app can reboot, restart and continue its lifecycles on its own screen without interrupting the operator; the 3000 ms real-idle gate (HOLD_OPERATOR_NOT_IDLE) applies only while the Bannerlord window is the foreground window; other-app activity is not a Bannerlord session and does not stall repo work, builds, tests, commits, or non-game lifecycles",
+    "focusPriority": "operator first: focus matters only when parties fight for it, and then the operator always wins. Operator input on the other screen (click, type, dictate, play another game) is not a focus fight with Bannerlord and never interrupts the lifecycle on Bannerlord's screen, including save, close, reload, restart and continue. Automation never takes focus from the operator's active app, never leaves Bannerlord in front of it, and never sends input into it. The 3000 ms real-idle gate applies only while Bannerlord is the foreground window or focus is unknown; see focusPriority",
+    "leftmostDisplayCoexistence": "on a multi-display computer Bannerlord lives on the leftmost display while the other display belongs to the operator (another game such as The Sims 4, a browser, a team meeting); every launch and reload lifecycle places the spawned window there and the mod enforces it at module load, every lifecycle hook, and every application tick; placement never activates the game when it is unfocused (SWP_NOZORDER|SWP_NOACTIVATE), never closes, kills, or relaunches the game, and is a no-op on a single display; see leftmostDisplayCoexistence",
+    "keepOtherAppsOpen": "all agents and scripts keep other apps and games open: they never close, quit, or kill any app or game other than Bannerlord, and they never close the user's other game (for example The Sims 4)",
+    "singleSmithingEntryPoint": "all agents, harnesses and lifecycles use Smithing.cmd (scripts/tbg/Invoke-TbgSmithing.ps1) as the single entry point for blacksmithing and blacksmith stamina management; direct RunBlacksmithingNow / PlanBlacksmithingNow / RunBlacksmithingLoopNow / AbortBlacksmithingLoopNow / MeasureStaminaRegenNow invocation outside Smithing.cmd is an error; the stamina management policy lives in .tbg/workflows/blacksmithing-stamina.contract.json and is enforced by scripts/tbg/Test-TbgBlacksmithingStamina.ps1",
+    "automationNeverClosesRunningGame": false,
     "automatedCloseRequiresVerifiedSave": true,
     "saveVerifiedClosePrimitive": "SAVE_VERIFIED_CLOSE",
     "saveVerifiedCloseEntry": "ForgeReload.cmd",
-    "saveVerifiedCloseRule": "Automation never closes arbitrarily. The only automated close is the registered ForgeReload.cmd lifecycle, available in every lifecycle (restart and autonomous play), after 3000 ms of operator input idle, a safe screen, and a verified save on disk: a fresh operator save, or the mod auto-save PrepareReloadCloseNow saves TBG_AI_AUTHORED_Reload_<time>, verifies it, and clean-quits via Utilities.QuitGame(). There is no human authorization file and no goal-set gate; Alt+F4, Stop-Process, taskkill, and all hard-denied close primitives remain refused.",
+    "saveVerifiedCloseRule": "Automation never closes arbitrarily. The only automated close is the registered ForgeReload.cmd lifecycle, available in every lifecycle (restart and autonomous play), after 3000 ms of operator input idle, a safe screen with a fresh status file (a stale status file is unknown, never a safe screen), and the operator's own fresh save on disk (never TBG_AI_AUTHORED_*; the mod never auto-saves or quits for the close). ForgeReload writes BlacksmithGuild_ResumeSave.json so the relaunched game resumes that save instead of the dev save. There is no human authorization file and no goal-set gate; Alt+F4, Stop-Process, taskkill, and all hard-denied close primitives remain refused.",
     "saveBeforeClose": true,
     "aiAuthoredSavePrefix": "TBG_AI_AUTHORED_",
     "saveVerifiedCloseAllowed": true,
@@ -242,7 +815,10 @@
     "Smithing.cmd",
     "scripts/tbg/Invoke-TbgSmithing.ps1",
     ".tbg/workflows/blacksmithing-stamina.contract.json",
-    "scripts/tbg/Test-TbgBlacksmithingStamina.ps1"
+    "scripts/tbg/Test-TbgBlacksmithingStamina.ps1",
+    "scripts/tbg/TbgBannerlordDisplay.ps1",
+    "scripts/tbg/Ensure-TbgBannerlordLeftmostScreen.ps1",
+    "src/BlacksmithGuild/DevTools/DisplayCoexistenceService.cs"
   ],
   "validationCommands": [
     "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgInteropEnforcement.ps1",
@@ -255,5 +831,16 @@
     "2": "HOLD_* or HOLD_RECONCILE_UNKNOWN_EFFECT",
     "3": "REJECTED_PREMATURE_TERMINATION"
   },
-  "proofBoundary": "Source-level policy, contracts and synthetic host callbacks only. No native Windows human-input proof, no live game action, no provider readback. The gate decides; a trusted host adapter still owns every effect."
+  "proofBoundary": "Source-level policy, contracts and synthetic host callbacks only. No native Windows human-input proof, no live game action, no provider readback. The gate decides; a trusted host adapter still owns every effect.",
+  "automationSaveCleanClose": {
+    "primitive": "AUTOMATION_SAVE_CLEAN_CLOSE",
+    "entryPoint": "ForgeReload.cmd",
+    "lifecycles": "all",
+    "saveAuthorshipPrefix": "TBG_AI_AUTHORED_Reload_",
+    "newSaveOnly": true,
+    "overwriteExistingSaveAllowed": false,
+    "battleMustComplete": true,
+    "yieldState": "YIELD_BATTLE_MUST_COMPLETE",
+    "rule": "One centralized rule for every lifecycle: the mod creates a NEW automation-authored save (TBG_AI_AUTHORED_Reload_*) and never overwrites an existing save; a battle or mission must complete. While a battle or mission is active the gate yields YIELD_BATTLE_MUST_COMPLETE and nothing is saved or closed; the close never fires by itself when the battle ends."
+  }
 }

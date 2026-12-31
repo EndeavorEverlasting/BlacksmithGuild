@@ -59,6 +59,25 @@ Assert-Contains -Path 'scripts/tbg/Invoke-TbgSpawnTroops.ps1' -Pattern 'britanni
 Assert-Contains -Path 'scripts/tbg/Invoke-TbgSpawnTroops.ps1' -Pattern 'khuzaitbesttroops'
 Assert-Contains -Path 'scripts/tbg/Invoke-TbgSpawnTroops.ps1' -Pattern 'battanian_fian_champion'
 Assert-Contains -Path 'scripts/tbg/Invoke-TbgSpawnTroops.ps1' -Pattern 'khuzait_khans_guard'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TroopSpawnService.cs' -Pattern 'tbg.spawn_troops'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TroopSpawnService.cs' -Pattern 'CommandLineArgumentFunction("spawn_troops", "tbg")'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TroopSpawnService.cs' -Pattern 'CommandLineFunctionality.CallFunction'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TroopSpawnService.cs' -Pattern 'campaign.add_troops'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TroopSpawnService.cs' -Pattern 'campaign.add_prisoner'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TroopSpawnService.cs' -Pattern 'battanian_fian_champion'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TroopSpawnService.cs' -Pattern 'khuzait_khans_guard'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/TroopSpawnService.cs' -Pattern 'BlacksmithGuild_TroopSpawn.json'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/NativeConsoleTransportService.cs' -Pattern 'SpawnTroopsCommand = TroopSpawnService.SpawnTroopsConsoleCommand'
+Assert-Contains -Path 'scripts/tbg/Invoke-TbgSpawnTroops.ps1' -Pattern 'tbg.spawn_troops'
+Assert-Contains -Path 'scripts/tbg/Invoke-TbgSpawnTroops.ps1' -Pattern 'Strangler fallback'
+Assert-Contains -Path 'scripts/tbg/Invoke-TbgSpawnTroops.ps1' -Pattern '[switch]$Legacy'
+Assert-Contains -Path 'scripts/tbg/Invoke-TbgTrainer.ps1' -Pattern 'tbg.spawn_troops'
+Assert-Contains -Path 'docs/conventions/troop-spawn.md' -Pattern 'tbg.spawn_troops khans guard 500'
+Assert-Contains -Path 'docs/in-game-surfaces.md' -Pattern 'tbg.spawn_troops'
+Assert-Contains -Path 'docs/clickable-command-surface.md' -Pattern 'tbg.spawn_troops'
+Assert-Contains -Path 'docs/player-command-guide.md' -Pattern 'tbg.spawn_troops'
+Assert-Contains -Path 'docs/launch-and-doc-index.md' -Pattern 'tbg.spawn_troops'
+Assert-Contains -Path 'docs/trainer-levers.md' -Pattern 'tbg.spawn_troops'
 
 $spawnTokens = $null
 $spawnErrors = $null
@@ -86,6 +105,9 @@ Assert-True (@($contract.catalogSources).Count -ge 2) 'contract catalog sources'
 Assert-True ([string]$contract.aliases.'britannian archers' -eq 'battanian_fian_champion') 'britannian archers alias'
 Assert-True ([string]$contract.aliases.'khuzait best troops' -eq 'khuzait_khans_guard') 'khuzait best troops alias'
 Assert-True ([int]$contract.limits.maxPerRequest -ge 1 -and [int]$contract.limits.maxTotal -ge [int]$contract.limits.maxPerRequest) 'contract limits'
+Assert-True ([string]$contract.nativeConsoleCommand -match 'tbg\.spawn_troops') 'contract native console command'
+Assert-True ([string]$contract.strangler.status -eq 'CODED_NOT_HOST_CERTIFIED') 'contract Strangler status is coded not host certified'
+Assert-True (@($contract.invariants) -contains 'PREFER_NATIVE_CONSOLE_WITH_LEGACY_FALLBACK') 'contract Strangler fallback invariant'
 Assert-True ([string]$contract.missionNotes.gangNeedsRecruits -match 'bandit troops' -and [string]$contract.missionNotes.gangNeedsRecruits -match 'not prisoners') 'Gang Needs Recruits mission note'
 
 Assert-Contains -Path 'docs/conventions/troop-spawn.md' -Pattern 'TBG-TROOP-SPAWN-001'
@@ -126,11 +148,13 @@ $r = Invoke-TroopSpawn -Arguments @('-Troops', 'looters | 20', '-DryRun') -Catal
 Assert-True ($r.ExitCode -eq 0) 'dry-run looters exits 0'
 Assert-True ($r.Output -match 'looter\s*\|\s*Looter' -and $r.Output -match 'campaign\.add_prisoner looter \| 20' -and $r.Output -match 'recruited in the Party screen') 'dry-run looters resolves and plans add_prisoner for bandit occupation'
 Assert-True ($r.Output -notmatch 'Sent \d+ TBG console') 'dry-run does not report sending console commands'
+Assert-True ($r.Output -match 'tbg\.spawn_troops looter 20') 'dry-run shows preferred tbg.spawn_troops for bandit looters'
 
 $r = Invoke-TroopSpawn -Arguments @('-Troops', 'britannian archers | 3; khuzait best troops | 2', '-DryRun') -CatalogRoot $fixtureRoot
 Assert-True ($r.ExitCode -eq 0) 'dry-run aliases exits 0'
 Assert-True ($r.Output -match 'campaign\.add_troops battanian_fian_champion \| 3') 'britannian archers alias maps to Fian Champion'
 Assert-True ($r.Output -match 'campaign\.add_troops khuzait_khans_guard \| 2') 'khuzait best troops alias maps to Khan''s Guard'
+Assert-True ($r.Output -match 'tbg\.spawn_troops battanian_fian_champion 3' -and $r.Output -match 'tbg\.spawn_troops khuzait_khans_guard 2') 'dry-run shows preferred tbg.spawn_troops commands'
 
 $r = Invoke-TroopSpawn -Arguments @('-Troop', 'khans guard', '-Count', '1', '-DryRun') -CatalogRoot $fixtureRoot
 Assert-True ($r.ExitCode -eq 0 -and $r.Output -match 'campaign\.add_troops khuzait_khans_guard \| 1') 'shorthand -Troop/-Count resolves'

@@ -167,7 +167,9 @@ Require-Match 'live computer use doc references design doctrine' (Get-Text 'docs
 
 # Resupply service.
 Require-Match 'resupply enumerates town weapons' $resupply 'EnumerateOffers'
-Require-Match 'resupply buys most expensive first' $resupply 'OrderByDescending\(offer => offer\.Price\)'
+Require-Match 'resupply prioritizes research-focus template' $resupply 'OrderByDescending\(offer => focusTemplateId'
+Require-Match 'resupply buys most expensive first' $resupply 'ThenByDescending\(offer => offer\.Price\)'
+Require-Match 'resupply reads research focus template' $resupply 'GetResearchFocusTemplateId'
 Require-Match 'resupply respects gold floor' $resupply 'ResupplyGoldFloor'
 Require-Match 'resupply uses map trade buy' $resupply 'TryExecuteBuy'
 
@@ -226,6 +228,168 @@ Require-Match 'loop never switches to town menu over an operator screen' $loopSo
 Require-Match 'abort always stops town wait and fast-forward' $loopSource 'no loop active; town wait and fast-forward stopped'
 $docYield = Get-Text 'docs/conventions/blacksmithing-algorithm.md'
 Require-Match 'doc states operator yield rule' $docYield 'Operator-first: never fight the operator'
+
+# Hostile settlement exclusion (governance, all lifecycles).
+$hostileGuard = Get-Text 'src/BlacksmithGuild/DevTools/HostileSettlementGuard.cs'
+$autoTravelSource = Get-Text 'src/BlacksmithGuild/DevTools/AutoTravelService.cs'
+$interopDoc = Get-Text 'docs/conventions/interoperability-enforcement.md'
+Require-Match 'hostile guard defines IsHostileToPlayer' $hostileGuard 'IsHostileToPlayer'
+Require-Match 'hostile guard uses faction war state' $hostileGuard 'IsAtWarAgainstFaction'
+Require-Match 'loop skips hostile towns in travel target choice' $loop 'HostileSettlementGuard\.IsHostileToPlayer\(settlement\)'
+Require-Match 'loop handles hostile gate menu town_outside' $loop 'TownOutsideMenuId'
+Require-Match 'loop leaves town_outside gate instead of aborting' $loop 'gate travel from'
+Require-Match 'order service skips hostile order towns' $orderService 'HostileSettlementGuard\.IsHostileToPlayer'
+Require-Match 'order service refuses hostile order travel' $orderService 'hostile \(faction at war with you\); no town options there'
+Require-Match 'auto travel blocks hostile destinations' $autoTravelSource 'HostileSettlementGuard\.IsHostileToPlayer\(destination\)'
+Require-Match 'resupply offers empty in hostile towns' $resupply 'HostileSettlementGuard\.IsHostileToPlayer\(settlement\)'
+Require-Match 'doc states hostile town governance' $doc 'Hostile towns are never lifecycle targets'
+Require-Match 'interop doc states hostile settlement exclusion' $interopDoc 'Hostile settlement exclusion'
+Require-Match 'agents contract states hostile settlement governance' (Get-Text 'AGENTS.md') 'Hostile settlement governance'
+if ($contract) {
+    if ($contract.hostileSettlementRule -and [string]$contract.hostileSettlementRule.hostileMenuId -eq 'town_outside' -and @($contract.hostileSettlementRule.skipHostileTownsIn).Count -ge 5) { Add-Pass 'contract defines hostile settlement rule' } else { Add-Failure 'contract defines hostile settlement rule' }
+}
+
+# Coded loop continuation (Strangler) and order completion in the loop.
+$autopilot = Get-Text 'src/BlacksmithGuild/Smithing/BlacksmithingAutopilotService.cs'
+Require-Match 'autopilot schema' $autopilot 'tbg\.blacksmithing-autopilot/v1'
+Require-Match 'autopilot report file' $autopilot 'BlacksmithGuild_BlacksmithingAutopilot\.json'
+Require-Match 'autopilot reads system input idle' $autopilot 'GetLastInputInfo'
+Require-Match 'autopilot reads foreground window' $autopilot 'GetForegroundWindow'
+Require-Match 'autopilot focus idle threshold 3000 ms' $autopilot 'OperatorIdleThresholdMs = 3000'
+Require-Match 'autopilot safe surface settle 4000 ms' $autopilot 'SafeSurfaceSettleMs = 4000'
+Require-Match 'autopilot complete cooldown 10 min' $autopilot 'CompleteCooldownMs = 600000'
+Require-Match 'autopilot arms on loop start' $autopilot 'public static void OnLoopStarted'
+Require-Match 'autopilot disarms on explicit abort' $autopilot 'public static void OnManualAbort'
+Require-Match 'autopilot records loop finish' $autopilot 'public static void OnLoopFinished'
+Require-Match 'autopilot restarts loop in code' $autopilot 'StartLoopNow\(source: AutopilotSource\)'
+Require-Match 'autopilot checks safe surface' $autopilot 'IsSafeSurface'
+Require-Match 'autopilot allows hostile gate menu for gate leave' $autopilot 'town_outside'
+Require-Match 'autopilot persists history' $autopilot 'AddHistory'
+Require-Match 'autopilot reports block' $autopilot 'BuildReportJson'
+Require-Match 'loop arms autopilot on start' $loop 'BlacksmithingAutopilotService\.OnLoopStarted\(source\)'
+Require-Match 'loop disarms autopilot on explicit abort' $loop 'BlacksmithingAutopilotService\.OnManualAbort\(source\)'
+Require-Match 'loop reports finish to autopilot' $loop 'BlacksmithingAutopilotService\.OnLoopFinished\(status, detail\)'
+Require-Match 'loop report carries autopilot block' $loop 'BlacksmithingAutopilotService\.BuildReportJson\(\)'
+Require-Match 'submodule drives autopilot tick' $submodule 'BlacksmithingAutopilotService\.OnRealtimeTick'
+Require-Match 'loop completes dagger order in code' $loop 'TryRunLoopOrderCompletion'
+Require-Match 'loop travels to order town' $loop 'GetLoopOrderTown'
+Require-Match 'loop has order travel helper' $loop 'TryStartOrderTravel'
+Require-Match 'order service exposes loop completion hook' $orderService 'TryRunLoopOrderCompletion'
+Require-Match 'order service exposes loop order town' $orderService 'GetLoopOrderTown'
+Require-Match 'order service loop completion delivers order' $orderService 'WriteReport\("loop-complete"'
+Require-Match 'entry status prints autopilot block' $entry "autopilot      = Get-ReportValue \`$report 'autopilot'"
+Require-Match 'doc states armed autopilot' $doc 'Armed autopilot'
+Require-Match 'doc states continuation across reload' $doc 'reload and resume'
+Require-Match 'doc states loop order completion' $doc 'Order completion in the loop'
+Require-Match 'agents contract states loop continuation is coded' (Get-Text 'AGENTS.md') 'Loop continuation is coded'
+if ($contract) {
+    if ($contract.continuationRules -and $contract.continuationRules.resumesAfterReload -eq $true -and [int]$contract.continuationRules.safeSurfaceSettleMs -eq 4000 -and [int]$contract.continuationRules.operatorIdleThresholdMs -eq 3000 -and [string]$contract.continuationRules.armedFlagFile -eq 'BlacksmithGuild_BlacksmithingAutopilot.json' -and [string]$contract.continuationRules.disarmsOn -match 'AbortBlacksmithingLoopNow') { Add-Pass 'contract defines coded continuation rules' } else { Add-Failure 'contract defines coded continuation rules' }
+    if ([string]$contract.orderRules.loopCompletion -match 'TryRunLoopOrderCompletion' -and @($contract.orderRules.sourceAnchors) -contains 'TryStartOrderTravel') { Add-Pass 'contract defines loop order completion' } else { Add-Failure 'contract defines loop order completion' }
+    if ($contract.tradingRules -and $contract.tradingRules.profitOnly -eq $true -and [string]$contract.tradingRules.redBand -match 'HighProfit' -and [string]$contract.tradingRules.townFunds -match 'face value') { Add-Pass 'contract defines native red-price profit-only trading rules' } else { Add-Failure 'contract defines native red-price profit-only trading rules' }
+    if ($contract.namedWeaponPriceLadderRules -and [int]$contract.namedWeaponPriceLadderRules.step -eq 10000 -and @($contract.namedWeaponPriceLadderRules.targets) -contains 5000 -and @($contract.namedWeaponPriceLadderRules.targets) -contains 10000 -and @($contract.namedWeaponPriceLadderRules.targets) -contains 20000) { Add-Pass 'contract defines named weapon price ladder' } else { Add-Failure 'contract defines named weapon price ladder' }
+}
+
+# Trading lifecycle in the town traversal loop: native red price only, profit-only, town funds at face value.
+$tradePolicy = Get-Text 'src/BlacksmithGuild/MapTrade/TradeProfitColorPolicy.cs'
+$townTrade = Get-Text 'src/BlacksmithGuild/MapTrade/TownTradeService.cs'
+$tradeActions = Get-Text 'src/BlacksmithGuild/MapTrade/MapTradeTradeActionReflection.cs'
+$ladder = Get-Text 'src/BlacksmithGuild/MapTrade/NamedWeaponPriceLadder.cs'
+$scanner = Get-Text 'src/BlacksmithGuild/Forge/SmithingLootWeaponScanner.cs'
+$smeltApi = Get-Text 'src/BlacksmithGuild/Forge/SmithingSmeltApi.cs'
+$configSource = Get-Text 'src/BlacksmithGuild/DevTools/DevToolsConfig.cs'
+Require-Match 'trade policy replicates native profit type rule' $tradePolicy 'GetProfitTypeFromDiff'
+Require-Match 'trade policy high profit factor 0.8' $tradePolicy 'HighProfitFactor = 0\.8f'
+Require-Match 'trade policy red is HighProfit only' $tradePolicy 'averageValue < currentValue \* HighProfitFactor'
+Require-Match 'trade policy reads native average purchase price' $tradePolicy 'GetProjectedProfit'
+Require-Match 'trade policy red check helper' $tradePolicy 'public static bool IsRedPrice'
+Require-Match 'trade sell chokepoint blocks non-red' $tradeActions 'native price color is not red'
+Require-Match 'trade sell invokes native sell action seller-first' $tradeActions 'TryInvokeSellItemsActionSell'
+Require-Match 'trade sell reads town gold at face value' $tradeActions 'ReadTownGold'
+Require-Match 'trade sell records proven sell iteration' $tradeActions 'RecordProvenTradeIteration\(result, "sell"\)'
+Require-Match 'trade sell never exceeds town gold' $tradeActions 'town gold '
+Require-Match 'town trade pass evaluates goods' $townTrade 'ItemTypeEnum\.Goods'
+Require-Match 'town trade pass uses red price rule' $townTrade 'TradeProfitColorPolicy\.IsRedPrice'
+Require-Match 'town trade pass sells through chokepoint' $townTrade 'MapTradeTradeActionReflection\.TryExecuteSell'
+Require-Match 'town trade pass takes town gold before and after' $townTrade 'TownGoldBefore'
+Require-Match 'loop runs town trade pass on town visit' $loop 'RunTownTradePassForVisit'
+Require-Match 'loop trade pass helper calls trade service' $loop 'TownTradeService\.TryRunTownTradePass'
+Require-Match 'loop report carries trade rule' $loop 'tradeRule'
+Require-Match 'loop report lists trades' $loop '\\"trades\\"'
+Require-Match 'ladder starts at 5k' $ladder 'FloorTarget = 5000'
+Require-Match 'ladder second target 10k' $ladder 'SecondTarget = 10000'
+Require-Match 'ladder steps by 10k from 20k' $ladder 'SteppedBaseTarget = 20000'
+Require-Match 'ladder step 10k' $ladder 'Step = 10000'
+Require-Match 'ladder selects target for town funds' $ladder 'SelectTargetForTownFunds'
+Require-Match 'ladder selects red target' $ladder 'SelectRedTarget'
+Require-Match 'ladder names weapons' $ladder 'WeaponName'
+
+# Resupply buys every smeltable weapon incl. daggers, javelins and thrown/ranged column, all tiers.
+Require-Match 'scanner accepts thrown/ranged column weapons' $scanner 'ItemTypeEnum\.Thrown'
+Require-Match 'scanner guards smeltable weapon design' $scanner 'HasSmeltableWeaponDesign'
+Require-Match 'smelt api guards weapon design before native smelt' $smeltApi 'HasSmeltableWeaponDesign'
+Require-Match 'smelt tier bound covers all weapon tiers' $configSource 'SmithingSmeltMaxWeaponTier = 5'
+Require-Match 'resupply reports template and item type' $resupply 'TemplateId = ReadTemplateId\(item\)'
+
+# Research focus order: daggers -> pikes -> javelins -> two-handed weapons -> polearms -> rest.
+$researchOrderMatch = [regex]::Match($orderService, 'ResearchTemplateOrder = new string\[\]\s*\{(?<body>.*?)\}', 'Singleline')
+if ($researchOrderMatch.Success) {
+    $ro = $researchOrderMatch.Groups['body'].Value
+    $idxDagger = $ro.IndexOf('DaggerTemplateId')
+    $idxPike = $ro.IndexOf('"Pike"')
+    $idxJavelin = $ro.IndexOf('"Javelin"')
+    $idx2HSword = $ro.IndexOf('"TwoHandedSword"')
+    $idx2HAxe = $ro.IndexOf('"TwoHandedAxe"')
+    $idx2HMace = $ro.IndexOf('"TwoHandedMace"')
+    $idx2HPolearm = $ro.IndexOf('"TwoHandedPolearm"')
+    $idxRest = $ro.IndexOf('"OneHandedSword"')
+    if ($idxDagger -ge 0 -and $idxPike -gt $idxDagger -and $idxJavelin -gt $idxPike -and $idx2HSword -gt $idxJavelin -and $idx2HAxe -gt $idx2HSword -and $idx2HMace -gt $idx2HAxe -and $idx2HPolearm -gt $idx2HMace -and $idxRest -gt $idx2HPolearm) { Add-Pass 'research order daggers, pikes, javelins, two-handed, polearms, rest' } else { Add-Failure 'research order daggers, pikes, javelins, two-handed, polearms, rest' }
+} else { Add-Failure 'research order list present' }
+Require-Match 'order service exposes research focus template' $orderService 'GetResearchFocusTemplateId'
+
+# Loop order completion uses any satisfiable friendly-town dagger order and the loop source.
+Require-Match 'order service caches satisfiable dagger target' $orderService 'GetSatisfiableDaggerTarget'
+Require-Match 'order service enumerates dagger order candidates' $orderService 'EnumerateDaggerOrderCandidates'
+Require-Match 'order service loop completion uses loop source' $orderService 'WriteReport\("loop-complete", orderSource'
+Require-Match 'order service research uses loop source' $orderService 'WriteReport\("loop-research", source'
+Require-Match 'loop tracks order travel separately from resupply' $loop '_orderTravelActive'
+Require-Match 'autopilot report signature factored' $autopilot 'ComputeSignature\(\)'
+if ($autopilot -notmatch 'ReadInt\(' -and $autopilot -notmatch 'WriteReport\(force') { Add-Pass 'autopilot dead code removed' } else { Add-Failure 'autopilot dead code removed' }
+Require-Match 'doc states trading lifecycle' $doc 'Trading lifecycle in the town traversal loop'
+Require-Match 'doc states native red price rule' $doc 'HighProfit'
+Require-Match 'doc states named weapon price ladder' $doc 'Named weapon price ladder'
+Require-Match 'doc states resupply buys thrown column' $doc 'thrown/ranged column'
+Require-Match 'doc states research focus order' $doc 'Pike'
+Require-Match 'agents contract states trading is red-price only' (Get-Text 'AGENTS.md') 'Trading lifecycle'
+
+# Strangler provenance: one in-game toggle for the whole life cycle; besieged towns are never targets.
+$townGuard = Get-Text 'src/BlacksmithGuild/DevTools/TownTargetGuard.cs'
+Require-Match 'town target guard checks siege state' $townGuard 'IsUnderSiege'
+Require-Match 'town target guard checks siege event' $townGuard 'SiegeEvent'
+Require-Match 'loop skips besieged towns' $loop 'TownTargetGuard\.IsBesieged'
+Require-Match 'resupply skips besieged towns' $resupply 'TownTargetGuard\.IsBesieged'
+Require-Match 'order service skips besieged towns' $orderService 'TownTargetGuard\.IsBesieged'
+Require-Match 'loop throttles order travel' $loop 'OrderTravelCooldownElapsed'
+Require-Match 'loop tracks last order travel time' $loop '_orderTravelLastUtc'
+Require-Match 'town guard leaves siege arrival menu' $townGuard 'TryDismissSiegeArrivalMenu'
+Require-Match 'town guard uses native leave option' $townGuard 'GetVirtualMenuOptionIsLeave'
+Require-Match 'town guard picks defender side for war response' $townGuard 'TryChooseDefenderSide'
+Require-Match 'loop leaves siege arrival menu in code' $loop 'LeaveSiegeArrivalMenuInLoop'
+Require-Match 'loop checks siege arrival menu' $loop 'TownTargetGuard\.IsSiegeArrivalMenu'
+Require-Match 'autopilot accepts siege arrival menu as safe surface' (Get-Text 'src/BlacksmithGuild/Smithing/BlacksmithingAutopilotService.cs') 'TownTargetGuard\.IsSiegeArrivalMenu'
+Require-Match 'loop exposes native console toggle' $loop 'CommandLineArgumentFunction\("blacksmithing_loop", "tbg"\)'
+Require-Match 'loop console toggle turns on' $loop 'StartLoopNow\(NativeConsoleToggleCommand\)'
+Require-Match 'loop console toggle turns off' $loop 'AbortNow\(NativeConsoleToggleCommand\)'
+Require-Match 'doc states native console toggle' $doc 'tbg\.blacksmithing_loop'
+Require-Match 'doc states besieged town rule' $doc 'Besieged towns are never targets'
+Require-Match 'doc states strangler provenance' $doc 'Strangler provenance'
+Require-Match 'taxonomy states strangler provenance' (Get-Text 'docs/conventions/strangler-decision-taxonomy.md') 'Strangler provenance'
+Require-Match 'agents contract states in-game toggle' (Get-Text 'AGENTS.md') 'tbg\.blacksmithing_loop'
+if ($contract) {
+    if ($contract.besiegedTownRule -and [string]$contract.besiegedTownRule.siegeMenuId -eq 'join_siege_event' -and @($contract.besiegedTownRule.skipBesiegedTownsIn).Count -ge 5) { Add-Pass 'contract defines besieged town rule' } else { Add-Failure 'contract defines besieged town rule' }
+    if ($contract.besiegedTownRule.arrivalMenuHandling -and @($contract.besiegedTownRule.arrivalMenuHandling.leaveEnforcedIn).Count -ge 3) { Add-Pass 'contract defines siege arrival menu handling' } else { Add-Failure 'contract defines siege arrival menu handling' }
+    if ($contract.singleEntryPoint -and [string]$contract.singleEntryPoint.nativeConsoleToggle -match 'tbg\.blacksmithing_loop' -and [string]$contract.singleEntryPoint.hotkeyStart -eq 'Ctrl+Alt+J' -and [string]$contract.singleEntryPoint.hotkeyStop -eq 'Ctrl+Alt+K') { Add-Pass 'contract defines in-game loop toggle entry points' } else { Add-Failure 'contract defines in-game loop toggle entry points' }
+    if ($contract.continuationRules -and $contract.continuationRules.toggles -and [string]$contract.continuationRules.toggles.nativeConsole -match 'tbg\.blacksmithing_loop') { Add-Pass 'contract defines continuation toggles' } else { Add-Failure 'contract defines continuation toggles' }
+}
 
 $result = [ordered]@{
     schema     = 'tbg.blacksmithing-stamina.result.v1'

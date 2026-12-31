@@ -476,6 +476,21 @@ function Resolve-FrozenTargetInvalidated {
 
 function Emit-PostHandoffReadiness {
     param([Parameter(Mandatory = $true)][datetime]$Deadline, [int]$ExpectedPid = 0)
+    # Leftmost-display coexistence (all lifecycles): place the spawned Bannerlord window on the
+    # leftmost display so another app or game keeps the other display. Never closes the game.
+    try {
+        $displayHelper = Join-Path (Join-Path $PSScriptRoot 'tbg') 'TbgBannerlordDisplay.ps1'
+        if (-not (Get-Command Set-TbgBannerlordWindowOnLeftmostScreen -ErrorAction SilentlyContinue)) {
+            if (Test-Path -LiteralPath $displayHelper) { . $displayHelper }
+        }
+        if (Get-Command Set-TbgBannerlordWindowOnLeftmostScreen -ErrorAction SilentlyContinue) {
+            $placement = Set-TbgBannerlordWindowOnLeftmostScreen -RestoreOperatorFocus -WaitSec 20
+            Write-FrozenLaunchLog ('LAUNCH_STATE=leftmost_display placed={0} onLeftmost={1} reason={2} runtimeProofClaim=false' -f ([string]$placement.applied).ToLowerInvariant(), ([string]($placement.applied -or $placement.alreadyOnLeftmost)).ToLowerInvariant(), $placement.reason)
+        }
+    }
+    catch {
+        Write-FrozenLaunchLog ('LAUNCH_STATE=leftmost_display_hold reason={0}' -f (($_.Exception.Message -replace '[\r\n]+', ' ')))
+    }
     $lastProgress = [datetime]::MinValue
     while (-not (Test-TbgTestDurationExpired -Deadline $Deadline)) {
         if ($ExpectedPid -gt 0) {

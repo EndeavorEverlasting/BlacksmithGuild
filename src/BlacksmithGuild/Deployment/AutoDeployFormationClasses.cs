@@ -3,7 +3,9 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using BlacksmithGuild.DevTools;
+using BlacksmithGuild.DevTools.Reporting;
 using HarmonyLib;
+using TaleWorlds.InputSystem;
 using TaleWorlds.MountAndBlade;
 
 namespace BlacksmithGuild.Deployment
@@ -28,6 +30,7 @@ namespace BlacksmithGuild.Deployment
         private const int InfantryDeploymentClass = 1;
         private const int RangedDeploymentClass = 2;
         private const int CavalryDeploymentClass = 3;
+        private const int HorseArcherDeploymentClass = 4;
 
         private static Harmony _harmony;
         private static bool _patchInstalled;
@@ -35,6 +38,7 @@ namespace BlacksmithGuild.Deployment
         private static DateTime _nextAttemptUtc = DateTime.MinValue;
         private static object _pendingVm;
         private static object _lastProcessedVm;
+        private static bool _ctrlAltEWasDown;
 
         public static bool Installed => _patchInstalled;
 
@@ -101,46 +105,107 @@ namespace BlacksmithGuild.Deployment
         /// </summary>
         public static void Poll()
         {
-            if (_lastProcessedVm != null && Mission.Current == null)
+            if (Mission.Current == null)
             {
                 _lastProcessedVm = null;
+                _ctrlAltEWasDown = false;
+                _pendingVm = null;
+                return;
             }
 
             var vm = _pendingVm;
-            if (vm == null)
+            if (vm != null)
             {
-                return;
+                _pendingVm = null;
+                if (!ReferenceEquals(vm, _lastProcessedVm))
+                {
+                    try
+                    {
+                        if (Mission.Current.PlayerTeam != null)
+                        {
+                            if (!IsVmInitialized(vm))
+                            {
+                                // Native Initialize has not completed yet; try again next tick.
+                                _pendingVm = vm;
+                            }
+                            else
+                            {
+                                _lastProcessedVm = vm;
+                                Apply(vm);
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        GuildLog.Info(
+                            $"[TBG AUTO FORMATION] auto-assign failed: {ex.Message}",
+                            showInGame: false);
+                    }
+                }
             }
 
-            _pendingVm = null;
-            if (ReferenceEquals(vm, _lastProcessedVm))
+            if (_lastProcessedVm != null)
             {
-                return;
+                PollDeploymentReadyHotkey(_lastProcessedVm);
             }
+        }
 
+        /// <summary>
+        /// Ctrl+Alt+E on the deployment screen invokes the same Ready action as the native
+        /// button (OrderOfBattleVM.ExecuteBeginMission) when Ready is enabled.
+        /// </summary>
+        private static void PollDeploymentReadyHotkey(object vm)
+        {
             try
             {
-                if (Mission.Current == null || Mission.Current.PlayerTeam == null)
+                bool ctrl = Input.IsKeyDown(InputKey.LeftControl) || Input.IsKeyDown(InputKey.RightControl);
+                bool alt = Input.IsKeyDown(InputKey.LeftAlt) || Input.IsKeyDown(InputKey.RightAlt);
+                bool down = Input.IsKeyDown(InputKey.E);
+                bool fired = ctrl && alt && down && !_ctrlAltEWasDown;
+                _ctrlAltEWasDown = ctrl && alt && down;
+                if (!fired)
                 {
                     return;
                 }
 
-                if (!IsVmInitialized(vm))
+                if (!GetBoolProperty(vm, "CanStartMission"))
                 {
-                    // Native Initialize has not completed yet; try again next tick.
-                    _pendingVm = vm;
+                    InGameNotice.Fail(ModDisplay.CompactLine("Ctrl+Alt+E", "Ready is locked; finish formation classes first."));
                     return;
                 }
 
-                _lastProcessedVm = vm;
-                Apply(vm);
+                var method = FindMethod(vm.GetType(), "ExecuteBeginMission");
+                if (method == null || method.GetParameters().Length != 0)
+                {
+                    InGameNotice.Fail(ModDisplay.CompactLine("Ctrl+Alt+E", "Ready action was not found."));
+                    return;
+                }
+
+                method.Invoke(vm, null);
+                GuildLog.Info("[TBG DEPLOY] Ctrl+Alt+E pressed deployment Ready.", showInGame: false);
             }
             catch (Exception ex)
             {
-                GuildLog.Info(
-                    $"[TBG AUTO FORMATION] auto-assign failed: {ex.Message}",
-                    showInGame: false);
+                _ctrlAltEWasDown = false;
+                GuildLog.Info($"[TBG DEPLOY] ready hotkey failed: {ex.Message}", showInGame: false);
+                InGameNotice.Fail(ModDisplay.CompactLine("Ctrl+Alt+E", ex.Message));
             }
+        }
+
+        private static MethodInfo FindMethod(Type type, string name)
+        {
+            for (var current = type; current != null; current = current.BaseType)
+            {
+                var method = current.GetMethod(
+                    name,
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+                if (method != null)
+                {
+                    return method;
+                }
+            }
+
+            return null;
         }
 
         private static bool IsVmInitialized(object vm)
@@ -202,6 +267,7 @@ namespace BlacksmithGuild.Deployment
                 InfantryDeploymentClass,
                 RangedDeploymentClass,
                 CavalryDeploymentClass,
+                HorseArcherDeploymentClass,
             };
 
             var assigned = 0;
@@ -253,6 +319,9 @@ namespace BlacksmithGuild.Deployment
                         || existingClasses.Contains(5); // InfantryAndRanged
                 case CavalryDeploymentClass:
                     return existingClasses.Contains(CavalryDeploymentClass)
+                        || existingClasses.Contains(6); // CavalryAndHorseArcher
+                case HorseArcherDeploymentClass:
+                    return existingClasses.Contains(HorseArcherDeploymentClass)
                         || existingClasses.Contains(6); // CavalryAndHorseArcher
                 default:
                     return existingClasses.Contains(desiredClass);
