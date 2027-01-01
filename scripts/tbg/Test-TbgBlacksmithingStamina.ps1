@@ -338,14 +338,26 @@ Require-Match 'loop has order travel helper' $loop 'TryStartOrderTravel'
 Require-Match 'order service exposes loop completion hook' $orderService 'TryRunLoopOrderCompletion'
 Require-Match 'order service exposes loop order town' $orderService 'GetLoopOrderTown'
 Require-Match 'order service loop completion delivers order' $orderService 'WriteReport\("loop-complete"'
+Require-Match 'order service accepts special weapon order in town' $orderService 'TryAcceptSpecialWeaponOrderInTown'
+Require-Match 'order service starts issue quest through native manager' $orderService 'StartIssueQuest'
+Require-Match 'order service runs native quest accept consequences' $orderService 'QuestAcceptedConsequences'
+Require-Match 'loop accepts special weapon order in code' $loop 'TryAcceptSpecialWeaponOrderInTown'
+Require-Match 'order service detects completed dagger quest handover' $orderService 'IsDaggerQuestReadyForTurnIn'
+Require-Match 'order service completes dagger quest handover in code' $orderService 'TryCompleteDaggerQuestTurnIn'
+Require-Match 'order service invokes native quest success' $orderService 'SucceedQuest'
+Require-Match 'order service writes quest turn-in report' $orderService 'WriteReport\("quest-turn-in"'
+Require-Match 'order service loop order town returns handover town' $orderService 'dagger quest handover in '
 Require-Match 'entry status prints autopilot block' $entry "autopilot      = Get-ReportValue \`$report 'autopilot'"
 Require-Match 'doc states armed autopilot' $doc 'Armed autopilot'
 Require-Match 'doc states continuation across reload' $doc 'reload and resume'
 Require-Match 'doc states loop order completion' $doc 'Order completion in the loop'
+Require-Match 'doc states special weapon order pickup and handover' $doc 'Special Weapon Order pickup and handover in the loop'
 Require-Match 'agents contract states loop continuation is coded' (Get-Text 'AGENTS.md') 'Loop continuation is coded'
 if ($contract) {
     if ($contract.continuationRules -and $contract.continuationRules.resumesAfterReload -eq $true -and [int]$contract.continuationRules.safeSurfaceSettleMs -eq 4000 -and [int]$contract.continuationRules.operatorIdleThresholdMs -eq 3000 -and [string]$contract.continuationRules.armedFlagFile -eq 'BlacksmithGuild_BlacksmithingAutopilot.json' -and [string]$contract.continuationRules.disarmsOn -match 'AbortBlacksmithingLoopNow') { Add-Pass 'contract defines coded continuation rules' } else { Add-Failure 'contract defines coded continuation rules' }
     if ([string]$contract.orderRules.loopCompletion -match 'TryRunLoopOrderCompletion' -and @($contract.orderRules.sourceAnchors) -contains 'TryStartOrderTravel') { Add-Pass 'contract defines loop order completion' } else { Add-Failure 'contract defines loop order completion' }
+    if ([string]$contract.orderRules.daggerMission -match 'SucceedQuest' -and @($contract.orderRules.sourceAnchors) -contains 'TryCompleteDaggerQuestTurnIn') { Add-Pass 'contract defines special weapon order handover' } else { Add-Failure 'contract defines special weapon order handover' }
+    if ([string]$contract.orderRules.daggerMission -match 'StartIssueQuest' -and @($contract.orderRules.sourceAnchors) -contains 'TryAcceptSpecialWeaponOrderInTown') { Add-Pass 'contract defines special weapon order pickup' } else { Add-Failure 'contract defines special weapon order pickup' }
     if ($contract.tradingRules -and $contract.tradingRules.profitOnly -eq $true -and [string]$contract.tradingRules.redBand -match 'HighProfit' -and [string]$contract.tradingRules.townFunds -match 'face value') { Add-Pass 'contract defines native red-price profit-only trading rules' } else { Add-Failure 'contract defines native red-price profit-only trading rules' }
     if ($contract.namedWeaponPriceLadderRules -and [int]$contract.namedWeaponPriceLadderRules.step -eq 10000 -and @($contract.namedWeaponPriceLadderRules.targets) -contains 5000 -and @($contract.namedWeaponPriceLadderRules.targets) -contains 10000 -and @($contract.namedWeaponPriceLadderRules.targets) -contains 20000 -and [string]$contract.namedWeaponPriceLadderRules.rule -match 'native sell quote fitting town gold') { Add-Pass 'contract defines named weapon price ladder' } else { Add-Failure 'contract defines named weapon price ladder' }
     if ($contract.weaponValuationRules -and [string]$contract.weaponValuationRules.settlementQuoteApi -match 'GetItemPrice' -and $contract.weaponValuationRules.advisorUsesSettlementSellPrice -eq $true -and $contract.weaponValuationRules.ladderTitleShowsBaseAndSellPrice -eq $true -and @($contract.weaponValuationRules.sourceAnchors) -contains 'ReadSettlementSellPrice' -and $contract.weaponValuationRules.comparisonShowsNativeWorthAndTownQuote -eq $true -and [string]$contract.weaponValuationRules.comparisonCommand -eq 'tbg.weapon_sell' -and [string]$contract.weaponValuationRules.comparisonReportFile -eq 'BlacksmithGuild_WeaponSellComparison.json') { Add-Pass 'contract defines weapon valuation and settlement sale price rules' } else { Add-Failure 'contract defines weapon valuation and settlement sale price rules' }

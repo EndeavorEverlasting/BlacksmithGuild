@@ -115,7 +115,7 @@
     ]
   },
   "orderRules": {
-    "daggerMission": "gang leader Special Weapon Order quest (GangLeaderNeedsSpecialWeaponsIssueQuest): each completed custom Dagger crafting order advances the quest; return to the quest giver when all requested daggers are done",
+    "daggerMission": "gang leader Special Weapon Order quest (GangLeaderNeedsSpecialWeaponsIssueQuest): on a friendly town visit the loop accepts an available Special Weapon Order issue in code (IssueManager.StartIssueQuest + native QuestAcceptedConsequences) when no Special Weapon Order is active and the hero meets the native conditions; each completed custom Dagger crafting order advances the quest; when all requested daggers are done the loop travels to the quest giver's town and completes the handover in code (SucceedQuest, relation +8, power +15) instead of leaving the return as a human gate",
     "satisfaction": "a crafted item satisfies the client when the summed differing stats are at least the order template's stats and the swing/thrust damage types match (CraftingOrder.CheckForBonusesAndPenalties)",
     "designSearch": "try every unlocked piece combination for the Dagger template, then tune piece scales (sliders) within 60..140 to maximize the stat margin",
     "craftPath": "native CraftingCampaignBehavior.CreateCraftedWeaponInCraftingOrderMode (so the item-authorship hook, stamina, materials and XP rules run), then native CompleteOrder",
@@ -140,9 +140,12 @@
     "partResearchDelta": "BlacksmithGuild_CraftingOrders.json research block: runs, crafted, smelted, unlockedParts, satisfiableNow, queuedDaggers, lastDetail",
     "travel": "when the order town is not the current settlement the service uses TeleportService.TryTeleportTo first and AutoTravelService at the gate as fallback",
     "report": "BlacksmithGuild_CraftingOrders.json",
-    "loopCompletion": "TryRunLoopOrderCompletion: in Decide, when the party is in the order town and the unlocked parts satisfy a friendly town's dagger order (quest order first, then town dagger orders; the first satisfiable target is cached for 5 s), the loop crafts and delivers it through the native order path (TryCraftAndDeliver) as part of the loop and writes the report with mode loop-complete and the loop source (BlacksmithingAutopilot when the autopilot drives it); GetLoopOrderTown lets the loop travel to the order town first (TryStartOrderTravel, same 60 s cooldown as resupply; order travel arrives in Decide, not Resupply: _orderTravelActive). No separate agentic complete-order call is needed between loop cycles.",
+    "loopCompletion": "TryRunLoopOrderCompletion: in Decide, when the party is in the order town and the unlocked parts satisfy a friendly town's dagger order (quest order first, then town dagger orders; the first satisfiable target is cached for 5 s), the loop crafts and delivers it through the native order path (TryCraftAndDeliver) as part of the loop and writes the report with mode loop-complete and the loop source (BlacksmithingAutopilot when the autopilot drives it); when the Special Weapon Order quest has all requested daggers completed, the loop returns to the quest giver's town and completes the handover in code (TryCompleteDaggerQuestTurnIn, report mode quest-turn-in); GetLoopOrderTown lets the loop travel to the order town or quest handover town first (TryStartOrderTravel, same 60 s cooldown as resupply; order travel arrives in Decide, not Resupply: _orderTravelActive). No separate agentic complete-order call is needed between loop cycles.",
     "sourceAnchors": [
       "TryRunLoopOrderCompletion",
+      "TryAcceptSpecialWeaponOrderInTown",
+      "TryCompleteDaggerQuestTurnIn",
+      "IsDaggerQuestReadyForTurnIn",
       "GetSatisfiableDaggerTarget",
       "EnumerateDaggerOrderCandidates",
       "GetLoopOrderTown",

@@ -1374,6 +1374,16 @@ namespace BlacksmithGuild.Smithing
             // only at the native red (HighProfit) price; non-red goods are never sold.
             RunTownTradePassForVisit();
 
+            // Order lifecycle in code: pick up an available gang leader Special Weapon Order in
+            // the visited town, then complete its dagger orders automatically.
+            if (canAct && BlacksmithGuild.Forge.CraftingOrderService.TryAcceptSpecialWeaponOrderInTown(_source, out var acceptedOrderDetail))
+            {
+                _detail = "accepted special weapon order: " + acceptedOrderDetail;
+                WriteLoopReport();
+                DebugLogger.Test("[TBG LOOP] decide order accept: " + acceptedOrderDetail, showInGame: false);
+                return;
+            }
+
             // Order lifecycle in code: complete a satisfiable dagger order in its town here in
             // the loop. No separate agentic complete-order step is needed between cycles.
             if (canAct && BlacksmithGuild.Forge.CraftingOrderService.TryRunLoopOrderCompletion(_source, out var loopOrderDetail))

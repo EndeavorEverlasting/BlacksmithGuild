@@ -474,6 +474,194 @@ namespace BlacksmithGuild.Forge
         private static OrderRef _cachedSatisfiableOrder;
         private static string _cachedSatisfiableDetail;
         private static DateTime _lastLoopOrderTryUtc = DateTime.MinValue;
+        private static DateTime _lastQuestTurnInTryUtc = DateTime.MinValue;
+        private static DateTime _lastIssueAcceptTryUtc = DateTime.MinValue;
+
+        /// <summary>
+        /// Picks up an available gang leader Special Weapon Order issue in the current town
+        /// and starts its native quest in code. The loop calls this on town visits so special
+        /// weapon orders are part of the default paid work, not a human conversation gate.
+        /// </summary>
+        public static bool TryAcceptSpecialWeaponOrderInTown(string source, out string detail)
+        {
+            detail = null;
+            try
+            {
+                if (Campaign.Current == null || Hero.MainHero == null || MobileParty.MainParty == null
+                    || GameSessionState.IsMissionActiveForTrace())
+                {
+                    return false;
+                }
+
+                var settlement = MobileParty.MainParty.CurrentSettlement;
+                if (settlement == null || !settlement.IsTown
+                    || HostileSettlementGuard.IsHostileToPlayer(settlement)
+                    || TownTargetGuard.IsBesieged(settlement))
+                {
+                    return false;
+                }
+
+                if (FindDaggerQuest()?.Ongoing == true)
+                {
+                    detail = "a Special Weapon Order quest is already active";
+                    return false;
+                }
+
+                var now = DateTime.UtcNow;
+                if ((now - _lastIssueAcceptTryUtc).TotalMilliseconds < 5000)
+                {
+                    return false;
+                }
+
+                _lastIssueAcceptTryUtc = now;
+                var issueManager = Campaign.Current.IssueManager;
+                if (issueManager == null)
+                {
+                    return false;
+                }
+
+                var questType = Type.GetType(
+                    "TaleWorlds.CampaignSystem.Issues.GangLeaderNeedsSpecialWeaponsIssueBehavior+GangLeaderNeedsSpecialWeaponsIssueQuest, TaleWorlds.CampaignSystem");
+                var acceptMethod = questType?.GetMethod(
+                    "QuestAcceptedConsequences",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (acceptMethod == null)
+                {
+                    detail = "Special Weapon Order accept method not found";
+                    return false;
+                }
+
+                foreach (var hero in settlement.Notables)
+                {
+                    if (hero == null || !hero.IsGangLeader || hero.Issue == null)
+                    {
+                        continue;
+                    }
+
+                    var issue = hero.Issue;
+                    if (issue.IssueQuest != null || !issue.IsOngoingWithoutQuest)
+                    {
+                        continue;
+                    }
+
+                    var issueType = issue.GetType().FullName ?? string.Empty;
+                    if (issueType.IndexOf("GangLeaderNeedsSpecialWeaponsIssue", StringComparison.OrdinalIgnoreCase) < 0)
+                    {
+                        continue;
+                    }
+
+                    if (hero.GetRelationWithPlayer() < -10f
+                        || FactionManager.IsAtWarAgainstFaction(hero.MapFaction, Hero.MainHero.MapFaction)
+                        || Hero.MainHero.GetSkillValue(DefaultSkills.Crafting) < 30)
+                    {
+                        detail = "Special Weapon Order from " + SafeHeroName(hero) + " does not meet the native take conditions";
+                        continue;
+                    }
+
+                    if (!issueManager.StartIssueQuest(hero) || issue.IssueQuest == null)
+                    {
+                        detail = "StartIssueQuest failed for Special Weapon Order from " + SafeHeroName(hero);
+                        continue;
+                    }
+
+                    acceptMethod.Invoke(issue.IssueQuest, null);
+                    var accepted = FindDaggerQuest();
+                    if (accepted == null || !accepted.Ongoing)
+                    {
+                        detail = "Special Weapon Order quest did not start after native accept";
+                        continue;
+                    }
+
+                    detail = "accepted Special Weapon Order from " + SafeHeroName(hero) + " in "
+                        + SafeSettlementName(settlement) + "; requested=" + accepted.Requested
+                        + "; template=" + (accepted.CurrentOrder != null ? ReadTemplateId(accepted.CurrentOrder) : "pending");
+                    DebugLogger.Test("[TBG ORDER] issue accepted: " + detail, showInGame: false);
+                    WriteReport("issue-accepted", source ?? "RunBlacksmithingLoopNow", null, detail);
+                    InGameNotice.Info(ModDisplay.CompactLine("Crafting Orders", detail));
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                detail = "Special Weapon Order accept failed: " + (ex.InnerException?.Message ?? ex.Message);
+            }
+
+            return false;
+        }
+
+        private static bool IsDaggerQuestReadyForTurnIn(out Hero giver, out QuestInfo quest, out string detail)
+        {
+            giver = null;
+            quest = null;
+            detail = null;
+            var info = FindDaggerQuest();
+            if (info == null || info.Quest == null)
+            {
+                return false;
+            }
+
+            if (!info.Ongoing || info.Requested <= 0 || info.Completed < info.Requested || info.CurrentOrder != null)
+            {
+                return false;
+            }
+
+            var questGiver = GetMember(info.Quest, "QuestGiver") as Hero
+                ?? GetMember(info.Quest, "_questGiver") as Hero;
+            if (questGiver == null)
+            {
+                detail = "dagger quest giver unavailable";
+                return false;
+            }
+
+            giver = questGiver;
+            quest = info;
+            detail = "dagger quest ready for handover to " + info.GiverName + " in " + SafeSettlementName(questGiver.CurrentSettlement);
+            return true;
+        }
+
+        private static bool TryCompleteDaggerQuestTurnIn(QuestInfo quest, Hero giver, string source, out string detail)
+        {
+            detail = null;
+            try
+            {
+                var party = MobileParty.MainParty;
+                var settlement = giver?.CurrentSettlement;
+                if (party == null || settlement == null || party.CurrentSettlement != settlement)
+                {
+                    detail = "dagger quest handover town is " + SafeSettlementName(settlement);
+                    return false;
+                }
+
+                var succeed = quest.Quest.GetType().GetMethod(
+                    "SucceedQuest",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (succeed == null)
+                {
+                    detail = "dagger quest SucceedQuest method not found";
+                    return false;
+                }
+
+                succeed.Invoke(quest.Quest, null);
+                if (ReadBool(GetMember(quest.Quest, "IsOngoing")))
+                {
+                    detail = "dagger quest handover ran but the quest is still ongoing";
+                    return false;
+                }
+
+                detail = "handed over " + quest.Completed + "/" + quest.Requested + " daggers to "
+                    + quest.GiverName + " in " + SafeSettlementName(settlement)
+                    + "; quest completed (relation +8, power +15)";
+                DebugLogger.Test("[TBG ORDER] quest turn-in: " + detail, showInGame: false);
+                WriteReport("quest-turn-in", source ?? "RunBlacksmithingLoopNow", null, detail);
+                InGameNotice.Success(ModDisplay.CompactLine("Crafting Orders", detail));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                detail = "dagger quest handover failed: " + (ex.InnerException?.Message ?? ex.Message);
+                return false;
+            }
+        }
 
         private static OrderRef GetSatisfiableDaggerTarget(out string detail)
         {
@@ -600,6 +788,42 @@ namespace BlacksmithGuild.Forge
                     return false;
                 }
 
+                var party = MobileParty.MainParty;
+                var now = DateTime.UtcNow;
+
+                // Quest turn-in: after all requested daggers are crafted the native quest
+                // waits for the player to return to the quest giver. Do that handover in
+                // code instead of leaving it as a human gate.
+                if (IsDaggerQuestReadyForTurnIn(out var turnInGiver, out var turnInQuest, out var turnInTownDetail))
+                {
+                    var turnInSettlement = turnInGiver.CurrentSettlement;
+                    if (party.CurrentSettlement == null || party.CurrentSettlement != turnInSettlement)
+                    {
+                        detail = turnInTownDetail ?? ("dagger quest handover town is " + SafeSettlementName(turnInSettlement));
+                        return false;
+                    }
+
+                    if ((now - _lastQuestTurnInTryUtc).TotalMilliseconds < 5000)
+                    {
+                        return false;
+                    }
+
+                    _lastQuestTurnInTryUtc = now;
+                    var handoverSource = source ?? "RunBlacksmithingLoopNow";
+                    if (!TryCompleteDaggerQuestTurnIn(turnInQuest, turnInGiver, handoverSource, out detail))
+                    {
+                        return false;
+                    }
+
+                    _pending = false;
+                    return true;
+                }
+
+                if (turnInTownDetail != null && string.IsNullOrEmpty(detail))
+                {
+                    detail = turnInTownDetail;
+                }
+
                 var target = GetSatisfiableDaggerTarget(out var findDetail);
                 if (target == null)
                 {
@@ -607,14 +831,12 @@ namespace BlacksmithGuild.Forge
                     return false;
                 }
 
-                var party = MobileParty.MainParty;
                 if (party.CurrentSettlement == null || party.CurrentSettlement != target.Town.Settlement)
                 {
                     detail = "order town is " + SafeSettlementName(target.Town.Settlement);
                     return false;
                 }
 
-                var now = DateTime.UtcNow;
                 if ((now - _lastLoopOrderTryUtc).TotalMilliseconds < 5000)
                 {
                     return false;
@@ -665,6 +887,19 @@ namespace BlacksmithGuild.Forge
                 if (behavior == null)
                 {
                     return null;
+                }
+
+                if (IsDaggerQuestReadyForTurnIn(out var turnInGiver, out _, out var turnInTownDetail))
+                {
+                    var turnInSettlement = turnInGiver?.CurrentSettlement;
+                    if (turnInSettlement != null
+                        && turnInSettlement.IsTown
+                        && !HostileSettlementGuard.IsHostileToPlayer(turnInSettlement)
+                        && !TownTargetGuard.IsBesieged(turnInSettlement))
+                    {
+                        detail = turnInTownDetail ?? ("dagger quest handover in " + SafeSettlementName(turnInSettlement));
+                        return turnInSettlement;
+                    }
                 }
 
                 var target = GetSatisfiableDaggerTarget(out detail);
