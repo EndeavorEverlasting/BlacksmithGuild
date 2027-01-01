@@ -47,6 +47,21 @@
   button.ghost { background: transparent; color: var(--muted); border-color: var(--line); }
   button:disabled { opacity: .55; cursor: wait; }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .audio-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+  .audio-now { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .notice { border-left: 3px solid var(--line); padding: 7px 10px; background: #101a22; border-radius: 4px; font-size: 12px; color: var(--info); }
+  .notice.playing { border-left-color: var(--footer); color: var(--footer); }
+  .notice.multi { border-left-color: var(--fail); color: var(--fail); }
+  .audio-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: #0d151c; cursor: pointer; }
+  .audio-row:hover { border-color: var(--header); }
+  .audio-row.picked { border-color: var(--header); background: linear-gradient(180deg, #25475f, #193245); }
+  .audio-row input[type=checkbox] { accent-color: var(--header); width: 16px; height: 16px; margin: 0 10px 0 0; flex: 0 0 auto; }
+  .audio-row .who { display: flex; align-items: center; gap: 4px; }
+  .audio-row .tags { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .tag { font-family: Consolas, monospace; font-size: 11px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .tag.ok { color: var(--footer); border-color: #2c5a3c; }
+  .tag.warn { color: var(--warn); border-color: #5a4a1c; }
+  .tag.gold { color: var(--header); border-color: #6b5a20; }
   .status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
   .kv { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; background: #101a22; }
   .kv .k { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
@@ -130,6 +145,20 @@
         <button class="ghost" onclick="loadState()">Refresh screens</button>
       </div>
       <pre class="output" id="gameScreenOutput">Waiting for an action.</pre>
+    </section>
+
+    <section class="card" style="margin-top:18px">
+      <h2>Audio Output</h2>
+      <div class="rule">========== sound device ==========</div>
+      <p class="muted small" id="audioHint">Loading playback devices…</p>
+      <div class="audio-now" id="audioNow"></div>
+      <div class="audio-list" id="audioDevices"></div>
+      <div class="actions">
+        <button id="applyAudioBtn" class="gold" onclick="applyAudio()">Apply selected output device</button>
+        <button class="ghost" onclick="loadAudio()">Run sound check now</button>
+      </div>
+      <p class="muted small">Tick one device, or tick two devices if two should play. Then press the gold Apply button. Nothing changes until you press it. The sound check reads each device's live level, so “Playing now” shows where sound is really going. Tick two devices and the first ticked row becomes the main Windows output; the other device plays only if an app sends sound there. Calls use the main output. Bannerlord has its own in-game Sound Device setting: set Options &gt; Audio &gt; Sound Device to Default so it follows the Windows output.</p>
+      <pre class="output" id="audioOutput">Waiting for an action.</pre>
     </section>
 
     <section class="card" style="margin-top:18px">
@@ -238,6 +267,8 @@
 
 <script>
 let state = null;
+let audioPickedIds = [];
+let audioPickInit = false;
 const $ = (id) => document.getElementById(id);
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = (id) => { const n = Number($(id).value || 0); return Number.isFinite(n) ? Math.trunc(n) : 0; };
@@ -274,6 +305,7 @@ function renderState() {
   $('defaultGoldTarget').value = s.defaultGoldTarget || 0;
   $('preferredSettlement').value = s.preferredSettlement || '';
   renderGameScreen(s);
+  renderAudio();
   if (!$('pointsSkills').value) $('pointsSkills').value = s.defaultSkillTargets || '';
   if (!$('trainerSkills').value) $('trainerSkills').value = s.defaultSkillTargets || '';
   if (!Number($('goldTarget').value)) $('goldTarget').value = s.defaultGoldTarget || 0;
@@ -363,6 +395,88 @@ function renderGameScreen(s) {
   $('repairGameScreenBtn').disabled = running || !a.needsFix || !(a.preferred && a.preferred.deviceName);
 }
 
+function renderAudio() {
+  const a = (state && state.audio) || {};
+  const endpoints = a.endpoints || [];
+  const hint = $('audioHint');
+  const nowEl = $('audioNow');
+  const applyBtn = $('applyAudioBtn');
+  if (a.error) { hint.textContent = a.error; nowEl.innerHTML = ''; $('audioDevices').innerHTML = ''; applyBtn.disabled = true; return; }
+  if (!endpoints.length) { hint.textContent = 'No active playback devices found.'; nowEl.innerHTML = ''; $('audioDevices').innerHTML = ''; applyBtn.disabled = true; return; }
+  const cur = a.defaultDevice || {};
+  const comm = a.defaultCommunicationDevice || {};
+  const hasId = (id) => endpoints.some(x => x.deviceId === id);
+  audioPickedIds = audioPickedIds.filter(hasId);
+  if (!audioPickInit) {
+    const saved = Array.isArray(state && state.settings && state.settings.selectedAudioDeviceIds) ? state.settings.selectedAudioDeviceIds.filter(hasId) : [];
+    if (saved.length) {
+      audioPickedIds = saved.slice();
+    } else {
+      const playingIds = endpoints.filter(x => x.isAudible).map(x => x.deviceId);
+      audioPickedIds = playingIds.length ? playingIds : [cur.deviceId || endpoints[0].deviceId].filter(Boolean);
+    }
+    audioPickInit = true;
+  }
+  audioPickedIds.sort((p, q) => endpoints.findIndex(x => x.deviceId === p) - endpoints.findIndex(x => x.deviceId === q));
+  const playing = endpoints.filter(x => x.isAudible);
+  const picked = endpoints.filter(x => audioPickedIds.includes(x.deviceId));
+  const levelText = (x) => 'level ' + Math.round((Number(x.peak) || 0) * 100) + '%';
+  let nowHtml = '';
+  if (playing.length > 1) {
+    nowHtml += '<div class="notice multi"><b>Sound is playing on ' + playing.length + ' devices right now:</b> ' + esc(playing.map(x => x.label).join(' and ')) + '.</div>';
+  } else if (playing.length === 1) {
+    nowHtml += '<div class="notice playing"><b>Sound is playing on:</b> ' + esc(playing[0].label) + '.</div>';
+  } else {
+    nowHtml += '<div class="notice">No sound is playing right now. Play something and press “Run sound check now”.</div>';
+  }
+  nowHtml += '<div class="notice"><b>Windows default output:</b> ' + esc(cur.label || 'unknown') + ' · <b>Calls:</b> ' + esc(comm.label || 'unknown') + (a.aligned === false ? ' <span class="warn">(not the same device)</span>' : '') + '.</div>';
+  if (picked.length > 1) {
+    nowHtml += '<div class="notice"><b>Your pick: ' + picked.length + ' devices.</b> ' + esc(picked[0].label) + ' becomes the main Windows output. ' + esc(picked.slice(1).map(x => x.label).join(', ')) + ' also stays ticked. Windows sends new sound to one main output at a time. The other device plays only if an app sends sound there, for example Bannerlord with Sound Device set in game Options. Press Apply to confirm.</div>';
+  } else if (picked.length === 1) {
+    nowHtml += '<div class="notice"><b>Your pick:</b> ' + esc(picked[0].label) + '. Press Apply to confirm.</div>';
+  } else {
+    nowHtml += '<div class="notice multi"><b>Your pick:</b> tick at least one device below.</div>';
+  }
+  nowEl.innerHTML = nowHtml;
+  hint.textContent = 'Sound check: ' + (playing.length ? playing.map(x => x.label + ' (' + levelText(x) + ')').join(', ') : 'all devices are quiet') + '.';
+  $('audioDevices').innerHTML = endpoints.map(x => {
+    const isPicked = audioPickedIds.includes(x.deviceId);
+    const tags = [];
+    if (isPicked && x.deviceId === audioPickedIds[0]) tags.push('<span class="tag gold">Main output</span>');
+    if (x.isDefault) tags.push('<span class="tag gold">Windows default</span>');
+    if (x.isDefaultCommunication) tags.push('<span class="tag">Calls</span>');
+    if (x.isAudible) tags.push('<span class="tag ok">Playing now</span>');
+    if (Number(x.peak) > 0) tags.push('<span class="tag">' + esc(levelText(x)) + '</span>');
+    return '<label class="audio-row' + (isPicked ? ' picked' : '') + '"><span class="who"><input type="checkbox" name="audioPick" value="' + esc(x.deviceId) + '"' + (isPicked ? ' checked' : '') + ' onchange="pickAudio(this.value, this.checked)"><span>' + esc(x.label) + '</span></span><span class="tags">' + tags.join('') + '</span></label>';
+  }).join('');
+  const first = picked[0];
+  const savedSet = Array.isArray(state && state.settings && state.settings.selectedAudioDeviceIds) ? state.settings.selectedAudioDeviceIds : [];
+  const samePick = savedSet.length === audioPickedIds.length && audioPickedIds.every(id => savedSet.includes(id));
+  const already = !!(first && samePick && first.isDefault && first.isDefaultCommunication && a.aligned !== false);
+  applyBtn.disabled = !picked.length || already;
+  applyBtn.textContent = !picked.length ? 'Pick at least one device' : (already ? 'Selection already applied' : (picked.length > 1 ? 'Apply ' + picked.length + ' selected devices' : 'Apply selected output device'));
+}
+
+function pickAudio(deviceId, checked) {
+  if (checked) { if (!audioPickedIds.includes(deviceId)) audioPickedIds.push(deviceId); }
+  else { audioPickedIds = audioPickedIds.filter(id => id !== deviceId); }
+  audioPickInit = true;
+  renderAudio();
+}
+
+async function applyAudio() {
+  if (!audioPickedIds.length) return;
+  $('audioOutput').textContent = 'Applying selected output device(s)…';
+  const result = await api('/api/audio/set', 'POST', { deviceIds: audioPickedIds.slice(), confirm: true });
+  showOutput('audioOutput', result);
+  if (result.ok) { await loadState(); await loadAudio(); }
+}
+
+async function loadAudio() {
+  const a = await api('/api/audio');
+  if (a && a.schema === 'tbg.audio.state.v1') { if (state) state.audio = a; renderAudio(); }
+}
+
 async function repairGameScreen() {
   $('gameScreenOutput').textContent = 'Fixing engine_config.txt…';
   const result = await api('/api/display/repair', 'POST', { dryRun: false });
@@ -442,6 +556,7 @@ async function sendGoldTarget(dryRun) {
 
 loadState();
 setInterval(loadState, 15000);
+setInterval(loadAudio, 2000);
 </script>
 </body>
 </html>

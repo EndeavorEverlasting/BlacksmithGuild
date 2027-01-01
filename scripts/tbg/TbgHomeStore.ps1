@@ -104,6 +104,7 @@ function Get-TbgHomeSettingsDefaults {
         defaultGoldTarget         = 0
         preferredSettlement       = ''
         preferredGameScreen       = ''
+        selectedAudioDeviceIds    = @()
         updatedUtc                = [DateTime]::UtcNow.ToString('o')
     }
 }
@@ -238,6 +239,14 @@ function Save-TbgHomeSettings {
     if ($settlement -notmatch '^[A-Za-z0-9_.-]{0,80}$') { throw 'preferredSettlement must be a settlement id (0..80 safe characters).' }
     $gameScreen = ([string](Get-TbgObjectProperty $Body 'preferredGameScreen' (Get-TbgObjectProperty $existing 'preferredGameScreen' ''))).Trim()
     if ($gameScreen -notmatch '^(\\\\.\\DISPLAY\d+)?$') { throw 'preferredGameScreen must be empty or a Windows display device such as \\\\.\\DISPLAY2.' }
+    $selectedAudio = @()
+    foreach ($rawAudioId in @(Get-TbgObjectProperty $Body 'selectedAudioDeviceIds' (Get-TbgObjectProperty $existing 'selectedAudioDeviceIds' @()))) {
+        $audioId = ([string]$rawAudioId).Trim()
+        if ([string]::IsNullOrWhiteSpace($audioId)) { continue }
+        if ($audioId.Length -gt 200 -or $audioId -match '[\x00-\x1f\x7f]') { throw 'selectedAudioDeviceIds contains an invalid device id.' }
+        if ($selectedAudio -notcontains $audioId) { $selectedAudio += $audioId }
+    }
+    if ($selectedAudio.Count -gt 8) { throw 'selectedAudioDeviceIds has too many entries.' }
 
     $settings = [ordered]@{
         schema                  = $script:TbgHomeSettingsSchema
@@ -247,6 +256,7 @@ function Save-TbgHomeSettings {
         defaultGoldTarget       = $goldTarget
         preferredSettlement     = $settlement
         preferredGameScreen     = $gameScreen
+        selectedAudioDeviceIds  = @($selectedAudio)
         updatedUtc              = [DateTime]::UtcNow.ToString('o')
     }
     Write-TbgHomeJsonFile -Path $paths.settings -Value $settings

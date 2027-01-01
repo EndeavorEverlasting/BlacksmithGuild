@@ -13,6 +13,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'TbgHomeStore.ps1')
 . (Join-Path $PSScriptRoot 'TbgDisplaySettings.ps1')
+. (Join-Path $PSScriptRoot 'TbgAudioSettings.ps1')
 . (Join-Path $RepoRoot 'scripts\bannerlord-paths.ps1')
 
 $homePaths = Initialize-TbgHomeStore
@@ -364,11 +365,17 @@ try {
                 $state = Get-TbgHomeState -BannerlordRoot (Get-TbgBannerlordRootSafe)
                 try { $state.display = Get-TbgHomeDisplayState }
                 catch { $state.display = [ordered]@{ schema = 'tbg.home.display.v1'; error = $_.Exception.Message; screens = @(); gameRunning = (Test-TbgHomeGameRunning) } }
+                try { $state.audio = Get-TbgAudioState }
+                catch { $state.audio = [ordered]@{ schema = 'tbg.audio.state.v1'; error = $_.Exception.Message; endpoints = @() } }
                 Send-TbgHomeJson -Context $context -StatusCode 200 -Payload $state
                 continue
             }
             if ($method -eq 'GET' -and $path -eq '/api/display') {
                 Send-TbgHomeJson -Context $context -StatusCode 200 -Payload (Get-TbgHomeDisplayState)
+                continue
+            }
+            if ($method -eq 'GET' -and $path -eq '/api/audio') {
+                Send-TbgHomeJson -Context $context -StatusCode 200 -Payload (Get-TbgAudioState)
                 continue
             }
 
@@ -431,6 +438,36 @@ try {
                     }
                     $result.display = Get-TbgHomeDisplayState
                     Write-TbgHomeLog ("game-screen repair dryRun={0} fixed={1} preferred={2}" -f $dryRun, $result.fixed, $preferred)
+                    Send-TbgHomeJson -Context $context -StatusCode 200 -Payload $result
+                }
+                '/api/audio/set' {
+                    $dryRun = ConvertTo-TbgBool (Get-TbgHomeProperty $body 'dryRun' $false) $false
+                    $confirm = ConvertTo-TbgBool (Get-TbgHomeProperty $body 'confirm' $false) $false
+                    $ids = New-Object System.Collections.Generic.List[string]
+                    $rawArray = Get-TbgHomeProperty $body 'deviceIds' $null
+                    if ($null -ne $rawArray) {
+                        foreach ($raw in @($rawArray)) {
+                            $id = ([string]$raw).Trim()
+                            if (-not [string]::IsNullOrWhiteSpace($id) -and -not $ids.Contains($id)) { $ids.Add($id) | Out-Null }
+                        }
+                    }
+                    $singleId = ([string](Get-TbgHomeProperty $body 'deviceId' '')).Trim()
+                    if ($ids.Count -eq 0 -and -not [string]::IsNullOrWhiteSpace($singleId)) { $ids.Add($singleId) | Out-Null }
+                    if ($ids.Count -eq 0) { throw 'Pick at least one output device.' }
+                    if (-not $confirm -and -not $dryRun) { throw 'confirmation required: pick one or more devices and press Apply.' }
+                    $result = Set-TbgAudioSelectedDevices -DeviceIds ([string[]]$ids.ToArray()) -DryRun:$dryRun
+                    if (-not $dryRun -and $result.applied) {
+                        $null = Save-TbgHomeSettings -Body @{ selectedAudioDeviceIds = @($result.deviceIds) }
+                        $labels = @($result.selectedDevices | ForEach-Object { [string]$_.label })
+                        $summary = if ($result.multiple) { "Windows output set to {0}; picked {1} devices: {2}" -f [string]$result.device.label, $ids.Count, ($labels -join ', ') } else { "Windows output set to {0}" -f [string]$result.device.label }
+                        $result.receipt = Add-TbgHomeReceipt -Action 'audio-output' -Status 'PASS' -Summary $summary -Detail @{
+                            deviceIds       = @($result.deviceIds)
+                            labels          = @($labels)
+                            primaryDeviceId = [string]$result.primaryDeviceId
+                            aligned         = [bool]$result.aligned
+                        }
+                    }
+                    Write-TbgHomeLog ("audio-output dryRun={0} applied={1} device={2} picked={3}" -f $dryRun, $result.applied, [string]$result.device.label, $ids.Count)
                     Send-TbgHomeJson -Context $context -StatusCode 200 -Payload $result
                 }
                 '/api/live/points' {
