@@ -28,6 +28,11 @@
         "missionBehavior": "BattleOrderMissionBehavior",
         "report": "BlacksmithGuild_BattleOrders.json"
       },
+      "autoStart": {
+        "trigger": "deployment formation classes complete and OrderOfBattleVM.CanStartMission true for 750 ms",
+        "action": "invoke OrderOfBattleVM.ExecuteBeginMission (same as native Ready)",
+        "gate": "DevToolsConfig.BattleOrderAutomationEnabled (tbg.battle_orders on|off)"
+      },
       "deployment": {
         "formationClasses": "AutoDeployFormationClasses assigns missing Infantry, Ranged, Cavalry, HorseArcher",
         "arrangementOnDeploymentFinished": {
@@ -35,13 +40,22 @@
         },
         "charge": "OrderController.SelectAllFormations(false) + SetOrder(OrderType.Charge)"
       },
+      "siegeAssault": {
+        "detection": "Mission.IsSiegeBattle && PlayerTeam == AttackerTeam",
+        "holdFire": "SetOrder(OrderType.HoldFire) at deployment finish and on reinforcement charge while fire is held",
+        "release": {
+          "trigger": "attacker average position progress from attacker start toward defender start >= 0.38 (between 1/3 and 1/2 inside the walls), checked every 250 ms after deployment finish",
+          "action": "SelectAllFormations(false) + SetOrder(OrderType.Charge) + SetOrder(OrderType.FireAtWill)"
+        },
+        "contactCircleSwitch": "skipped in siege assault; siege defense keeps the normal orders"
+      },
       "onFirstEnemyContact": {
-        "trigger": "any active player-team agent within 6.0 m of an active enemy-team agent, checked every 250 ms after deployment finish",
+        "trigger": "open battle only; any active player-team agent within 6.0 m of an active enemy-team agent, checked every 250 ms after deployment finish",
         "action": "every formation SetArrangementOrder(ArrangementOrderCircle) + SelectAllFormations(false) + SetOrder(OrderType.Charge)"
       },
       "reinforcements": {
         "trigger": "player team unit count grows by >= 3 after first charge",
-        "action": "SelectAllFormations(false) + SetOrder(OrderType.Charge) again"
+        "action": "SelectAllFormations(false) + SetOrder(OrderType.Charge) again (plus HoldFire while a siege fire hold is active)"
       }
     }
   },

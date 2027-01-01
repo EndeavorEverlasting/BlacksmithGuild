@@ -17,6 +17,9 @@ namespace BlacksmithGuild.Deployment
     /// This postfix hooks OrderOfBattleVM.Initialize and drives the same native formation-class
     /// selector once per deployment, assigning missing Infantry, Ranged and Cavalry classes to the
     /// first empty unset formations. Existing formation classes are never changed.
+    /// When the formation classes are complete and Ready is enabled, the mod presses Ready for the
+    /// operator after a short settle delay (when BattleOrderAutomationEnabled is on), so the
+    /// pre-battle configuration finishes and the battle begins at once.
     /// </summary>
     public static class AutoDeployFormationClasses
     {
@@ -36,8 +39,12 @@ namespace BlacksmithGuild.Deployment
         private static bool _patchInstalled;
         private static bool _missingLogged;
         private static DateTime _nextAttemptUtc = DateTime.MinValue;
+        private const int AutoReadyDelayMs = 750;
+
         private static object _pendingVm;
         private static object _lastProcessedVm;
+        private static object _autoReadyVm;
+        private static DateTime _readySinceUtc = DateTime.MinValue;
         private static bool _ctrlAltEWasDown;
 
         public static bool Installed => _patchInstalled;
@@ -108,6 +115,8 @@ namespace BlacksmithGuild.Deployment
             if (Mission.Current == null)
             {
                 _lastProcessedVm = null;
+                _autoReadyVm = null;
+                _readySinceUtc = DateTime.MinValue;
                 _ctrlAltEWasDown = false;
                 _pendingVm = null;
                 return;
@@ -147,6 +156,65 @@ namespace BlacksmithGuild.Deployment
             if (_lastProcessedVm != null)
             {
                 PollDeploymentReadyHotkey(_lastProcessedVm);
+                PollAutoReady(_lastProcessedVm);
+            }
+        }
+
+        /// <summary>
+        /// Once the pre-battle deployment configuration is complete (formation classes assigned
+        /// and Ready enabled), press the native Ready action automatically after a short settle
+        /// delay so the battle begins without a manual press. Controlled by BattleOrderAutomationEnabled.
+        /// </summary>
+        private static void PollAutoReady(object vm)
+        {
+            if (!DevToolsConfig.BattleOrderAutomationEnabled || ReferenceEquals(vm, _autoReadyVm))
+            {
+                _readySinceUtc = DateTime.MinValue;
+                return;
+            }
+
+            try
+            {
+                if (!GetBoolProperty(vm, "CanStartMission"))
+                {
+                    _readySinceUtc = DateTime.MinValue;
+                    return;
+                }
+
+                if (_readySinceUtc == DateTime.MinValue)
+                {
+                    _readySinceUtc = DateTime.UtcNow;
+                    return;
+                }
+
+                if ((DateTime.UtcNow - _readySinceUtc).TotalMilliseconds < AutoReadyDelayMs)
+                {
+                    return;
+                }
+
+                if (!GetBoolProperty(vm, "CanStartMission"))
+                {
+                    _readySinceUtc = DateTime.MinValue;
+                    return;
+                }
+
+                var method = FindMethod(vm.GetType(), "ExecuteBeginMission");
+                if (method == null || method.GetParameters().Length != 0)
+                {
+                    _readySinceUtc = DateTime.MinValue;
+                    return;
+                }
+
+                method.Invoke(vm, null);
+                _autoReadyVm = vm;
+                _readySinceUtc = DateTime.MinValue;
+                BattleOrderService.NoteOrderIssued("auto_ready; deployment configuration complete");
+                GuildLog.Info("[TBG DEPLOY] auto-ready pressed deployment Ready.", showInGame: false);
+            }
+            catch (Exception ex)
+            {
+                _readySinceUtc = DateTime.MinValue;
+                GuildLog.Info($"[TBG DEPLOY] auto-ready failed: {ex.Message}", showInGame: false);
             }
         }
 

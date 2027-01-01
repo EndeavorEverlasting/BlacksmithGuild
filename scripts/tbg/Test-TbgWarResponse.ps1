@@ -63,6 +63,13 @@ Require-Match 'battle orders gives charge' $battle 'OrderType\.Charge'
 Require-Match 'battle orders detects enemy contact' $battle 'HasEnemyContact'
 Require-Match 'battle orders handles reinforcements' $battle 'ReinforcementDelta'
 Require-Match 'battle orders reports json' $battle 'BlacksmithGuild_BattleOrders\.json'
+Require-Match 'battle orders detects siege battle' $battle 'IsSiegeBattle'
+Require-Match 'battle orders holds fire in siege assault' $battle 'OrderType\.HoldFire'
+Require-Match 'battle orders releases fire at will in siege assault' $battle 'OrderType\.FireAtWill'
+Require-Match 'battle orders releases fire between a third and half inside the walls' $battle 'SiegeFireReleaseProgress = 0\.38f'
+Require-Match 'battle orders computes siege progress toward the walls' $battle 'ComputeSiegeProgress'
+Require-Match 'deploy auto presses ready after configuration' (Get-Text 'src/BlacksmithGuild/Deployment/AutoDeployFormationClasses.cs') 'PollAutoReady'
+Require-Match 'deploy auto ready uses native begin mission action' (Get-Text 'src/BlacksmithGuild/Deployment/AutoDeployFormationClasses.cs') 'ExecuteBeginMission'
 Require-Match 'submodule ticks war response' $submodule 'WarResponseService\.OnRealtimeTick\(\)'
 Require-Match 'submodule adds battle order behavior' $submodule 'BattleOrderMissionBehavior'
 Require-Match 'town guard picks defender side' $guard 'TryChooseDefenderSide'
@@ -74,11 +81,18 @@ Require-Match 'doc states skein deployment' $doc 'ArrangementOrderSkein'
 Require-Match 'doc states contact circle switch' $doc 'ArrangementOrderCircle'
 Require-Match 'doc states charge order' $doc 'SetOrder\(Charge\)'
 Require-Match 'doc states reinforcement charge' $doc 'reinforcements'
+Require-Match 'doc states siege hold fire' $doc 'HoldFire'
+Require-Match 'doc states siege fire at will' $doc 'FireAtWill'
+Require-Match 'doc states siege release range' $doc 'third to half inside the walls'
+Require-Match 'doc states auto ready start' $doc 'presses Ready automatically'
 
 if ($contract) {
     if ($contract.lifecycles.'war-response'.singleEntryPoint.nativeConsoleToggle -match 'tbg\.war_response') { Add-Pass 'contract defines war response toggle' } else { Add-Failure 'contract defines war response toggle' }
     if ($contract.lifecycles.'battle-orders'.singleEntryPoint.nativeConsoleToggle -match 'tbg\.battle_orders') { Add-Pass 'contract defines battle orders toggle' } else { Add-Failure 'contract defines battle orders toggle' }
     if ([string]$contract.siegeArrivalMenuRule.menuId -eq 'join_siege_event') { Add-Pass 'contract defines siege arrival menu rule' } else { Add-Failure 'contract defines siege arrival menu rule' }
+    if ($contract.lifecycles.'battle-orders'.siegeAssault.holdFire -match 'HoldFire') { Add-Pass 'contract defines siege hold fire' } else { Add-Failure 'contract defines siege hold fire' }
+    if ($contract.lifecycles.'battle-orders'.siegeAssault.release.action -match 'FireAtWill') { Add-Pass 'contract defines siege fire release' } else { Add-Failure 'contract defines siege fire release' }
+    if ($contract.lifecycles.'battle-orders'.autoStart.action -match 'ExecuteBeginMission') { Add-Pass 'contract defines auto start ready' } else { Add-Failure 'contract defines auto start ready' }
 }
 
 $result = [ordered]@{

@@ -25,13 +25,16 @@ The operator's own menus are never touched. The life cycle is on by default and 
 turned on or off in game with the native console: `tbg.war_response on | off | toggle | status`.
 Report: `BlacksmithGuild_WarResponse.json` (`phase`, `targetName`, `threats`, `events`).
 
-## 2. Battle orders — skein charge, contact switch to circle, reinforcements
+## 2. Battle orders — skein charge, contact switch to circle, reinforcements, siege fire hold
 
 `BattleOrderService` + `BattleOrderMissionBehavior`
 (`src/BlacksmithGuild/Deployment/BattleOrderService.cs`), added to every mission from
 `SubModule.OnMissionBehaviorInitialize`:
 - On the deployment screen, `AutoDeployFormationClasses` fills missing formation classes
-  (Infantry, Ranged, Cavalry, HorseArcher) so Ready unlocks.
+  (Infantry, Ranged, Cavalry, HorseArcher) so Ready unlocks. When Ready is enabled and the
+  formation classes are complete, the mod presses Ready automatically after 750 ms (the
+  native `ExecuteBeginMission` action), so the pre-battle configuration finishes and the
+  battle begins at once. `tbg.battle_orders off` stops this auto start.
 - When the operator presses Ready or Enter (`OnDeploymentFinished`), the mod sets every
   formation to the Skein arrangement (`ArrangementOrderSkein`, the F2, F6 skein order).
   The horse archers are included.
@@ -44,8 +47,17 @@ Report: `BlacksmithGuild_WarResponse.json` (`phase`, `targetName`, `threats`, `e
   Charge again, so the units encircle the enemy after the Skein contact.
 - When reinforcements arrive (player team unit count grows by 3 or more), it selects all
   formations again and gives Charge again, so new units engage at once.
-- The mod never overrides later operator orders; it issues Charge only once at deployment
-  finish, once at the first contact switch, and once per reinforcement batch.
+- **Siege assault** (`Mission.IsSiegeBattle` and the player team is the attacker): at
+  deployment finish the mod gives HoldFire together with Charge, so the men advance to the
+  walls with their fire held. It measures progress from the attacker start position toward
+  the defender start position. When the attacking force is a third to half inside the walls
+  (progress 0.38, between 1/3 and 1/2), the mod gives FireAtWill and Charge again, so the
+  men unleash at a safe point inside the walls. The contact switch to Circle is skipped in
+  a siege assault. Reinforcement charges keep HoldFire while the fire hold is active. Siege
+  defense keeps the normal orders.
+- The mod never overrides later operator orders; it issues orders only once at deployment
+  finish, once at the first contact switch (or siege fire release), and once per
+  reinforcement batch.
 
 Toggle: native console `tbg.battle_orders on | off | toggle | status` (on by default).
 Report: `BlacksmithGuild_BattleOrders.json` (`enabled`, `ordersIssued`, `lastDetail`).

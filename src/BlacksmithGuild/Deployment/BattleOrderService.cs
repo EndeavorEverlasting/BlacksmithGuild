@@ -18,8 +18,15 @@ namespace BlacksmithGuild.Deployment
     ///    units encircle the enemy after the Skein contact, and give Charge again.
     /// 4. When reinforcements arrive (player team unit count grows), select all formations
     ///    again and give Charge again, so new units join the fight at once.
-    /// The operator's own later orders are never overwritten; the mod issues Charge only at
-    /// deployment finish, at the first contact switch, and on a reinforcement batch.
+    /// 5. Siege assault (player team attacks in a siege battle): the men Hold Fire while they
+    ///    cross to the walls. When the attacking force is a third to half of the way inside
+    ///    the walls (progress 0.38 from the attacker start toward the defender start, between
+    ///    1/3 and 1/2), the mod issues Fire at Will and Charge again, so the men unleash at a
+    ///    safe point inside the walls. The contact switch to Circle is skipped in a siege
+    ///    assault. Siege defense keeps the normal orders.
+    /// The operator's own later orders are never overwritten; the mod issues orders only at
+    /// deployment finish, at the first contact switch (or siege fire release), and on a
+    /// reinforcement batch.
     /// Toggle: tbg.battle_orders on|off|status (native console), or DevToolsConfig.
     /// </summary>
     public static class BattleOrderService
@@ -41,7 +48,7 @@ namespace BlacksmithGuild.Deployment
             {
                 DevToolsConfig.BattleOrderAutomationEnabled = true;
                 RecordStatus("on");
-                return "tbg.battle_orders: on (skein + charge at deployment, circle + charge on contact, charge on reinforcements)";
+                return "tbg.battle_orders: on (skein + charge at deployment, hold fire until 1/3-1/2 inside walls in a siege assault then fire at will, circle + charge on contact in open battle, charge on reinforcements; starts Ready automatically)";
             }
 
             if (action == "off" || action == "stop" || action == "0")
@@ -115,12 +122,20 @@ namespace BlacksmithGuild.Deployment
         private const int RearmAfterMs = 2000;
         private const int ContactCheckIntervalMs = 250;
         private const float ContactDistanceMeters = 6.0f;
+        // Siege assault: release fire between a third and half of the way inside the walls.
+        private const float SiegeFireReleaseProgress = 0.38f;
 
         private readonly DateTime _createdUtc = DateTime.UtcNow;
         private bool _ordersIssued;
         private bool _contactSwitchDone;
+        private bool _siegeAssault;
+        private bool _siegeFireReleased;
+        private bool _siegeReferenceValid;
+        private Vec3 _siegeAttackerStart;
+        private Vec3 _siegeDefenderStart;
         private DateTime _lastChargeUtc = DateTime.MinValue;
         private DateTime _nextContactCheckUtc = DateTime.MinValue;
+        private DateTime _nextSiegeCheckUtc = DateTime.MinValue;
         private int _lastTeamUnitCount;
         private string _arrangementSummary = string.Empty;
 
@@ -176,8 +191,10 @@ namespace BlacksmithGuild.Deployment
                 }
 
                 // First contact: switch from Skein to Circle and charge again so the units
-                // encircle the enemy after the Skein contact.
+                // encircle the enemy after the Skein contact. Siege assault skips this:
+                // the men keep their formation for the walls and wait for the fire release.
                 if (!_contactSwitchDone
+                    && !_siegeAssault
                     && mission.IsDeploymentFinished
                     && DateTime.UtcNow >= _nextContactCheckUtc)
                 {
@@ -186,6 +203,17 @@ namespace BlacksmithGuild.Deployment
                     {
                         SwitchToCircleOnContact(team, mission.PlayerEnemyTeam);
                     }
+                }
+
+                // Siege assault: hold fire on the approach, then release Fire at Will and
+                // Charge when the attacking force is between 1/3 and 1/2 inside the walls.
+                if (_siegeAssault
+                    && !_siegeFireReleased
+                    && mission.IsDeploymentFinished
+                    && DateTime.UtcNow >= _nextSiegeCheckUtc)
+                {
+                    _nextSiegeCheckUtc = DateTime.UtcNow.AddMilliseconds(ContactCheckIntervalMs);
+                    TryReleaseSiegeFire(team, mission.PlayerEnemyTeam);
                 }
 
                 // Reinforcements arrive as new units on the player team. Select all and
@@ -241,8 +269,19 @@ namespace BlacksmithGuild.Deployment
                 return;
             }
 
+            _siegeAssault = mission.IsSiegeBattle && ReferenceEquals(team, mission.AttackerTeam);
+            if (_siegeAssault)
+            {
+                CaptureSiegeReference(team, mission.PlayerEnemyTeam);
+            }
+
             controller.SelectAllFormations(false);
             controller.SetOrder(OrderType.Charge);
+            if (_siegeAssault)
+            {
+                controller.SetOrder(OrderType.HoldFire);
+            }
+
             _ordersIssued = true;
             _lastChargeUtc = DateTime.UtcNow;
             _lastTeamUnitCount = total;
@@ -250,6 +289,7 @@ namespace BlacksmithGuild.Deployment
 
             var detail = reason
                 + "; charge issued for " + total + " unit(s)"
+                + (_siegeAssault ? "; siege assault hold fire" : string.Empty)
                 + (string.IsNullOrEmpty(_arrangementSummary) ? string.Empty : "; arrangements " + _arrangementSummary);
             BattleOrderService.NoteOrderIssued(detail);
             GuildLog.Info("[TBG BATTLE ORDERS] " + detail, showInGame: false);
@@ -266,12 +306,153 @@ namespace BlacksmithGuild.Deployment
 
             controller.SelectAllFormations(false);
             controller.SetOrder(OrderType.Charge);
+            if (_siegeAssault && !_siegeFireReleased)
+            {
+                controller.SetOrder(OrderType.HoldFire);
+            }
+
             _lastChargeUtc = DateTime.UtcNow;
             _lastTeamUnitCount = total;
 
-            var detail = reason + "; charge issued for " + total + " unit(s)";
+            var detail = reason + "; charge issued for " + total + " unit(s)"
+                + (_siegeAssault && !_siegeFireReleased ? "; hold fire kept" : string.Empty);
             BattleOrderService.NoteOrderIssued(detail);
             GuildLog.Info("[TBG BATTLE ORDERS] " + detail, showInGame: false);
+        }
+
+        private void CaptureSiegeReference(Team team, Team enemyTeam)
+        {
+            var attackerStart = AverageTeamPosition(team);
+            var defenderStart = AverageTeamPosition(enemyTeam);
+            _siegeReferenceValid = false;
+            if (!attackerStart.HasValue || !defenderStart.HasValue)
+            {
+                return;
+            }
+
+            var a = attackerStart.Value;
+            var d = defenderStart.Value;
+            var dx = d.X - a.X;
+            var dy = d.Y - a.Y;
+            var dz = d.Z - a.Z;
+            if ((dx * dx) + (dy * dy) + (dz * dz) < 25f)
+            {
+                return;
+            }
+
+            _siegeAttackerStart = a;
+            _siegeDefenderStart = d;
+            _siegeReferenceValid = true;
+        }
+
+        private void TryReleaseSiegeFire(Team team, Team enemyTeam)
+        {
+            if (!_siegeReferenceValid)
+            {
+                CaptureSiegeReference(team, enemyTeam);
+                if (!_siegeReferenceValid)
+                {
+                    return;
+                }
+            }
+
+            var progress = ComputeSiegeProgress(team);
+            if (progress < SiegeFireReleaseProgress)
+            {
+                return;
+            }
+
+            var controller = team.PlayerOrderController;
+            if (controller == null)
+            {
+                return;
+            }
+
+            var total = CountTeamUnits(team);
+            controller.SelectAllFormations(false);
+            controller.SetOrder(OrderType.Charge);
+            controller.SetOrder(OrderType.FireAtWill);
+            _siegeFireReleased = true;
+            _lastChargeUtc = DateTime.UtcNow;
+            _lastTeamUnitCount = total;
+
+            var detail = "siege_fire_released; progress=" + progress.ToString("0.00")
+                + " (release at " + SiegeFireReleaseProgress.ToString("0.00") + ", between 1/3 and 1/2 inside the walls)"
+                + "; fire at will + charge issued for " + total + " unit(s)";
+            BattleOrderService.NoteOrderIssued(detail);
+            GuildLog.Info("[TBG BATTLE ORDERS] " + detail, showInGame: false);
+        }
+
+        private float ComputeSiegeProgress(Team team)
+        {
+            var current = AverageTeamPosition(team);
+            if (!current.HasValue)
+            {
+                return 0f;
+            }
+
+            var a = _siegeAttackerStart;
+            var d = _siegeDefenderStart;
+            var dx = d.X - a.X;
+            var dy = d.Y - a.Y;
+            var dz = d.Z - a.Z;
+            var forwardLengthSquared = (dx * dx) + (dy * dy) + (dz * dz);
+            if (forwardLengthSquared < 1f)
+            {
+                return 0f;
+            }
+
+            var c = current.Value;
+            var cx = c.X - a.X;
+            var cy = c.Y - a.Y;
+            var cz = c.Z - a.Z;
+            var progress = ((cx * dx) + (cy * dy) + (cz * dz)) / forwardLengthSquared;
+            if (progress < 0f)
+            {
+                return 0f;
+            }
+
+            return progress > 1f ? 1f : progress;
+        }
+
+        private static Vec3? AverageTeamPosition(Team team)
+        {
+            if (team == null)
+            {
+                return null;
+            }
+
+            var agents = team.ActiveAgents;
+            if (agents == null || agents.Count == 0)
+            {
+                return null;
+            }
+
+            float x = 0f;
+            float y = 0f;
+            float z = 0f;
+            var count = 0;
+            for (var i = 0; i < agents.Count; i++)
+            {
+                var agent = agents[i];
+                if (agent == null || !agent.IsActive())
+                {
+                    continue;
+                }
+
+                var position = agent.Position;
+                x += position.X;
+                y += position.Y;
+                z += position.Z;
+                count++;
+            }
+
+            if (count == 0)
+            {
+                return null;
+            }
+
+            return new Vec3(x / count, y / count, z / count, -1f);
         }
 
         private void SwitchToCircleOnContact(Team team, Team enemyTeam)
