@@ -695,6 +695,7 @@ namespace BlacksmithGuild.DevTools
             var main = MobileParty.MainParty;
             var ranked = Settlement.All
                 .Where(IsTownOrVillage)
+                .Where(s => !TownTargetGuard.IsLootedOrRaided(s))
                 .Select(s => new { Settlement = s, Score = ScoreSettlement(s, main), Reason = BuildReason(s) })
                 .OrderByDescending(x => x.Score)
                 .ThenBy(x => x.Settlement.Name?.ToString())
@@ -740,6 +741,13 @@ namespace BlacksmithGuild.DevTools
             if (HostileSettlementGuard.IsHostileToPlayer(destination))
             {
                 _lastFailReason = $"destination {destination.Name} is a hostile town (faction at war with you); choose a friendly settlement";
+                InGameNotice.Blocked($"TBG TRAVEL blocked: {_lastFailReason}");
+                return DevCommandResult.Blocked;
+            }
+
+            if (TownTargetGuard.IsLootedOrRaided(destination))
+            {
+                _lastFailReason = $"destination {destination.Name} is looted or raided; choose another settlement";
                 InGameNotice.Blocked($"TBG TRAVEL blocked: {_lastFailReason}");
                 return DevCommandResult.Blocked;
             }

@@ -476,10 +476,23 @@ Require-Match 'loop console toggle turns on' $loop 'StartLoopNow\(NativeConsoleT
 Require-Match 'loop console toggle turns off' $loop 'AbortNow\(NativeConsoleToggleCommand\)'
 Require-Match 'doc states native console toggle' $doc 'tbg\.blacksmithing_loop'
 Require-Match 'doc states besieged town rule' $doc 'Besieged towns are never targets'
+Require-Match 'town guard checks looted village state' $townGuard 'VillageStates\.Looted'
+Require-Match 'town guard checks raided settlement state' $townGuard 'IsRaided'
+Require-Match 'town guard checks looted village menu' $townGuard 'IsLootedVillageMenu'
+Require-Match 'town guard leaves looted village menu' $townGuard 'TryDismissLootedVillageMenu'
+Require-Match 'circuit skips looted villages' (Get-Text 'src/BlacksmithGuild/MapTrade/KingdomTradeCircuitService.cs') 'TownTargetGuard\.IsLootedOrRaided'
+Require-Match 'loop blocks looted travel targets' $loop 'TownTargetGuard\.IsLootedOrRaided'
+Require-Match 'loop leaves looted village menu in code' $loop 'LeaveLootedVillageMenuInLoop'
+Require-Match 'loop checks looted village menu' $loop 'TownTargetGuard\.IsLootedVillageMenu'
+Require-Match 'autopilot accepts looted village menu as safe surface' $autopilot 'TownTargetGuard\.IsLootedVillageMenu'
+Require-Match 'auto travel blocks looted village destinations' $autoTravelSource 'TownTargetGuard\.IsLootedOrRaided'
+Require-Match 'doc states looted village rule' $doc 'Looted villages are never targets'
 Require-Match 'doc states strangler provenance' $doc 'Strangler provenance'
 Require-Match 'taxonomy states strangler provenance' (Get-Text 'docs/conventions/strangler-decision-taxonomy.md') 'Strangler provenance'
 Require-Match 'agents contract states in-game toggle' (Get-Text 'AGENTS.md') 'tbg\.blacksmithing_loop'
 if ($contract) {
+    if ($contract.lootedVillageRule -and [string]$contract.lootedVillageRule.menuId -eq 'village_looted' -and @($contract.lootedVillageRule.skipLootedVillagesIn).Count -ge 5) { Add-Pass 'contract defines looted village rule' } else { Add-Failure 'contract defines looted village rule' }
+    if ($contract.lootedVillageRule.arrivalMenuHandling -and @($contract.lootedVillageRule.arrivalMenuHandling.leaveEnforcedIn).Count -ge 3) { Add-Pass 'contract defines looted village arrival menu handling' } else { Add-Failure 'contract defines looted village arrival menu handling' }
     if ($contract.besiegedTownRule -and [string]$contract.besiegedTownRule.siegeMenuId -eq 'join_siege_event' -and @($contract.besiegedTownRule.skipBesiegedTownsIn).Count -ge 5) { Add-Pass 'contract defines besieged town rule' } else { Add-Failure 'contract defines besieged town rule' }
     if ($contract.besiegedTownRule.arrivalMenuHandling -and @($contract.besiegedTownRule.arrivalMenuHandling.leaveEnforcedIn).Count -ge 3) { Add-Pass 'contract defines siege arrival menu handling' } else { Add-Failure 'contract defines siege arrival menu handling' }
     if ($contract.singleEntryPoint -and [string]$contract.singleEntryPoint.nativeConsoleToggle -match 'tbg\.blacksmithing_loop' -and [string]$contract.singleEntryPoint.hotkeyStart -eq 'Ctrl+Alt+J' -and [string]$contract.singleEntryPoint.hotkeyStop -eq 'Ctrl+Alt+K') { Add-Pass 'contract defines in-game loop toggle entry points' } else { Add-Failure 'contract defines in-game loop toggle entry points' }

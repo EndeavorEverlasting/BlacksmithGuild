@@ -208,6 +208,35 @@
       "EnumerateOffers"
     ]
   },
+  "lootedVillageRule": {
+    "rule": "A looted or raided village has no village market: the game opens the village_looted map menu ('The village has been looted' / 'Leave...'). The trade circuit, blacksmithing loop travel and auto travel never select a settlement that is looted or raided (Settlement.IsRaided, Settlement.IsUnderRaid or Village.VillageState Looted/BeingRaided).",
+    "enforcedBy": [
+      "src/BlacksmithGuild/DevTools/TownTargetGuard.cs",
+      "src/BlacksmithGuild/MapTrade/KingdomTradeCircuitService.cs",
+      "src/BlacksmithGuild/Smithing/BlacksmithingStaminaLoopService.cs",
+      "src/BlacksmithGuild/DevTools/AutoTravelService.cs"
+    ],
+    "menuId": "village_looted",
+    "villageStateValues": [
+      "Looted",
+      "BeingRaided"
+    ],
+    "arrivalMenuHandling": {
+      "rule": "The village_looted menu is the game's arrival screen at a looted village, not an operator screen. In auto mode the loop runs the native leave option (GetVirtualMenuOptionIsLeave, 'Leave...') in code via TownTargetGuard.TryDismissLootedVillageMenu, then travels to the nearest friendly smithy town. In tandem mode the loop yields to the operator. The autopilot treats this arrival menu as a safe surface to arm and continue from.",
+      "leaveEnforcedIn": [
+        "TownTargetGuard.TryDismissLootedVillageMenu",
+        "BlacksmithingStaminaLoopService.LeaveLootedVillageMenuInLoop",
+        "BlacksmithingAutopilotService.IsSafeSurface"
+      ]
+    },
+    "skipLootedVillagesIn": [
+      "KingdomTradeCircuitService.NearestCandidate",
+      "KingdomTradeCircuitService.IsSettlementRaided",
+      "BlacksmithingStaminaLoopService.TryStartTravelToTown",
+      "AutoTravelService.RefreshChoices",
+      "AutoTravelService.StartTravel"
+    ]
+  },
   "besiegedTownRule": {
     "rule": "A town under siege cannot offer its town menu: the game opens the join_siege_event map menu (assault the siege camp, break in, do not get involved). The blacksmithing loop, resupply offers and order targets never select a besieged town (Settlement.IsUnderSiege or SiegeEvent set); they choose another friendly town instead. Order travel uses the same 60 real-second spacing between town hops as resupply (OrderTravelCooldownElapsed, _orderTravelLastUtc).",
     "enforcedBy": [

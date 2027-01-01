@@ -633,6 +633,11 @@ namespace BlacksmithGuild.Smithing
                     return true;
                 }
 
+                if (settlement.IsVillage && TownTargetGuard.IsLootedVillageMenu(menuId))
+                {
+                    return true;
+                }
+
                 if (string.Equals(menuId, TownOutsideMenuId, StringComparison.Ordinal))
                 {
                     return true;
@@ -851,6 +856,46 @@ namespace BlacksmithGuild.Smithing
                     return;
                 }
 
+                // Looted-village arrival menu: no market options exist here. Leave with the
+                // native leave option and travel to a friendly town instead of stalling.
+                if (TownTargetGuard.IsLootedVillageMenu(menuId))
+                {
+                    if (tandemMode)
+                    {
+                        PauseLoopForOperator("tandem mode: looted village menu; paused until operator");
+                        return;
+                    }
+
+                    if (!LeaveLootedVillageMenuInLoop())
+                    {
+                        return;
+                    }
+
+                    _circuitTravelActive = false;
+                    var friendlyTown = FindNearestTown(party);
+                    if (friendlyTown == null)
+                    {
+                        FinishLoop(
+                            "Blocked",
+                            "left the looted village menu at " + SafeSettlementName(settlement) + ": no friendly town with a smithy was found");
+                        return;
+                    }
+
+                    if (!TryStartTravelToTown(friendlyTown, now, out var lootedTravelDetail))
+                    {
+                        FinishLoop("Blocked", lootedTravelDetail ?? "travel start failed");
+                        return;
+                    }
+
+                    _phase = LoopPhase.Travel;
+                    _detail = "left the looted village menu at " + SafeSettlementName(settlement)
+                        + "; traveling to nearest friendly smithy town " + _targetSettlementName;
+                    WriteLoopReport();
+                    InGameNotice.Info(ModDisplay.CompactLine("Blacksmith Loop", "left the looted village " + SafeSettlementName(settlement) + "; heading to " + _targetSettlementName + "."));
+                    DebugLogger.Test("[TBG LOOP] looted village travel from " + SafeSettlementName(settlement) + " to " + _targetSettlementName + " detail=" + lootedTravelDetail, showInGame: false);
+                    return;
+                }
+
                 if (menuId == TownMenuId && settlement.IsTown)
                 {
                     var arrivedForCircuit = _circuitTravelActive;
@@ -1017,12 +1062,31 @@ namespace BlacksmithGuild.Smithing
             return true;
         }
 
+        private static bool LeaveLootedVillageMenuInLoop()
+        {
+            if (!TownTargetGuard.TryDismissLootedVillageMenu(out var dismissDetail))
+            {
+                FinishLoop("Blocked", "cannot leave the looted village menu: " + (dismissDetail ?? "no leave option"));
+                return false;
+            }
+
+            GameSessionState.Refresh();
+            DebugLogger.Test("[TBG LOOP] left looted village menu: " + dismissDetail, showInGame: false);
+            return true;
+        }
+
         private static bool TryStartTravelToTown(Settlement target, DateTime now, out string detail)
         {
             detail = null;
             if (target == null)
             {
                 detail = "no travel target";
+                return false;
+            }
+
+            if (TownTargetGuard.IsLootedOrRaided(target))
+            {
+                detail = "travel target " + SafeSettlementName(target) + " is looted or raided";
                 return false;
             }
 

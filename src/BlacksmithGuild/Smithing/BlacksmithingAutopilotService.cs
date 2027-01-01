@@ -412,11 +412,13 @@ namespace BlacksmithGuild.Smithing
 
             if (GameSessionState.IsMapMenuOpen)
             {
-                // The siege arrival menu (join_siege_event) is the game's arrival screen at a
-                // besieged town. The loop leaves it in code and goes to a non-besieged town, so
-                // it is a safe surface to arm and continue from. Any other map menu is the
-                // operator's and is never touched.
-                if (TownTargetGuard.IsSiegeArrivalMenu(TownTargetGuard.CurrentMapMenuId()))
+                // The siege arrival menu (join_siege_event) and the looted-village arrival
+                // menu (village_looted) are game arrival screens. The loop leaves them in code
+                // and goes to a friendly town, so both are safe surfaces to arm and continue
+                // from. Any other map menu is the operator's and is never touched.
+                var currentMenuId = TownTargetGuard.CurrentMapMenuId();
+                if (TownTargetGuard.IsSiegeArrivalMenu(currentMenuId)
+                    || TownTargetGuard.IsLootedVillageMenu(currentMenuId))
                 {
                     return true;
                 }

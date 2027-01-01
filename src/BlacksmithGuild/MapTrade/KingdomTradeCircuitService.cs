@@ -641,9 +641,9 @@ namespace BlacksmithGuild.MapTrade
                         continue;
                     }
 
-                    // Never route the party into a village that is under an active raid:
-                    // arriving there opens the looted/encounter menu instead of the village menu.
-                    if (IsSettlementRaided(settlement))
+                    // Never route the party into a village that is under an active raid or already
+                    // looted: arriving there opens village_looted instead of the village menu.
+                    if (IsSettlementRaided(settlement) || TownTargetGuard.IsLootedOrRaided(settlement))
                     {
                         continue;
                     }
@@ -670,7 +670,17 @@ namespace BlacksmithGuild.MapTrade
 
         private static bool IsSettlementRaided(Settlement settlement)
         {
-            if (settlement == null || Campaign.Current == null)
+            if (settlement == null)
+            {
+                return false;
+            }
+
+            if (TownTargetGuard.IsLootedOrRaided(settlement))
+            {
+                return true;
+            }
+
+            if (Campaign.Current == null)
             {
                 return false;
             }

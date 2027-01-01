@@ -14,6 +14,8 @@ namespace BlacksmithGuild.DevTools
     /// - The blacksmithing loop, resupply and the order service never target a besieged town.
     /// - The loop leaves the join_siege_event arrival menu in code (native "leave" option,
     ///   "Don't get involved.") and goes on to a non-besieged town.
+    /// - Looted or raided villages (village_looted) are never targets; the loop leaves that
+    ///   arrival menu in code and goes on to a friendly town.
     /// - The war-response life cycle picks the native defender option ("Break in to help
     ///   the defenders") for an owned settlement that is under siege.
     /// Only these two arrival-menu actions are coded; any other map menu yields to the
@@ -22,6 +24,42 @@ namespace BlacksmithGuild.DevTools
     public static class TownTargetGuard
     {
         public const string SiegeArrivalMenuId = "join_siege_event";
+        public const string LootedVillageMenuId = "village_looted";
+
+        /// <summary>
+        /// True when a settlement is a village that is under raid or already looted. A looted
+        /// village has no market menu: the game opens village_looted instead.
+        /// </summary>
+        public static bool IsLootedOrRaided(Settlement settlement)
+        {
+            if (settlement == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                if (settlement.IsRaided || settlement.IsUnderRaid)
+                {
+                    return true;
+                }
+
+                var village = settlement.Village;
+                if (village != null)
+                {
+                    var state = village.VillageState;
+                    if (state == Village.VillageStates.Looted || state == Village.VillageStates.BeingRaided)
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            return false;
+        }
 
         public static bool IsBesieged(Settlement settlement)
         {
@@ -58,11 +96,31 @@ namespace BlacksmithGuild.DevTools
                 && menuId.IndexOf(SiegeArrivalMenuId, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
+        public static bool IsLootedVillageMenu(string menuId)
+        {
+            return !string.IsNullOrEmpty(menuId)
+                && menuId.IndexOf(LootedVillageMenuId, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         /// <summary>
         /// Leaves the join_siege_event arrival menu with the native leave option
         /// ("Don't get involved."). Returns true only when a leave option ran.
         /// </summary>
         public static bool TryDismissSiegeArrivalMenu(out string detail)
+        {
+            return TryDismissArrivalMenu(out detail);
+        }
+
+        /// <summary>
+        /// Leaves the village_looted arrival menu with the native leave option
+        /// ("Leave..."). Returns true only when a leave option ran.
+        /// </summary>
+        public static bool TryDismissLootedVillageMenu(out string detail)
+        {
+            return TryDismissArrivalMenu(out detail);
+        }
+
+        private static bool TryDismissArrivalMenu(out string detail)
         {
             detail = null;
             var context = Campaign.Current?.CurrentMenuContext;
