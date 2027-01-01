@@ -155,6 +155,16 @@
     "1": "at least one check failed"
   },
   "proofBoundary": "This contract governs how agents operate a live session. It grants no gameplay, save, or certification authority by itself.",
+  "operatorShortcuts": [
+    {
+      "name": "TBG Load Latest DLL.lnk",
+      "location": "Windows Desktop",
+      "target": "ForgeReload.cmd",
+      "arguments": "-Shortcut",
+      "shortcutScript": "scripts/tbg/New-TbgLoadLatestShortcut.ps1",
+      "rule": "Operator double-click shortcut that builds and loads the latest mod DLL through the registered ForgeReload.cmd entry point. -Shortcut only removes the final command prompt pause; save, close, gate, build, install, relaunch and readback stay unchanged."
+    }
+  ],
   "automationSaveCleanClose": {
     "primitive": "AUTOMATION_SAVE_CLEAN_CLOSE",
     "entryPoint": "ForgeReload.cmd",

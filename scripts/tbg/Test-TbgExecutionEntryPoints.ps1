@@ -56,6 +56,8 @@ Require-Match 'doc names Forge.cmd' $doc 'Forge\.cmd'
 Require-Match 'doc names ForgeContinue.cmd' $doc 'ForgeContinue\.cmd'
 Require-Match 'doc names RunCharacterBuildAttach.cmd' $doc 'RunCharacterBuildAttach\.cmd'
 Require-Match 'doc names ForgeStop.cmd' $doc 'ForgeStop\.cmd'
+Require-Match 'doc names the latest DLL desktop shortcut' $doc 'TBG Load Latest DLL\.lnk'
+Require-Match 'doc names the shortcut builder script' $doc 'New-TbgLoadLatestShortcut\.ps1'
 Require-Match 'doc names the launcher checkbox authority' $doc 'LauncherData\.xml'
 Require-Match 'doc forbids a second game' $doc 'never start Steam, the launcher exe'
 Require-Match 'doc forbids ad-hoc close' $doc 'Alt\+F4'
@@ -102,6 +104,8 @@ if ($contract) {
     if ($null -ne $contract.saveVerifiedClose -and [string]$contract.saveVerifiedClose.rule -match '3000 ms' -and [string]$contract.saveVerifiedClose.rule -match 'BlacksmithGuild_ResumeSave' -and [string]$contract.saveVerifiedClose.rule -notmatch 'TBG_AI_AUTHORED_Reload_' -and [string]$contract.saveVerifiedClose.rule -match 'no human authorization file') { Add-Pass 'contract save-verified close requires idle and verified save' }
     else { Add-Failure 'contract save-verified close requires idle and verified save' }
     Require-Values 'contract restart gate preconditions' @($contract.restartGate.preconditions) @('operator input is idle for 3000 ms', 'game status is a safe activity', "the operator's own fresh save is verified on disk (never TBG_AI_AUTHORED_*)")
+    $shortcut = @($contract.operatorShortcuts | Where-Object { [string]$_.name -eq 'TBG Load Latest DLL.lnk' }) | Select-Object -First 1
+    if ($null -ne $shortcut -and [string]$shortcut.target -eq 'ForgeReload.cmd' -and [string]$shortcut.arguments -eq '-Shortcut' -and [string]$shortcut.shortcutScript -eq 'scripts/tbg/New-TbgLoadLatestShortcut.ps1') { Add-Pass 'contract binds the latest DLL desktop shortcut to ForgeReload.cmd' } else { Add-Failure 'contract binds the latest DLL desktop shortcut to ForgeReload.cmd' }
 }
 
 Require-Match 'AGENTS points to live-game computer-use governance' $agents 'live-game-computer-use\.md'
@@ -136,6 +140,13 @@ if ($reloadScript) {
 }
 
 Require-Match 'AGENTS points to execution entry points' $agents 'execution-entry-points\.md'
+$shortcutScript = Get-Text 'scripts/tbg/New-TbgLoadLatestShortcut.ps1'
+$reloadCmd = Get-Text 'ForgeReload.cmd'
+Require-Match 'shortcut script targets ForgeReload.cmd' $shortcutScript "Join-Path \`$repoRoot 'ForgeReload\.cmd'"
+Require-Match 'shortcut script passes -Shortcut' $shortcutScript "Arguments = '-Shortcut'"
+Require-Match 'shortcut script uses the Desktop folder' $shortcutScript "GetFolderPath\('Desktop'\)"
+Require-Match 'ForgeReload.cmd accepts -Shortcut' $reloadCmd 'if /i "%~1"=="-Shortcut"'
+Require-Match 'ForgeReload.cmd suppresses pause for -Shortcut' $reloadCmd 'set "FORGE_NO_PAUSE=1"'
 Require-Match 'launcher-lifecycle skill reads the contract' $skill 'execution-entry-points\.contract\.json'
 
 if ($attachScript) {

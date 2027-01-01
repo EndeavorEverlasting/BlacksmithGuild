@@ -17,6 +17,8 @@ Then paste `docs/evidence/latest/README.md` to any AI agent.
 
 ## Play now (skip cert ceremony)
 
+**Load the latest mod DLL without typing a command:** double-click the desktop shortcut **TBG Load Latest DLL**. It runs the normal reload path (save, close, build, install, relaunch) and closes its own window when done. To recreate the shortcut, run `scripts\tbg\New-TbgLoadLatestShortcut.ps1`.
+
 **Fastest path to gameplay on an existing save:**
 
 ```powershell
