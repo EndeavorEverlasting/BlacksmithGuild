@@ -155,9 +155,10 @@
       <div class="audio-list" id="audioDevices"></div>
       <div class="actions">
         <button id="applyAudioBtn" class="gold" onclick="applyAudio()">Apply selected output device</button>
-        <button class="ghost" onclick="loadAudio()">Run sound check now</button>
+        <button class="ghost" onclick="runSoundCheck()">Run sound check now</button>
+        <button id="fixAudioConfigBtn" class="ghost" onclick="fixAudioConfig()">Fix engine sound settings</button>
       </div>
-      <p class="muted small">Tick one device, or tick two devices if two should play. Then press the gold Apply button. Nothing changes until you press it. The sound check reads each device's live level, so “Playing now” shows where sound is really going. Tick two devices and the first ticked row becomes the main Windows output; the other device plays only if an app sends sound there. Calls use the main output. Bannerlord has its own in-game Sound Device setting: set Options &gt; Audio &gt; Sound Device to Default so it follows the Windows output.</p>
+      <p class="muted small">Tick one device, or tick two devices if two should play. Then press the gold Apply button. Nothing changes until you press it. The sound check reads each device's live level and active app sessions, and checks where Bannerlord is really playing. “Game sound check: FAIL” tells you the game sound is not on your main output. Press “Fix engine sound settings” after you close Bannerlord to keep sound when you switch windows; it needs the game closed. Tick two devices and the first ticked row becomes the main Windows output; the other device plays only if an app sends sound there. Calls use the main output. Bannerlord has its own in-game Sound Device setting: set Options &gt; Audio &gt; Sound Device to Default so it follows the Windows output.</p>
       <pre class="output" id="audioOutput">Waiting for an action.</pre>
     </section>
 
@@ -405,6 +406,7 @@ function renderAudio() {
   if (!endpoints.length) { hint.textContent = 'No active playback devices found.'; nowEl.innerHTML = ''; $('audioDevices').innerHTML = ''; applyBtn.disabled = true; return; }
   const cur = a.defaultDevice || {};
   const comm = a.defaultCommunicationDevice || {};
+  const g = a.gameAudio || {};
   const hasId = (id) => endpoints.some(x => x.deviceId === id);
   audioPickedIds = audioPickedIds.filter(hasId);
   if (!audioPickInit) {
@@ -430,6 +432,15 @@ function renderAudio() {
     nowHtml += '<div class="notice">No sound is playing right now. Play something and press “Run sound check now”.</div>';
   }
   nowHtml += '<div class="notice"><b>Windows default output:</b> ' + esc(cur.label || 'unknown') + ' · <b>Calls:</b> ' + esc(comm.label || 'unknown') + (a.aligned === false ? ' <span class="warn">(not the same device)</span>' : '') + '.</div>';
+  if (!g.running) {
+    nowHtml += '<div class="notice"><b>Game sound check:</b> ' + esc(g.message || 'Bannerlord is not running. Start the game and play some sound, then run the check again.') + '</div>';
+  } else if (g.ok === true) {
+    nowHtml += '<div class="notice playing"><b>Game sound check: PASS.</b> ' + esc(g.message || '') + '</div>';
+  } else if (g.ok === false) {
+    nowHtml += '<div class="notice multi"><b>Game sound check: FAIL.</b> ' + esc(g.message || '') + '</div>';
+  } else {
+    nowHtml += '<div class="notice"><b>Game sound check: WAIT.</b> ' + esc(g.message || '') + '</div>';
+  }
   if (picked.length > 1) {
     nowHtml += '<div class="notice"><b>Your pick: ' + picked.length + ' devices.</b> ' + esc(picked[0].label) + ' becomes the main Windows output. ' + esc(picked.slice(1).map(x => x.label).join(', ')) + ' also stays ticked. Windows sends new sound to one main output at a time. The other device plays only if an app sends sound there, for example Bannerlord with Sound Device set in game Options. Press Apply to confirm.</div>';
   } else if (picked.length === 1) {
@@ -438,7 +449,7 @@ function renderAudio() {
     nowHtml += '<div class="notice multi"><b>Your pick:</b> tick at least one device below.</div>';
   }
   nowEl.innerHTML = nowHtml;
-  hint.textContent = 'Sound check: ' + (playing.length ? playing.map(x => x.label + ' (' + levelText(x) + ')').join(', ') : 'all devices are quiet') + '.';
+  hint.textContent = 'Live levels: ' + (playing.length ? playing.map(x => x.label + ' (' + levelText(x) + ')').join(', ') : 'all devices are quiet') + (g.ok === false ? ' · Game sound check: FAIL' : (g.ok === true ? ' · Game sound check: PASS' : ''));
   $('audioDevices').innerHTML = endpoints.map(x => {
     const isPicked = audioPickedIds.includes(x.deviceId);
     const tags = [];
@@ -447,6 +458,8 @@ function renderAudio() {
     if (x.isDefaultCommunication) tags.push('<span class="tag">Calls</span>');
     if (x.isAudible) tags.push('<span class="tag ok">Playing now</span>');
     if (Number(x.peak) > 0) tags.push('<span class="tag">' + esc(levelText(x)) + '</span>');
+    if (x.endpointMuted) tags.push('<span class="tag warn">Muted</span>');
+    if (x.activeApps && x.activeApps.length) tags.push('<span class="tag ' + (x.isAudible ? 'ok' : 'warn') + '">' + esc(x.activeApps.map(z => z.name + (z.muted ? ' (muted)' : '')).join(', ')) + '</span>');
     return '<label class="audio-row' + (isPicked ? ' picked' : '') + '"><span class="who"><input type="checkbox" name="audioPick" value="' + esc(x.deviceId) + '"' + (isPicked ? ' checked' : '') + ' onchange="pickAudio(this.value, this.checked)"><span>' + esc(x.label) + '</span></span><span class="tags">' + tags.join('') + '</span></label>';
   }).join('');
   const first = picked[0];
@@ -455,6 +468,11 @@ function renderAudio() {
   const already = !!(first && samePick && first.isDefault && first.isDefaultCommunication && a.aligned !== false);
   applyBtn.disabled = !picked.length || already;
   applyBtn.textContent = !picked.length ? 'Pick at least one device' : (already ? 'Selection already applied' : (picked.length > 1 ? 'Apply ' + picked.length + ' selected devices' : 'Apply selected output device'));
+  const fixBtn = $('fixAudioConfigBtn');
+  if (fixBtn) {
+    fixBtn.disabled = !!g.running;
+    fixBtn.title = g.running ? 'Close Bannerlord before changing engine_config.txt.' : 'Sets keep_sounds_when_focused_out = 1 and disable_sound = 0 in engine_config.txt.';
+  }
 }
 
 function pickAudio(deviceId, checked) {
@@ -468,13 +486,55 @@ async function applyAudio() {
   if (!audioPickedIds.length) return;
   $('audioOutput').textContent = 'Applying selected output device(s)…';
   const result = await api('/api/audio/set', 'POST', { deviceIds: audioPickedIds.slice(), confirm: true });
-  showOutput('audioOutput', result);
-  if (result.ok) { await loadState(); await loadAudio(); }
+  if (result.ok) {
+    const lines = [result.output || 'Done.'];
+    const sc = result.soundCheck;
+    if (sc) lines.push('Game sound check: ' + (sc.ok === true ? 'PASS' : (sc.ok === false ? 'FAIL' : 'WAIT')) + (sc.message ? ' — ' + sc.message : ''));
+    if (result.receipt && result.receipt.status) lines.push('Receipt: ' + result.receipt.status);
+    $('audioOutput').textContent = lines.join('\n');
+    await loadState(); await loadAudio();
+  } else {
+    showOutput('audioOutput', result);
+  }
 }
 
 async function loadAudio() {
   const a = await api('/api/audio');
   if (a && a.schema === 'tbg.audio.state.v1') { if (state) state.audio = a; renderAudio(); }
+}
+
+async function runSoundCheck() {
+  $('audioOutput').textContent = 'Running sound check…';
+  const a = await api('/api/audio');
+  if (a && a.schema === 'tbg.audio.state.v1') { if (state) state.audio = a; renderAudio(); }
+  if (!a || a.schema !== 'tbg.audio.state.v1') { $('audioOutput').textContent = 'Sound check failed: no audio state from TBG Home.'; return; }
+  const g = a.gameAudio || {};
+  const lines = [];
+  lines.push('Sound check: ' + (g.ok === true ? 'PASS' : (g.ok === false ? 'FAIL' : 'NOT READY')));
+  if (g.message) lines.push(g.message);
+  lines.push('Windows default output: ' + ((a.defaultDevice && a.defaultDevice.label) || 'unknown'));
+  for (const ep of (a.endpoints || [])) {
+    const pct = Math.round((Number(ep.peak) || 0) * 100);
+    const apps = (ep.activeApps || []).map(z => z.name + (z.muted ? ' (muted)' : '')).join(', ');
+    lines.push('- ' + ep.label + ': level ' + pct + '%, ' + (ep.isAudible ? 'playing' : 'quiet') + ', muted=' + (ep.endpointMuted ? 'yes' : 'no') + (apps ? ', active apps: ' + apps : ''));
+  }
+  const cfg = g.engineConfig || {};
+  if (cfg.exists) lines.push('engine_config.txt: disable_sound = ' + cfg.disableSound + ', sound_device = ' + cfg.soundDevice + ', keep_sounds_when_focused_out = ' + cfg.keepSoundsWhenFocusedOut + '.');
+  $('audioOutput').textContent = lines.join('\n');
+}
+
+async function fixAudioConfig() {
+  $('audioOutput').textContent = 'Fixing engine_config.txt sound settings…';
+  const result = await api('/api/audio/config', 'POST', { dryRun: false });
+  if (result.ok) {
+    let text = result.output || 'Updated.';
+    const r = result.receipt || {};
+    if (r.status) text += '\nReceipt: ' + r.status + (r.summary ? ' — ' + r.summary : '');
+    $('audioOutput').textContent = text;
+    await loadAudio();
+  } else {
+    showOutput('audioOutput', result);
+  }
 }
 
 async function repairGameScreen() {

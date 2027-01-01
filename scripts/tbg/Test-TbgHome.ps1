@@ -158,6 +158,10 @@ try {
     Assert-True 'docs describe the pre-launch screen check' ((Get-Content -LiteralPath (Join-Path $repoRoot 'docs/in-game-surfaces.md') -Raw) -match 'Invoke-TbgDisplayScreenCheck' -and (Get-Content -LiteralPath (Join-Path $repoRoot 'docs/in-game-surfaces.md') -Raw) -match 'BLOCKED_SCREEN_CONFIG_MISMATCH') ''
     Assert-True 'server routes live actions through existing wrappers' ($serverText -match 'Invoke-TbgHeroPoints\.ps1' -and $serverText -match 'Invoke-TbgTrainer\.ps1') ''
     Assert-True 'server records local receipts' ($serverText -match 'Add-TbgHomeReceipt') ''
+    Assert-True 'audio card shows honest game sound check and engine sound fix controls' ($html -match 'Game sound check' -and $html -match 'runSoundCheck' -and $html -match 'fixAudioConfig' -and $html -match '/api/audio/config' -and $html -match 'activeApps') ''
+    Assert-True 'server exposes audio config fix and sound check verdict' ($serverText -match "'/api/audio/config'" -and $serverText -match 'Set-TbgAudioEngineConfig' -and $serverText -match 'soundCheck') ''
+    $audioText = Get-Content -LiteralPath (Join-Path $repoRoot 'scripts/tbg/TbgAudioSettings.ps1') -Raw
+    Assert-True 'audio bridge detects game audio device and muted or unfocused state' ($audioText -match 'GAME_ON_OTHER_DEVICE' -and $audioText -match 'UNFOCUSED_SILENT' -and $audioText -match 'GetSessions' -and $audioText -match 'Set-TbgAudioEngineConfig') ''
 
     $heroText = Get-Content -LiteralPath (Join-Path $repoRoot 'scripts/tbg/Invoke-TbgHeroPoints.ps1') -Raw
     $trainerText = Get-Content -LiteralPath (Join-Path $repoRoot 'scripts/tbg/Invoke-TbgTrainer.ps1') -Raw
@@ -184,7 +188,7 @@ try {
 
     # Start the real local server against the temporary home and verify endpoints with dry-run actions.
     $serverEngineConfig = Join-Path $tempHome 'server-engine_config.txt'
-    [IO.File]::WriteAllText($serverEngineConfig, "graphics_adapter = 0`r`ndisplay_width = 1920`r`ndisplay_height = 1080`r`ndisplay_mode = 1`r`nselected_monitor = 2`r`n", (New-Object System.Text.UTF8Encoding($false)))
+    [IO.File]::WriteAllText($serverEngineConfig, "graphics_adapter = 0`r`ndisplay_width = 1920`r`ndisplay_height = 1080`r`ndisplay_mode = 1`r`nselected_monitor = 2`r`ndisable_sound = 1`r`nkeep_sounds_when_focused_out = 0`r`n", (New-Object System.Text.UTF8Encoding($false)))
     $env:TBG_ENGINE_CONFIG_PATH = $serverEngineConfig
     $pwshPath = (Get-Command pwsh -ErrorAction Stop).Source
     $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $serverPath, '-Serve', '-Port', [string]$testServerPort, '-NoBrowser')
@@ -203,6 +207,11 @@ try {
     if ($ready) {
         $apiState = Invoke-RestMethod -Uri "$baseUrl/api/state" -TimeoutSec 5 -ErrorAction Stop
         Assert-True 'API state returns saved profile' ($apiState.profile.displayName -eq 'Bazaar Quartermaster') ''
+        $apiAudio = Invoke-RestMethod -Uri "$baseUrl/api/audio" -TimeoutSec 10 -ErrorAction Stop
+        Assert-True 'API audio state includes live game sound check' ($apiAudio.schema -eq 'tbg.audio.state.v1' -and $null -ne $apiAudio.gameAudio -and $null -ne $apiAudio.gameAudio.PSObject.Properties['ok'] -and $null -ne $apiAudio.gameAudio.PSObject.Properties['message']) ''
+        $apiAudioConfig = Invoke-RestMethod -Uri "$baseUrl/api/audio/config" -Method Post -ContentType 'application/json' -Body (@{ dryRun = $true } | ConvertTo-Json) -TimeoutSec 10 -ErrorAction Stop
+        Assert-True 'API audio config preview plans keep_sounds_when_focused_out = 1 and disable_sound = 0' ($apiAudioConfig.ok -eq $true -and $apiAudioConfig.dryRun -eq $true -and $apiAudioConfig.applied -eq $false -and @($apiAudioConfig.changes | Where-Object { $_.key -eq 'keep_sounds_when_focused_out' -and $_.to -eq '1' }).Count -eq 1 -and @($apiAudioConfig.changes | Where-Object { $_.key -eq 'disable_sound' -and $_.to -eq '0' }).Count -eq 1) ($apiAudioConfig.output | Out-String)
+        Assert-True 'API audio config preview leaves engine_config unchanged' ((Get-Content -LiteralPath $serverEngineConfig -Raw) -match 'keep_sounds_when_focused_out = 0' -and (Get-Content -LiteralPath $serverEngineConfig -Raw) -match 'disable_sound = 1') ''
         $saved = Invoke-RestMethod -Uri "$baseUrl/api/settings" -Method Post -ContentType 'application/json' -Body (@{ keepGameFocused = $true; writeInGameReceipt = $true; defaultSkillTargets = 'Steward=25'; defaultGoldTarget = 0; preferredSettlement = 'town_A1'; preferredGameScreen = '\\.\DISPLAY2' } | ConvertTo-Json) -TimeoutSec 5 -ErrorAction Stop
         Assert-True 'API settings save works' ($saved.ok -eq $true -and $saved.settings.preferredSettlement -eq 'town_A1' -and $saved.settings.preferredGameScreen -eq '\\.\DISPLAY2') ''
         $apiDisplay = Invoke-RestMethod -Uri "$baseUrl/api/display" -TimeoutSec 5 -ErrorAction Stop

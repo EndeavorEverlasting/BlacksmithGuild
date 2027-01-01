@@ -7,8 +7,30 @@ $script:TbgAudioNativeSource = @'
 using System;
 using System.Runtime.InteropServices;
 
+public class TbgAudioSessionInfo
+{
+    public int ProcessId;
+    public string ProcessName;
+    public int State;
+    public bool Muted;
+    public float Volume;
+    public bool IsGame;
+}
+
+public class TbgAudioEndpointVolumeInfo
+{
+    public bool Muted;
+    public float Volume;
+}
+
 public static class TbgAudioNative
 {
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDeviceEnumerator
     {
@@ -35,6 +57,90 @@ public static class TbgAudioNative
         int GetMeteringChannelCount(out int channelCount);
         int GetChannelsPeakValues(int channelCount, [Out] float[] peakValues);
         int QueryHardwareSupport(out int hardwareSupportMask);
+    }
+
+    [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioEndpointVolume
+    {
+        int RegisterControlChangeNotify(IntPtr notify);
+        int UnregisterControlChangeNotify(IntPtr notify);
+        int GetChannelCount(out int count);
+        int SetMasterVolumeLevel(float level, ref Guid ctx);
+        int SetMasterVolumeLevelScalar(float level, ref Guid ctx);
+        int GetMasterVolumeLevel(out float level);
+        int GetMasterVolumeLevelScalar(out float level);
+        int SetChannelVolumeLevel(int ch, float level, ref Guid ctx);
+        int SetChannelVolumeLevelScalar(int ch, float level, ref Guid ctx);
+        int GetChannelVolumeLevel(int ch, out float level);
+        int GetChannelVolumeLevelScalar(int ch, out float level);
+        int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, ref Guid ctx);
+        int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
+        int GetVolumeStepInfo(out int step, out int stepCount);
+        int VolumeStepUp(ref Guid ctx);
+        int VolumeStepDown(ref Guid ctx);
+        int QueryHardwareSupport(out int mask);
+        int GetVolumeRange(out float min, out float max, out float inc);
+    }
+
+    [ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioSessionManager2
+    {
+        int GetAudioSessionControl(IntPtr sessionGuid, int flags, out IntPtr ctl);
+        int GetSimpleAudioVolume(IntPtr sessionGuid, int flags, out IntPtr vol);
+        int GetSessionEnumerator(out IAudioSessionEnumerator e);
+        int RegisterSessionNotification(IntPtr notify);
+        int UnregisterSessionNotification(IntPtr notify);
+        int RegisterDuckNotification(string name, IntPtr notify);
+        int UnregisterDuckNotification(IntPtr notify);
+    }
+
+    [ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioSessionEnumerator
+    {
+        int GetCount(out int count);
+        int GetSession(int index, out IAudioSessionControl ctl);
+    }
+
+    [ComImport, Guid("F4B1A599-7266-4319-A8CA-E70ACB11E8CD"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioSessionControl
+    {
+        int GetState(out int state);
+        int GetDisplayName(out IntPtr name);
+        int SetDisplayName([MarshalAs(UnmanagedType.LPWStr)] string name, ref Guid ctx);
+        int GetIconPath(out IntPtr path);
+        int SetIconPath([MarshalAs(UnmanagedType.LPWStr)] string path, ref Guid ctx);
+        int GetGroupingParam(out Guid g);
+        int SetGroupingParam(ref Guid g, ref Guid ctx);
+        int RegisterAudioSessionNotification(IntPtr n);
+        int UnregisterAudioSessionNotification(IntPtr n);
+    }
+
+    [ComImport, Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioSessionControl2
+    {
+        int GetState(out int state);
+        int GetDisplayName(out IntPtr name);
+        int SetDisplayName([MarshalAs(UnmanagedType.LPWStr)] string name, ref Guid ctx);
+        int GetIconPath(out IntPtr path);
+        int SetIconPath([MarshalAs(UnmanagedType.LPWStr)] string path, ref Guid ctx);
+        int GetGroupingParam(out Guid g);
+        int SetGroupingParam(ref Guid g, ref Guid ctx);
+        int RegisterAudioSessionNotification(IntPtr n);
+        int UnregisterAudioSessionNotification(IntPtr n);
+        int GetSessionIdentifier(out IntPtr id);
+        int GetSessionInstanceIdentifier(out IntPtr id);
+        int GetProcessId(out int pid);
+        int IsSystemSoundsSession();
+        int SetDuckingPreference(bool opt);
+    }
+
+    [ComImport, Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface ISimpleAudioVolume
+    {
+        int SetMasterVolume(float level, ref Guid ctx);
+        int GetMasterVolume(out float level);
+        int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, ref Guid ctx);
+        int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
     }
 
     [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
@@ -101,6 +207,91 @@ public static class TbgAudioNative
         }
         catch { }
         return result;
+    }
+
+    public static TbgAudioSessionInfo[] GetSessions(string deviceId)
+    {
+        var list = new System.Collections.Generic.List<TbgAudioSessionInfo>();
+        try
+        {
+            var enumerator = (IMMDeviceEnumerator)(new MMDeviceEnumeratorComObject());
+            IMMDevice dev;
+            if (enumerator.GetDevice(deviceId, out dev) != 0 || dev == null) return list.ToArray();
+            Guid smIid = typeof(IAudioSessionManager2).GUID;
+            object so;
+            if (dev.Activate(ref smIid, 23, IntPtr.Zero, out so) != 0 || so == null) return list.ToArray();
+            var sm = (IAudioSessionManager2)so;
+            IAudioSessionEnumerator se;
+            if (sm.GetSessionEnumerator(out se) != 0 || se == null) return list.ToArray();
+            int n;
+            if (se.GetCount(out n) != 0) return list.ToArray();
+            for (int i = 0; i < n; i++)
+            {
+                try
+                {
+                    IAudioSessionControl c;
+                    if (se.GetSession(i, out c) != 0 || c == null) continue;
+                    var info = new TbgAudioSessionInfo();
+                    c.GetState(out info.State);
+                    var c2 = c as IAudioSessionControl2;
+                    int pid = 0;
+                    if (c2 != null) { try { c2.GetProcessId(out pid); } catch { } }
+                    if (pid <= 0) continue;
+                    info.ProcessId = pid;
+                    info.ProcessName = "";
+                    try { info.ProcessName = System.Diagnostics.Process.GetProcessById(pid).ProcessName; } catch { }
+                    try
+                    {
+                        var sv = (ISimpleAudioVolume)c;
+                        sv.GetMute(out info.Muted);
+                        sv.GetMasterVolume(out info.Volume);
+                    }
+                    catch { }
+                    string nm = (info.ProcessName ?? "").ToLowerInvariant();
+                    info.IsGame = nm.StartsWith("taleworlds.mountandblade") || nm.Contains("bannerlord");
+                    list.Add(info);
+                }
+                catch { }
+            }
+        }
+        catch { }
+        return list.ToArray();
+    }
+
+    public static TbgAudioEndpointVolumeInfo GetEndpointVolumeInfo(string deviceId)
+    {
+        var info = new TbgAudioEndpointVolumeInfo();
+        try
+        {
+            var enumerator = (IMMDeviceEnumerator)(new MMDeviceEnumeratorComObject());
+            IMMDevice dev;
+            if (enumerator.GetDevice(deviceId, out dev) != 0 || dev == null) return info;
+            Guid volIid = typeof(IAudioEndpointVolume).GUID;
+            object vo;
+            if (dev.Activate(ref volIid, 23, IntPtr.Zero, out vo) != 0 || vo == null) return info;
+            var vol = (IAudioEndpointVolume)vo;
+            float scalar = 0;
+            vol.GetMasterVolumeLevelScalar(out scalar);
+            bool mute = false;
+            vol.GetMute(out mute);
+            info.Volume = scalar;
+            info.Muted = mute;
+        }
+        catch { }
+        return info;
+    }
+
+    public static int GetForegroundProcessId()
+    {
+        try
+        {
+            IntPtr h = GetForegroundWindow();
+            if (h == IntPtr.Zero) return 0;
+            uint pid;
+            GetWindowThreadProcessId(h, out pid);
+            return (int)pid;
+        }
+        catch { return 0; }
     }
 
     public static int SetDefault(string deviceId, int role)
@@ -193,17 +384,79 @@ function Get-TbgAudioActivityMap {
 if ($null -eq $script:TbgAudioLastSeen) { $script:TbgAudioLastSeen = @{} }
 $script:TbgAudioAudibleHoldSeconds = 3.0
 
+function Get-TbgAudioEngineConfig {
+    param([string]$ConfigPath = '')
+    if ([string]::IsNullOrWhiteSpace($ConfigPath)) {
+        if (-not [string]::IsNullOrWhiteSpace($env:TBG_ENGINE_CONFIG_PATH)) { $ConfigPath = $env:TBG_ENGINE_CONFIG_PATH }
+        elseif (-not [string]::IsNullOrWhiteSpace($env:USERPROFILE)) { $ConfigPath = Join-Path $env:USERPROFILE 'Documents\Mount and Blade II Bannerlord\Configs\engine_config.txt' }
+        else { $ConfigPath = Join-Path $HOME 'Documents/Mount and Blade II Bannerlord/Configs/engine_config.txt' }
+    }
+    $exists = Test-Path -LiteralPath $ConfigPath -PathType Leaf
+    $values = @{ disable_sound = $null; sound_device = $null; keep_sounds_when_focused_out = $null }
+    if ($exists) {
+        try {
+            foreach ($line in [IO.File]::ReadAllLines($ConfigPath)) {
+                if ($line -match '^\s*([A-Za-z0-9_]+)\s*=\s*(.*?)\s*$') {
+                    $key = $Matches[1]
+                    if ($values.ContainsKey($key)) { $values[$key] = $Matches[2] }
+                }
+            }
+        }
+        catch { }
+    }
+    $disableSound = $null; $soundDevice = $null; $keepSounds = $null
+    $parsed = 0
+    if ($null -ne $values.disable_sound -and [int]::TryParse([string]$values.disable_sound, [ref]$parsed)) { $disableSound = $parsed }
+    $parsed = 0
+    if ($null -ne $values.sound_device -and [int]::TryParse([string]$values.sound_device, [ref]$parsed)) { $soundDevice = $parsed }
+    $parsed = 0
+    if ($null -ne $values.keep_sounds_when_focused_out -and [int]::TryParse([string]$values.keep_sounds_when_focused_out, [ref]$parsed)) { $keepSounds = $parsed }
+    return [ordered]@{
+        path                      = $ConfigPath
+        exists                    = [bool]$exists
+        disableSound              = $disableSound
+        soundDevice               = $soundDevice
+        keepSoundsWhenFocusedOut  = $keepSounds
+    }
+}
+
 function Get-TbgAudioState {
     param([switch]$NoActivity)
     $defaults = Get-TbgAudioDefaultIds
     $endpoints = @(Get-TbgAudioEndpoints)
     $now = [DateTime]::UtcNow
-    if (-not $NoActivity) {
-        $activity = Get-TbgAudioActivityMap -Endpoints $endpoints
-        foreach ($endpoint in $endpoints) {
-            $id = [string]$endpoint.deviceId
+    $activity = $null
+    if (-not $NoActivity) { $activity = Get-TbgAudioActivityMap -Endpoints $endpoints }
+    foreach ($endpoint in $endpoints) {
+        $id = [string]$endpoint.deviceId
+        $endpoint.endpointMuted = $false
+        $endpoint.endpointVolume = 0.0
+        try {
+            $ev = [TbgAudioNative]::GetEndpointVolumeInfo($id)
+            $endpoint.endpointMuted = [bool]$ev.Muted
+            $endpoint.endpointVolume = [math]::Round([double]$ev.Volume, 2)
+        }
+        catch { }
+        $apps = New-Object System.Collections.Generic.List[object]
+        try {
+            foreach ($s in @([TbgAudioNative]::GetSessions($id))) {
+                if ($null -eq $s -or [int]$s.State -ne 1) { continue }
+                $name = if ($s.IsGame) { 'Bannerlord' } else { [string]$s.ProcessName }
+                if ([string]::IsNullOrWhiteSpace($name)) { continue }
+                $apps.Add([ordered]@{
+                    processId = [int]$s.ProcessId
+                    name      = $name
+                    muted     = [bool]$s.Muted
+                    volume    = [math]::Round([double]$s.Volume, 2)
+                    isGame    = [bool]$s.IsGame
+                }) | Out-Null
+            }
+        }
+        catch { }
+        $endpoint.activeApps = @($apps.ToArray())
+        if (-not $NoActivity) {
             $peak = 0.0
-            if ($activity.ContainsKey($id)) { $peak = [double]$activity[$id] }
+            if ($null -ne $activity -and $activity.ContainsKey($id)) { $peak = [double]$activity[$id] }
             $endpoint.peak = [math]::Round($peak, 4)
             $live = ($peak -ge 0.001)
             if ($live) { $script:TbgAudioLastSeen[$id] = $now }
@@ -219,6 +472,76 @@ function Get-TbgAudioState {
     $default = $endpoints | Where-Object { $_.isDefault } | Select-Object -First 1
     $comm = $endpoints | Where-Object { $_.isDefaultCommunication } | Select-Object -First 1
     $playing = @($endpoints | Where-Object { $_.isAudible })
+    $mainLabel = if ($null -ne $default) { [string]$default.label } else { '' }
+
+    # Game sound check: which device does Bannerlord really play on, and will the user hear it?
+    $gamePids = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'TaleWorlds.MountAndBlade*' -or $_.ProcessName -like '*Bannerlord*' } | ForEach-Object { [int]$_.Id })
+    $foregroundPid = 0
+    try { $foregroundPid = [int][TbgAudioNative]::GetForegroundProcessId() } catch { }
+    $gameFocused = ($foregroundPid -gt 0 -and ($gamePids -contains $foregroundPid))
+    $engineConfig = Get-TbgAudioEngineConfig
+    $gameSessions = New-Object System.Collections.Generic.List[object]
+    foreach ($endpoint in $endpoints) {
+        foreach ($app in @($endpoint.activeApps)) {
+            if (-not [bool]$app.isGame) { continue }
+            $gameSessions.Add([ordered]@{
+                deviceId       = [string]$endpoint.deviceId
+                label          = [string]$endpoint.label
+                processId      = [int]$app.processId
+                processName    = [string]$app.name
+                muted          = [bool]$app.muted
+                volume         = [double]$app.volume
+                endpointMuted  = [bool]$endpoint.endpointMuted
+                endpointVolume = [double]$endpoint.endpointVolume
+                peak           = [double]$endpoint.peak
+            }) | Out-Null
+        }
+    }
+    $running = ($gamePids.Count -gt 0)
+    $onMain = @($gameSessions | Where-Object { [string]$_.deviceId -ieq [string]$defaults.console })
+    $offMain = @($gameSessions | Where-Object { [string]$_.deviceId -ine [string]$defaults.console })
+    $mutedOnMain = @($onMain | Where-Object { $_.muted -or $_.volume -le 0.001 -or $_.endpointMuted -or $_.endpointVolume -le 0.001 })
+    $sendToLabels = @($gameSessions | ForEach-Object { [string]$_.label } | Select-Object -Unique)
+    $ok = $null
+    $code = 'GAME_NOT_RUNNING'
+    $message = 'Bannerlord is not running. Start the game and play some sound, then run the check again.'
+    if (-not $running) {
+        $ok = $null
+    }
+    elseif ($engineConfig.disableSound -eq 1) {
+        $ok = $false; $code = 'SOUND_DISABLED'
+        $message = 'Sound is off in engine_config.txt (disable_sound = 1). Close Bannerlord and press the fix button to set disable_sound = 0, then start the game again.'
+    }
+    elseif (-not $gameFocused -and $engineConfig.keepSoundsWhenFocusedOut -eq 0) {
+        $ok = $false; $code = 'UNFOCUSED_SILENT'
+        $where = if ($sendToLabels.Count -gt 0) { " Bannerlord sound goes to $($sendToLabels -join ', ')." } else { '' }
+        $message = "Bannerlord stops sound while another window has focus. engine_config.txt has keep_sounds_when_focused_out = 0.$where Click the Bannerlord window to test the sound. Close the game and press the fix button to keep sound when you switch windows."
+    }
+    elseif ($onMain.Count -eq 0 -and $offMain.Count -gt 0) {
+        $ok = $false; $code = 'GAME_ON_OTHER_DEVICE'
+        $message = "Bannerlord sends sound to $($sendToLabels -join ', '), not to your main output $mainLabel. Windows does not move a running game to a new output. In Bannerlord open Options > Audio > Sound Device and pick your device, or close and open the game again after you apply the output."
+    }
+    elseif ($onMain.Count -gt 0 -and $mutedOnMain.Count -gt 0) {
+        $ok = $false; $code = 'GAME_MUTED'
+        $message = "Bannerlord sound on $mainLabel is muted or at zero volume. Raise the game volume and the Windows device volume."
+    }
+    elseif ($onMain.Count -gt 0) {
+        $peakMain = 0.0
+        foreach ($s in $onMain) { if ([double]$s.peak -gt $peakMain) { $peakMain = [double]$s.peak } }
+        if ($peakMain -lt 0.001) {
+            $ok = $null; $code = 'QUIET'
+            $message = "Bannerlord is connected to $mainLabel, but no sound level is measured right now. Play some sound in the game and run the check again."
+        }
+        else {
+            $ok = $true; $code = 'OK'
+            $message = "Bannerlord sound is going to $mainLabel."
+        }
+    }
+    else {
+        $ok = $null; $code = 'NO_ACTIVE_SOUND'
+        $message = 'Bannerlord is running but sends no active sound to any device right now. Start or load a game so Bannerlord plays sound, then run the check again.'
+    }
+
     return [ordered]@{
         schema                   = 'tbg.audio.state.v1'
         endpoints                = $endpoints
@@ -231,6 +554,20 @@ function Get-TbgAudioState {
         playingNow               = @($playing | ForEach-Object { [string]$_.label })
         multiplePlaying          = ($playing.Count -gt 1)
         activityWindowMs         = if ($NoActivity) { 0 } else { 480 }
+        gameAudio                = [ordered]@{
+            running                   = [bool]$running
+            processIds                = @($gamePids)
+            focused                   = [bool]$gameFocused
+            mainOutputDeviceId        = [string]$defaults.console
+            mainOutputLabel           = $mainLabel
+            sendToLabels              = @($sendToLabels)
+            activeDevices             = @($gameSessions | ForEach-Object { [ordered]@{ deviceId = [string]$_.deviceId; label = [string]$_.label; muted = [bool]$_.muted; volume = [double]$_.volume; endpointMuted = [bool]$_.endpointMuted; endpointVolume = [double]$_.endpointVolume } })
+            engineConfig              = $engineConfig
+            keepSoundsWhenFocusedOut  = $engineConfig.keepSoundsWhenFocusedOut
+            ok                        = $ok
+            code                      = $code
+            message                   = $message
+        }
     }
 }
 
@@ -305,4 +642,106 @@ function Set-TbgAudioSelectedDevices {
         $result.output = $result.output + (" You picked {0} devices: {1}. Windows sends new sound to one main output ({2}) at a time. {3} plays only when an app sends sound to it, for example Bannerlord with Sound Device set in game Options. To play the same sound on two devices at once, you need an audio mixer app outside TBG Home." -f $ids.Count, ($labels -join ', '), [string]$result.device.label, ($others -join ', '))
     }
     return $result
+}
+
+function Set-TbgAudioEngineConfig {
+    param(
+        [switch]$DryRun,
+        [bool]$GameRunning = $false,
+        [string]$ConfigPath = ''
+    )
+    $config = Get-TbgAudioEngineConfig -ConfigPath $ConfigPath
+    $path = $config.path
+    if (-not $config.exists) {
+        throw "Bannerlord engine_config.txt was not found at $path. Start Bannerlord once and exit normally to create it."
+    }
+    if (-not $DryRun) {
+        # Same engine_config write boundary as the game screen change: never while the game runs.
+        if (-not (Get-Command Get-TbgInteropGateDecision -ErrorAction SilentlyContinue)) {
+            . (Join-Path $PSScriptRoot 'TbgInterop.ps1')
+        }
+        $soundGateRequest = [pscustomobject]@{
+            schema      = 'tbg.interop-gate.request/v1'
+            lifecycle   = 'game-screen-config'
+            primitive   = 'SET_GAME_SCREEN'
+            entryPoint  = 'TbgAudioSettings.ps1'
+            gameRunning = [bool]$GameRunning
+        }
+        $soundGate = Get-TbgInteropGateDecision -Request $soundGateRequest -LiveProbe
+        if (-not [bool]$soundGate.allowed) {
+            if ([bool]$GameRunning) {
+                throw "Bannerlord is running. Close the game before you change sound settings in engine_config.txt. ($($soundGate.state))"
+            }
+            throw ("Sound config blocked by interoperability gate: {0}. {1}" -f $soundGate.state, (($soundGate.reasons | Select-Object -First 1)))
+        }
+    }
+    $rawBytes = [IO.File]::ReadAllBytes($path)
+    $hasBom = ($rawBytes.Length -ge 3 -and $rawBytes[0] -eq 0xEF -and $rawBytes[1] -eq 0xBB -and $rawBytes[2] -eq 0xBF)
+    $offset = if ($hasBom) { 3 } else { 0 }
+    $text = (New-Object System.Text.UTF8Encoding($false)).GetString($rawBytes, $offset, $rawBytes.Length - $offset)
+    $wanted = [ordered]@{
+        keep_sounds_when_focused_out = '1'
+        disable_sound                = '0'
+    }
+    $parts = [regex]::Split($text, '(\r\n|\n|\r)')
+    $changes = New-Object System.Collections.Generic.List[object]
+    $found = @{}
+    for ($i = 0; $i -lt $parts.Count; $i += 2) {
+        $line = $parts[$i]
+        if ($line -match '^(\s*)([A-Za-z0-9_]+)(\s*=\s*)(.*?)(\s*)$') {
+            $key = $Matches[2]
+            if ($wanted.Contains($key)) {
+                $found[$key] = $true
+                $currentValue = $Matches[4]
+                $newValue = [string]$wanted[$key]
+                if ($currentValue -ne $newValue) {
+                    $changes.Add([ordered]@{ key = $key; from = $currentValue; to = $newValue }) | Out-Null
+                }
+                if (-not $DryRun) {
+                    $parts[$i] = "{0}{1}{2}{3}{4}" -f $Matches[1], $key, $Matches[3], $newValue, $Matches[5]
+                }
+            }
+        }
+    }
+    foreach ($key in $wanted.Keys) {
+        if (-not $found.ContainsKey($key)) {
+            throw "Bannerlord engine_config.txt is missing '$key'. Start Bannerlord once and exit normally to rebuild the file."
+        }
+    }
+    $changeText = if ($changes.Count -eq 0) { 'no changes' } else { ($changes | ForEach-Object { "{0} {1} -> {2}" -f $_.key, $_.from, $_.to }) -join '; ' }
+    $applied = $false
+    if (-not $DryRun -and $changes.Count -gt 0) {
+        $backupPath = "$path.tbg-backup"
+        if (-not (Test-Path -LiteralPath $backupPath -PathType Leaf)) {
+            Copy-Item -LiteralPath $path -Destination $backupPath -Force
+        }
+        $newText = $parts -join ''
+        $outBytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes($newText)
+        if ($hasBom) {
+            $withBom = New-Object byte[] ($outBytes.Length + 3)
+            $withBom[0] = 0xEF; $withBom[1] = 0xBB; $withBom[2] = 0xBF
+            [Array]::Copy($outBytes, 0, $withBom, 3, $outBytes.Length)
+            $outBytes = $withBom
+        }
+        $tempPath = "$path.tbg-tmp-$PID"
+        [IO.File]::WriteAllBytes($tempPath, $outBytes)
+        Move-Item -LiteralPath $tempPath -Destination $path -Force
+        $applied = $true
+    }
+    $verb = if ($DryRun) { 'Preview' } elseif ($applied) { 'Set' } else { 'Already set' }
+    $soundDevice = $config.soundDevice
+    $soundNote = if ($null -eq $soundDevice) { 'sound_device is not set.' } elseif ($soundDevice -eq 0) { 'sound_device = 0. In Bannerlord options, set Options > Audio > Sound Device to Default so the game follows the Windows output that you pick in TBG Home.' } else { "sound_device = $soundDevice. In Bannerlord options, set Options > Audio > Sound Device to Default so the game follows the Windows output that you pick in TBG Home." }
+    $output = "{0} Bannerlord sound settings: {1}. {2} Config: {3}" -f $verb, $changeText, $soundNote, $path
+    $updated = if ($DryRun) { $config } else { Get-TbgAudioEngineConfig -ConfigPath $ConfigPath }
+    return [ordered]@{
+        ok           = $true
+        dryRun       = [bool]$DryRun
+        applied      = $applied
+        changes      = @($changes.ToArray())
+        soundDevice  = $soundDevice
+        engineConfig = $updated
+        configPath   = $path
+        output       = $output
+        proofCeiling = if ($DryRun) { 'LOCAL_DRYRUN_NO_CONFIG_WRITE' } else { 'LOCAL_CONFIG_WRITE_NOT_LIVE_SOUND_PROOF' }
+    }
 }

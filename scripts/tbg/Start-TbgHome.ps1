@@ -456,18 +456,43 @@ try {
                     if ($ids.Count -eq 0) { throw 'Pick at least one output device.' }
                     if (-not $confirm -and -not $dryRun) { throw 'confirmation required: pick one or more devices and press Apply.' }
                     $result = Set-TbgAudioSelectedDevices -DeviceIds ([string[]]$ids.ToArray()) -DryRun:$dryRun
+                    $check = Get-TbgHomeProperty $result.audio 'gameAudio' $null
+                    $result.soundCheck = $check
+                    $checkOk = Get-TbgHomeProperty $check 'ok' $null
+                    $checkMessage = [string](Get-TbgHomeProperty $check 'message' '')
+                    if (-not [string]::IsNullOrWhiteSpace($checkMessage)) { $result.output = [string]$result.output + ' Game sound check: ' + $checkMessage }
                     if (-not $dryRun -and $result.applied) {
                         $null = Save-TbgHomeSettings -Body @{ selectedAudioDeviceIds = @($result.deviceIds) }
                         $labels = @($result.selectedDevices | ForEach-Object { [string]$_.label })
                         $summary = if ($result.multiple) { "Windows output set to {0}; picked {1} devices: {2}" -f [string]$result.device.label, $ids.Count, ($labels -join ', ') } else { "Windows output set to {0}" -f [string]$result.device.label }
-                        $result.receipt = Add-TbgHomeReceipt -Action 'audio-output' -Status 'PASS' -Summary $summary -Detail @{
+                        $receiptStatus = if ($checkOk -eq $false) { 'WARN' } else { 'PASS' }
+                        if (-not [string]::IsNullOrWhiteSpace($checkMessage)) { $summary = $summary + ' Sound check: ' + $checkMessage }
+                        $result.soundOk = $checkOk
+                        $result.receipt = Add-TbgHomeReceipt -Action 'audio-output' -Status $receiptStatus -Summary $summary -Detail @{
                             deviceIds       = @($result.deviceIds)
                             labels          = @($labels)
                             primaryDeviceId = [string]$result.primaryDeviceId
                             aligned         = [bool]$result.aligned
+                            soundCheckOk    = $checkOk
+                            soundCheck      = $checkMessage
                         }
                     }
-                    Write-TbgHomeLog ("audio-output dryRun={0} applied={1} device={2} picked={3}" -f $dryRun, $result.applied, [string]$result.device.label, $ids.Count)
+                    Write-TbgHomeLog ("audio-output dryRun={0} applied={1} device={2} picked={3} soundOk={4}" -f $dryRun, $result.applied, [string]$result.device.label, $ids.Count, $checkOk)
+                    Send-TbgHomeJson -Context $context -StatusCode 200 -Payload $result
+                }
+                '/api/audio/config' {
+                    $dryRun = ConvertTo-TbgBool (Get-TbgHomeProperty $body 'dryRun' $false) $false
+                    $running = Test-TbgHomeGameRunning
+                    $result = Set-TbgAudioEngineConfig -DryRun:$dryRun -GameRunning $running
+                    if (-not $dryRun -and $result.applied) {
+                        $changeText = (@($result.changes) | ForEach-Object { '{0} {1} -> {2}' -f $_.key, $_.from, $_.to }) -join '; '
+                        $result.receipt = Add-TbgHomeReceipt -Action 'engine-sound-config' -Status 'PASS' -Summary ("Bannerlord sound settings updated: {0}" -f $changeText) -Detail @{
+                            configPath  = [string]$result.configPath
+                            soundDevice = $result.soundDevice
+                            changes     = @($result.changes)
+                        }
+                    }
+                    Write-TbgHomeLog ("engine-sound-config dryRun={0} applied={1} running={2}" -f $dryRun, $result.applied, $running)
                     Send-TbgHomeJson -Context $context -StatusCode 200 -Payload $result
                 }
                 '/api/live/points' {
