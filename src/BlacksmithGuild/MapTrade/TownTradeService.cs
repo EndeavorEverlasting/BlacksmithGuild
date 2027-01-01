@@ -305,16 +305,17 @@ namespace BlacksmithGuild.MapTrade
                 detail + (result.Sold.Count > 0 ? " sold=[" + string.Join(", ", result.Sold) + "]" : string.Empty),
                 settlement: result.Settlement,
                 classification: "TownTradeRedPrice");
-            GranularActivityService.Notify(
-                "Town Trade",
-                result.SoldUnits > 0 ? "sold" : "scan",
-                result.SoldUnits > 0
-                    ? "Sold " + result.SoldUnits + " unit(s) in " + result.Settlement + ": " + string.Join(", ", result.Sold)
-                        + ". Hero gold " + result.HeroGoldBefore + " -> " + result.HeroGoldAfter + "."
-                    : "No red-price sale in " + result.Settlement + ". Evaluated " + result.Evaluated.Count + " stack(s).",
-                "newborn",
-                result.SoldUnits > 0 ? "success" : "info",
-                settlement.Position);
+            if (result.SoldUnits > 0)
+            {
+                GranularActivityService.Notify(
+                    "Town Trade",
+                    "sold",
+                    "Sold " + result.SoldUnits + " unit(s) in " + result.Settlement + ": " + string.Join(", ", result.Sold)
+                        + ". Hero gold " + result.HeroGoldBefore + " -> " + result.HeroGoldAfter + ".",
+                    "newborn",
+                    "success",
+                    settlement.Position);
+            }
             return result.SoldUnits > 0;
         }
 

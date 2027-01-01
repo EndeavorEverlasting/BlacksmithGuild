@@ -238,13 +238,16 @@ namespace BlacksmithGuild.MapTrade
                 detail + boughtList,
                 settlement: record.Settlement,
                 classification: record.Kind);
-            GranularActivityService.Notify(
-                "Trade Circuit",
-                "stop",
-                "Visited " + record.Kind + " " + record.Settlement + ": " + record.Detail + boughtList + ".",
-                "newborn",
-                bought > 0 ? "success" : "info",
-                settlement.Position);
+            if (bought > 0)
+            {
+                GranularActivityService.Notify(
+                    "Trade Circuit",
+                    "stop",
+                    "Visited " + record.Kind + " " + record.Settlement + ": " + record.Detail + boughtList + ".",
+                    "newborn",
+                    "success",
+                    settlement.Position);
+            }
             WriteReport("handle-stop", detail);
             DebugLogger.Test("[TBG CIRCUIT] " + detail, showInGame: false);
             return bought > 0;

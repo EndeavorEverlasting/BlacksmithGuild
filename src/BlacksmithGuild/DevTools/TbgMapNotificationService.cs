@@ -153,6 +153,7 @@ namespace BlacksmithGuild.DevTools
                 register.Invoke(
                     __instance,
                     new object[] { typeof(TbgMapNotification), typeof(TbgMapNotificationItemVM) });
+                DebugLogger.Test("[TBG NOTIFY] custom map notification type registered.", showInGame: false);
             }
             catch (Exception ex)
             {
@@ -186,6 +187,10 @@ namespace BlacksmithGuild.DevTools
                     iconStyle,
                     position,
                     soundEventPath));
+                DebugLogger.Test(
+                    "[TBG NOTIFY] shown icon=" + (iconStyle ?? "newborn") + " title=" + (title ?? string.Empty)
+                        + " description=" + (description ?? string.Empty),
+                    showInGame: false);
                 return true;
             }
             catch (Exception ex)
