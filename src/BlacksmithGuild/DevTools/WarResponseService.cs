@@ -16,9 +16,10 @@ namespace BlacksmithGuild.DevTools
     /// Autonomous war-response life cycle (deterministic, code only):
     /// - Detects enemy sieges of owned towns/castles (Settlement.IsUnderSiege / SiegeEvent)
     ///   and raids of owned villages (MapEvent.IsRaid at the village).
-    /// - When the operator is not playing (3000 ms idle gate while Bannerlord is foreground),
-    ///   moves the main party to the threatened settlement (teleport, auto-travel fallback),
-    ///   then uses the native menu options: defender side ("Break in to help the defenders")
+    /// - This is a critical emergency path. It never teleports. It asks the operator in the
+    ///   center trait-style inquiry whether to auto-travel; only an affirmative answer (with
+    ///   the auto-travel setting on, default on) starts native map travel to the settlement.
+    ///   Then it uses the native menu options: defender side ("Break in to help the defenders")
     ///   in join_siege_event for an owned siege, or the encounter attack option for raiders.
     /// - The battle itself is handled by BattleOrderService (arrangement + advance orders).
     /// Toggle: tbg.war_response on|off|toggle|status (native console), or DevToolsConfig.
@@ -38,7 +39,6 @@ namespace BlacksmithGuild.DevTools
         private static Settlement _target;
         private static string _targetType;
         private static string _phase = "idle";
-        private static bool _teleportIssued;
         private static DateTime _travelStartedUtc = DateTime.MinValue;
         private static DateTime _lastAttemptUtc = DateTime.MinValue;
         private static string _cooldownSettlementId;
@@ -141,27 +141,9 @@ namespace BlacksmithGuild.DevTools
                     return;
                 }
 
-                // War response moves the main party. It runs only in auto-traverse mode while
-                // Bannerlord is unfocused (operator absent). While the operator is present,
-                // traversal stays in the operator's hands.
-                if (!OperatorModeService.IsAutoTraverseAllowed())
-                {
-                    if (_target != null && _phase == "traveling")
-                    {
-                        try
-                        {
-                            AutoTravelService.CancelRouteForOperator("war_response");
-                        }
-                        catch
-                        {
-                        }
-
-                        ResetTarget("operator present; main party travel left to operator");
-                    }
-
-                    return;
-                }
-
+                // Critical emergency: allowed in tandem too, but only while the operator is idle
+                // or absent. It never takes the party away during active operator input, and
+                // every move still requires the auto-travel setting + center inquiry answer.
                 if (!OperatorGateOpen(out _))
                 {
                     return;
@@ -258,7 +240,6 @@ namespace BlacksmithGuild.DevTools
                 _target = threat.Value.Settlement;
                 _targetType = threat.Value.Type;
                 _phase = "traveling";
-                _teleportIssued = false;
                 _travelStartedUtc = now;
                 _lastAttemptUtc = DateTime.MinValue;
                 _detail = "responding to " + _targetType + " at " + SafeName(_target);
@@ -298,31 +279,37 @@ namespace BlacksmithGuild.DevTools
             }
 
             _lastAttemptUtc = now;
-            if (!_teleportIssued)
+            var consent = AutoTravelConsentService.RequestAutoTravel(
+                _target,
+                "war_response",
+                criticalEmergency: true,
+                out var consentDetail);
+            if (consent == AutoTravelConsentDecision.AwaitingOperator)
             {
-                string teleportDetail;
-                var teleported = false;
-                try
+                if (!string.Equals(_phase, "awaiting_operator", StringComparison.OrdinalIgnoreCase))
                 {
-                    teleported = TeleportService.TryTeleportTo(_target.StringId, out teleportDetail);
-                }
-                catch (Exception ex)
-                {
-                    teleportDetail = ex.Message;
+                    _phase = "awaiting_operator";
+                    RecordEvent("auto_travel_choice:" + SafeName(_target));
                 }
 
-                if (teleported)
-                {
-                    _teleportIssued = true;
-                    _detail = "teleported to " + SafeName(_target) + " gate";
-                    return;
-                }
+                _travelStartedUtc = now;
+                _detail = "waiting for operator auto-travel choice for " + SafeName(_target);
+                return;
             }
 
-            // Gate entry after teleport, or the plain auto-travel fallback.
-            if (AutoTravelService.TryStartTravelToSettlement(_target, "war_response", out var travelDetail, null))
+            if (consent != AutoTravelConsentDecision.Approved)
             {
-                _detail = "traveling to " + SafeName(_target);
+                var skipReason = consentDetail ?? "auto-travel not approved";
+                RecordEvent("auto_travel_skipped:" + SafeName(_target) + ":" + consent);
+                SuppressSettlement(_target.StringId, now);
+                ResetTarget(skipReason);
+                return;
+            }
+
+            _phase = "traveling";
+            if (AutoTravelService.TryStartTravelToSettlement(_target, "war_response", out var travelDetail, null, operatorApproved: true))
+            {
+                _detail = "operator-approved auto-travel to " + SafeName(_target);
                 try
                 {
                     CampaignClockResumeHelper.EnsureClockRunning("war_response");
@@ -339,10 +326,10 @@ namespace BlacksmithGuild.DevTools
 
         private static void ResetTarget(string detail)
         {
+            AutoTravelConsentService.CancelPending("war_response", detail ?? "war response reset");
             _target = null;
             _targetType = null;
             _phase = "idle";
-            _teleportIssued = false;
             _detail = detail ?? "idle";
             WriteReport();
         }
@@ -617,6 +604,7 @@ namespace BlacksmithGuild.DevTools
                 builder.AppendLine("  \"schema\": \"tbg.war-response/v1\",");
                 builder.AppendLine("  \"enabled\": " + (DevToolsConfig.WarResponseEnabled ? "true" : "false") + ",");
                 builder.AppendLine("  \"phase\": \"" + Escape(_phase) + "\",");
+                builder.AppendLine("  \"autoTravelConsent\": " + AutoTravelConsentService.BuildReportJson() + ",");
                 builder.AppendLine("  \"targetType\": " + FormatNullable(_targetType) + ",");
                 builder.AppendLine("  \"targetId\": " + FormatNullable(_target?.StringId) + ",");
                 builder.AppendLine("  \"targetName\": " + FormatNullable(TargetName()) + ",");

@@ -1735,7 +1735,7 @@ namespace BlacksmithGuild.Forge
         }
 
         // ------------------------------------------------------------------
-        // Travel to the order town (teleport first, auto travel fallback)
+        // Travel to the order town on the native map (no teleport)
         // ------------------------------------------------------------------
 
         private static bool TryStartTravelToOrderTown(OrderRef target, out string detail)
@@ -1768,31 +1768,9 @@ namespace BlacksmithGuild.Forge
                 GameSessionState.Refresh();
             }
 
-            var teleported = false;
-            string teleportDetail = null;
-            try
-            {
-                teleported = TeleportService.TryTeleportTo(settlement.StringId, out teleportDetail);
-            }
-            catch (Exception ex)
-            {
-                teleportDetail = ex.Message;
-            }
-
-            if (teleported)
-            {
-                // The teleport moved the party out of band. Drop any tracked route (for example
-                // one to this same town that survived a save load) so the pending-travel tick
-                // issues the gate route instead of skipping it as already active.
-                AutoTravelService.ClearStaleRouteAfterTeleport(CompleteDaggerOrderCommand);
-                detail = "teleport to " + SafeSettlementName(settlement) + ": " + (teleportDetail ?? "ok");
-                DebugLogger.Test("[TBG ORDER] travel teleport: " + detail, showInGame: false);
-                return true;
-            }
-
             if (!AutoTravelService.TryStartTravelToSettlement(settlement, CompleteDaggerOrderCommand, out detail, null))
             {
-                detail = "teleport=" + (teleportDetail ?? "blocked") + "; auto=" + (detail ?? AutoTravelService.LastFailReason ?? "unknown");
+                detail = "auto=" + (detail ?? AutoTravelService.LastFailReason ?? "unknown");
                 return false;
             }
 

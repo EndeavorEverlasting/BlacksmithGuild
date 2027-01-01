@@ -37,6 +37,7 @@ namespace BlacksmithGuild.DevTools
         private static int _partyRouteTickCounter;
         private static int _hostileCheckTickCounter;
         private static bool _activeRouteAutonomous;
+        private static bool _activeRouteOperatorApproved;
 
         private static AssistiveTravelExecutionResult _assistResult;
         private static Vec2 _assistStartPos;
@@ -90,6 +91,7 @@ namespace BlacksmithGuild.DevTools
             {
                 var arrived = _activeDestination.Name?.ToString() ?? _activeDestination.StringId;
                 _activeDestination = null;
+                _activeRouteOperatorApproved = false;
                 FinalizeAssistArrival();
                 InGameNotice.Success($"TBG TRAVEL: arrived near {arrived}.");
                 DebugLogger.Test($"[TBG TRAVEL] arrived near {arrived}.", showInGame: false);
@@ -245,6 +247,7 @@ namespace BlacksmithGuild.DevTools
             _activeDestination = null;
             _activeParty = destinationParty;
             _activeRouteAutonomous = IsAutonomousSelector(selector);
+            _activeRouteOperatorApproved = false;
             _lastPartyRouteTarget = destinationParty.Position;
             _partyRouteTickCounter = 0;
             _hostileCheckTickCounter = 0;
@@ -267,6 +270,7 @@ namespace BlacksmithGuild.DevTools
             }
 
             _activeParty = null;
+            _activeRouteOperatorApproved = false;
             _assistResult = null;
             _lastPartyRouteTarget = default(CampaignVec2);
             _partyRouteTickCounter = 0;
@@ -277,7 +281,8 @@ namespace BlacksmithGuild.DevTools
             Settlement destination,
             string selector,
             out string detail,
-            AssistiveTravelExecutionResult assistResult = null)
+            AssistiveTravelExecutionResult assistResult = null,
+            bool operatorApproved = false)
         {
             detail = null;
             if (!GameSessionState.IsCampaignMapReady || MobileParty.MainParty == null)
@@ -290,6 +295,27 @@ namespace BlacksmithGuild.DevTools
             {
                 detail = "destination was not resolved";
                 return false;
+            }
+
+            // Central auto-travel consent for every autonomous selector that comes through this
+            // service. Natural map travel is the default; an autonomous route starts only when
+            // the auto-travel setting is on and the operator approves the center-screen choice.
+            var autonomousRequest = IsAutonomousSelector(selector);
+            if (autonomousRequest && !operatorApproved)
+            {
+                var criticalEmergency = IsCriticalEmergencySelector(selector);
+                var consent = AutoTravelConsentService.RequestAutoTravel(
+                    destination,
+                    selector,
+                    criticalEmergency,
+                    out var consentDetail);
+                if (consent != AutoTravelConsentDecision.Approved)
+                {
+                    detail = consentDetail ?? "waiting for operator auto-travel choice";
+                    return false;
+                }
+
+                operatorApproved = true;
             }
 
             if (HostileSettlementGuard.IsHostileToPlayer(destination))
@@ -315,7 +341,8 @@ namespace BlacksmithGuild.DevTools
 
             _activeDestination = destination;
             _activeParty = null;
-            _activeRouteAutonomous = IsAutonomousSelector(selector);
+            _activeRouteAutonomous = autonomousRequest;
+            _activeRouteOperatorApproved = autonomousRequest && operatorApproved;
             _hostileCheckTickCounter = 0;
             if (assistResult != null)
             {
@@ -604,6 +631,7 @@ namespace BlacksmithGuild.DevTools
             _activeDestination = null;
             _activeParty = null;
             _activeRouteAutonomous = false;
+            _activeRouteOperatorApproved = false;
             _assistResult = null;
             _lastFailReason = "Aborted by command";
             InGameNotice.Blocked($"TBG TRAVEL: route to {destination} aborted.");
@@ -621,6 +649,7 @@ namespace BlacksmithGuild.DevTools
             _activeDestination = null;
             _activeParty = null;
             _activeRouteAutonomous = false;
+            _activeRouteOperatorApproved = false;
             _assistResult = null;
             _lastPartyRouteTarget = default(CampaignVec2);
             _partyRouteTickCounter = 0;
@@ -653,6 +682,7 @@ namespace BlacksmithGuild.DevTools
             _activeDestination = null;
             _activeParty = null;
             _activeRouteAutonomous = false;
+            _activeRouteOperatorApproved = false;
             _assistResult = null;
             _lastFailReason = "operator present; main party travel left to operator";
             DebugLogger.Test(
@@ -670,9 +700,17 @@ namespace BlacksmithGuild.DevTools
                 || value.Contains("governor");
         }
 
+        private static bool IsCriticalEmergencySelector(string selector)
+        {
+            var value = (selector ?? string.Empty).ToLowerInvariant();
+            return value.Contains("war_response") || value.Contains("rescue");
+        }
+
         private static bool IsRoutePausedForOperator()
         {
-            return _activeRouteAutonomous && !OperatorModeService.GetSnapshot().AutoTraverseAllowed;
+            return _activeRouteAutonomous
+                && !_activeRouteOperatorApproved
+                && !OperatorModeService.GetSnapshot().AutoTraverseAllowed;
         }
 
         private static bool ShouldCheckHostilesThisTick()
@@ -769,6 +807,7 @@ namespace BlacksmithGuild.DevTools
             _activeDestination = destination;
             _activeParty = null;
             _activeRouteAutonomous = IsAutonomousSelector(selector);
+            _activeRouteOperatorApproved = false;
             _hostileCheckTickCounter = 0;
             DebugLogger.Test($"[TBG TRAVEL] auto-travel started to {name} via {selector}; cautious route monitor active.", showInGame: false);
             InGameNotice.Success($"TBG TRAVEL: heading to {name}. Travel pauses if war-hostiles block the route.");

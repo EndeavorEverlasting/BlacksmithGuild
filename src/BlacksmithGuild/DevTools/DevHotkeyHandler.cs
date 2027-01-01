@@ -42,6 +42,8 @@ namespace BlacksmithGuild.DevTools
         private static bool _legacyUWasDown;
         private static bool _rescueYWasDown;
         private static bool _rescueNWasDown;
+        private static bool _autoTravelYWasDown;
+        private static bool _autoTravelNWasDown;
         private static bool _ctrlAltAWasDown;
         private static bool _ctrlAltEWasDown;
         private static bool _leftMouseWasDown;
@@ -82,6 +84,24 @@ namespace BlacksmithGuild.DevTools
 
         private static void PollHotkeys()
         {
+            if (AutoTravelConsentService.HasPendingInquiry)
+            {
+                if (TryAutoTravelAnswerHotkey(InputKey.Y, approve: true, "Y", ref _autoTravelYWasDown))
+                {
+                    return;
+                }
+
+                if (TryAutoTravelAnswerHotkey(InputKey.N, approve: false, "N", ref _autoTravelNWasDown))
+                {
+                    return;
+                }
+            }
+            else
+            {
+                _autoTravelYWasDown = Input.IsKeyDown(InputKey.Y);
+                _autoTravelNWasDown = Input.IsKeyDown(InputKey.N);
+            }
+
             if (PartyRescueService.HasPendingInquiry)
             {
                 if (TryPartyRescueAnswerHotkey(InputKey.Y, approve: true, "Y", ref _rescueYWasDown))
@@ -379,6 +399,40 @@ namespace BlacksmithGuild.DevTools
 
             RunCommand(label, commandName, label);
             return true;
+        }
+
+        private static bool TryAutoTravelAnswerHotkey(InputKey key, bool approve, string label, ref bool wasDown)
+        {
+            if (!AutoTravelConsentService.HasPendingInquiry)
+            {
+                wasDown = Input.IsKeyDown(key);
+                return false;
+            }
+
+            if (!OperatorModeService.GetSnapshot().GameForeground)
+            {
+                wasDown = Input.IsKeyDown(key);
+                return false;
+            }
+
+            bool isDown = Input.IsKeyDown(key);
+            bool fired = isDown && !wasDown;
+            wasDown = isDown;
+            if (!fired)
+            {
+                return false;
+            }
+
+            HotkeyTraceService.OnKeyDetected(label);
+            var ok = AutoTravelConsentService.AnswerPendingInquiry(approve, "hotkey:" + label);
+            if (ok)
+            {
+                InGameNotice.Info(ModDisplay.CompactLine(
+                    "Auto-travel choice",
+                    approve ? "Auto-travel approved." : "Natural travel; no move."));
+            }
+
+            return ok;
         }
 
         private static bool TryPartyRescueAnswerHotkey(InputKey key, bool approve, string label, ref bool wasDown)

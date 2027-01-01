@@ -57,8 +57,9 @@ Require-Match 'war response uses siege guard' $war 'TownTargetGuard\.IsBesieged'
 Require-Match 'war response detects own faction fiefs' $war 'IsOwnedByPlayerFaction'
 Require-Match 'war response joins siege defense' $war 'TryChooseDefenderSide'
 Require-Match 'war response attacks raiders' $war 'TryStartEncounterAttack'
-Require-Match 'war response teleports to threat' $war 'TeleportService\.TryTeleportTo'
-Require-Match 'war response uses auto travel fallback' $war 'AutoTravelService\.TryStartTravelToSettlement'
+Require-Match 'war response requests auto-travel consent' $war 'AutoTravelConsentService\.RequestAutoTravel'
+if ($war -match 'TeleportService') { Add-Failure 'war response contains teleport travel' } else { Add-Pass 'war response has no teleport travel' }
+Require-Match 'war response uses native map auto travel' $war 'AutoTravelService\.TryStartTravelToSettlement'
 Require-Match 'war response has 3000 ms idle gate' $war 'IdleThresholdMs = 3000'
 Require-Match 'war response reports json' $war 'BlacksmithGuild_WarResponse\.json'
 

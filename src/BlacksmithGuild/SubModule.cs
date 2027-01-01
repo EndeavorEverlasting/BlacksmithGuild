@@ -131,6 +131,7 @@ namespace BlacksmithGuild
                 _refreshGenerationAtCampaignTick = GameSessionState.RefreshGeneration;
 
                 var operatorInputActive = OperatorModeService.IsOperatorInputActive();
+                AutoTravelConsentService.OnRealtimeTick();
                 AutoTravelService.OnRealtimeTick();
                 if (operatorInputActive)
                 {

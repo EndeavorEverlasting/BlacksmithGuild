@@ -71,6 +71,7 @@ namespace BlacksmithGuild.Smithing
         {
             Idle,
             Resolve,
+            TravelConsent,
             Travel,
             Resupply,
             Decide,
@@ -130,7 +131,10 @@ namespace BlacksmithGuild.Smithing
         private static DateTime _travelStartedUtc;
         private static DateTime _lastTravelAttemptUtc = DateTime.MinValue;
         private static int _travelAttempts;
-        private static bool _travelByTeleport;
+        private static bool _travelOperatorApproved;
+        private static bool _travelDeferredToOperator;
+        private static Settlement _autoTravelDeclinedTarget;
+        private static string _autoTravelDeclinedFromSettlementId;
         private static string _buildQueueVisitSettlementId;
         private static readonly List<TravelRecord> _travels = new List<TravelRecord>();
         private static bool _operatorPaused;
@@ -266,7 +270,10 @@ namespace BlacksmithGuild.Smithing
         {
             // Always stop any town wait / fast-forward left behind, even if the loop already yielded
             // or finished. Abort must never leave the operator stuck in the wait screen.
+            AutoTravelConsentService.CancelPending(LoopCommand, "loop aborted");
             StopSettlementWait();
+            _travelOperatorApproved = false;
+            _travelDeferredToOperator = false;
             BlacksmithingAutopilotService.OnManualAbort(source);
             if (_mode == RunMode.None)
             {
@@ -509,13 +516,19 @@ namespace BlacksmithGuild.Smithing
         private static void TickLoop(DateTime now)
         {
             var presence = OperatorModeService.GetSnapshot();
+            if (_phase == LoopPhase.TravelConsent)
+            {
+                TickLoopTravelConsent(now, presence);
+                return;
+            }
+
             if (presence.OperatorInputActive)
             {
                 PauseLoopForOperator("operator input active; paused and waiting for idle");
                 return;
             }
 
-            if (presence.OperatorDrivenTravel)
+            if (presence.OperatorDrivenTravel && !_travelOperatorApproved)
             {
                 var tandemParty = MobileParty.MainParty;
                 var tandemMenu = GetCurrentMenuId();
@@ -722,7 +735,24 @@ namespace BlacksmithGuild.Smithing
                 return false;
             }
 
-            if (presence.OperatorDrivenTravel)
+            if (_autoTravelDeclinedTarget != null)
+            {
+                var declinedParty = MobileParty.MainParty;
+                var declinedSettlement = declinedParty?.CurrentSettlement;
+                var declinedSettlementId = declinedSettlement?.StringId;
+                if (declinedSettlement == null
+                    || string.Equals(declinedSettlementId, _autoTravelDeclinedFromSettlementId, StringComparison.OrdinalIgnoreCase))
+                {
+                    blockReason = "auto-travel declined; traverse the map naturally; waiting for the next settlement";
+                    return false;
+                }
+
+                _autoTravelDeclinedTarget = null;
+                _autoTravelDeclinedFromSettlementId = null;
+                _phase = LoopPhase.Resolve;
+            }
+
+            if (presence.OperatorDrivenTravel && !_travelOperatorApproved)
             {
                 var party = MobileParty.MainParty;
                 if (party == null || party.CurrentSettlement == null)
@@ -883,6 +913,11 @@ namespace BlacksmithGuild.Smithing
 
                     if (!TryStartTravelToTown(friendlyTown, now, out var lootedTravelDetail))
                     {
+                        if (_travelDeferredToOperator)
+                        {
+                            return;
+                        }
+
                         FinishLoop("Blocked", lootedTravelDetail ?? "travel start failed");
                         return;
                     }
@@ -974,6 +1009,11 @@ namespace BlacksmithGuild.Smithing
 
                     if (!TryStartTravelToTown(friendly, now, out var gateTravelDetail))
                     {
+                        if (_travelDeferredToOperator)
+                        {
+                            return;
+                        }
+
                         FinishLoop("Blocked", gateTravelDetail ?? "travel start failed");
                         return;
                     }
@@ -1033,6 +1073,11 @@ namespace BlacksmithGuild.Smithing
 
             if (!TryStartTravelToTown(target, now, out var travelDetail))
             {
+                if (_travelDeferredToOperator)
+                {
+                    return;
+                }
+
                 FinishLoop("Blocked", travelDetail ?? "travel start failed");
                 return;
             }
@@ -1078,6 +1123,7 @@ namespace BlacksmithGuild.Smithing
         private static bool TryStartTravelToTown(Settlement target, DateTime now, out string detail)
         {
             detail = null;
+            _travelDeferredToOperator = false;
             if (target == null)
             {
                 detail = "no travel target";
@@ -1091,7 +1137,7 @@ namespace BlacksmithGuild.Smithing
             }
 
             // Leave the current settlement menu first when the loop is inside a town, so the
-            // teleport surface and the party position are clean before the move.
+            // party position is clean before native map travel.
             var party = MobileParty.MainParty;
             if (party != null && party.CurrentSettlement != null)
             {
@@ -1116,19 +1162,6 @@ namespace BlacksmithGuild.Smithing
                 }
             }
 
-            // The operator teleport system moves the party to the target gate at once so loop
-            // travel does not spend game time. Auto travel is the fallback when teleport blocks.
-            string teleportDetail = null;
-            var teleported = false;
-            try
-            {
-                teleported = TeleportService.TryTeleportTo(target.StringId, out teleportDetail);
-            }
-            catch (Exception ex)
-            {
-                teleportDetail = ex.Message;
-            }
-
             _travelTarget = target;
             _targetSettlementName = SafeSettlementName(target);
             GranularActivityService.RouteStep(
@@ -1138,42 +1171,93 @@ namespace BlacksmithGuild.Smithing
                 _targetSettlementName,
                 target.IsVillage ? "village" : (target.IsTown ? "town" : "settlement"),
                 _source);
-            _travelStartedUtc = now;
-            _lastTravelAttemptUtc = now;
-            _travelAttempts++;
 
-            if (teleported)
+            if (_autoTravelDeclinedTarget != null
+                && ReferenceEquals(_autoTravelDeclinedTarget, target)
+                && SameSettlementId(party?.CurrentSettlement?.StringId, _autoTravelDeclinedFromSettlementId))
             {
-                _travelByTeleport = true;
-                detail = "teleport to " + _targetSettlementName + ": " + (teleportDetail ?? "ok");
-                _travels.Add(new TravelRecord
-                {
-                    AtUtc = now.ToString("o"),
-                    Target = _targetSettlementName,
-                    Method = "teleport",
-                    Detail = detail
-                });
-                DebugLogger.Test("[TBG LOOP] travel teleport to " + _targetSettlementName + " detail=" + detail, showInGame: false);
-                return true;
-            }
-
-            DebugLogger.Test(
-                "[TBG LOOP] travel teleport to " + _targetSettlementName + " failed: " + (teleportDetail ?? "blocked") + "; falling back to auto travel",
-                showInGame: false);
-
-            if (!AutoTravelService.TryStartTravelToSettlement(target, LoopCommand, out detail, null))
-            {
-                detail = "travel to " + SafeSettlementName(target) + " failed: teleport=" + (teleportDetail ?? "blocked") + "; auto=" + (detail ?? AutoTravelService.LastFailReason ?? "unknown");
+                EnterNaturalTravelWait(target, "auto-travel declined earlier");
                 return false;
             }
 
-            _travelByTeleport = false;
+            // Natural map traversal is the default. Any loop auto-travel trip asks the operator
+            // in the center trait-style inquiry first, and only runs when the setting is on
+            // (default on) and the operator answers yes. No teleport is used.
+            var decision = AutoTravelConsentService.RequestAutoTravel(target, LoopCommand, criticalEmergency: false, out var consentDetail);
+            if (decision == AutoTravelConsentDecision.AwaitingOperator)
+            {
+                _phase = LoopPhase.TravelConsent;
+                _travelDeferredToOperator = true;
+                _detail = "waiting for operator auto-travel choice for " + _targetSettlementName + ": "
+                    + (consentDetail ?? "center prompt");
+                WriteLoopReport();
+                DebugLogger.Test("[TBG LOOP] travel to " + _targetSettlementName + " awaiting operator choice: " + consentDetail, showInGame: false);
+                return false;
+            }
+
+            if (decision != AutoTravelConsentDecision.Approved)
+            {
+                EnterNaturalTravelWait(target, decision == AutoTravelConsentDecision.Disabled
+                    ? "auto-travel setting is off"
+                    : "operator declined auto-travel");
+                return false;
+            }
+
+            return TryStartMapAutoTravel(target, now, out detail);
+        }
+
+        private static bool SameSettlementId(string left, string right)
+        {
+            if (string.IsNullOrEmpty(left) && string.IsNullOrEmpty(right))
+            {
+                return true;
+            }
+
+            return string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static void EnterNaturalTravelWait(Settlement target, string reason)
+        {
+            _autoTravelDeclinedTarget = target;
+            _autoTravelDeclinedFromSettlementId = MobileParty.MainParty?.CurrentSettlement?.StringId;
+            _travelTarget = null;
+            _travelDeferredToOperator = true;
+            _travelOperatorApproved = false;
+            _resupplyActive = false;
+            _orderTravelActive = false;
+            _circuitTravelActive = false;
+            _phase = LoopPhase.Resolve;
+            PauseLoopForOperator("auto-travel to " + SafeSettlementName(target) + " skipped (" + reason
+                + "); traverse the map naturally; waiting for the next settlement");
+            DebugLogger.Test("[TBG LOOP] auto-travel skipped for " + SafeSettlementName(target) + ": " + reason, showInGame: false);
+        }
+
+        private static bool TryStartMapAutoTravel(Settlement target, DateTime now, out string detail)
+        {
+            detail = null;
+            if (!AutoTravelService.TryStartTravelToSettlement(target, LoopCommand, out detail, null, operatorApproved: true))
+            {
+                detail = "travel to " + SafeSettlementName(target) + " failed: "
+                    + (detail ?? AutoTravelService.LastFailReason ?? "unknown");
+                return false;
+            }
+
+            _travelTarget = target;
+            _targetSettlementName = SafeSettlementName(target);
+            _travelOperatorApproved = true;
+            _travelDeferredToOperator = false;
+            _autoTravelDeclinedTarget = null;
+            _autoTravelDeclinedFromSettlementId = null;
+            _travelStartedUtc = now;
+            _lastTravelAttemptUtc = now;
+            _travelAttempts++;
+            var approvedDetail = "operator-approved native map travel: " + detail;
             _travels.Add(new TravelRecord
             {
                 AtUtc = now.ToString("o"),
                 Target = _targetSettlementName,
                 Method = "auto_travel",
-                Detail = detail
+                Detail = approvedDetail
             });
             CampaignClockResumeHelper.EnsureClockRunning(LoopCommand);
             try
@@ -1184,12 +1268,62 @@ namespace BlacksmithGuild.Smithing
             {
             }
 
+            DebugLogger.Test("[TBG LOOP] operator-approved auto-travel to " + _targetSettlementName + " detail=" + approvedDetail, showInGame: false);
             return true;
+        }
+
+        private static void TickLoopTravelConsent(DateTime now, OperatorPresenceSnapshot presence)
+        {
+            // Let the operator answer the center prompt without another automation action.
+            if (presence.OperatorInputActive)
+            {
+                return;
+            }
+
+            if (_travelTarget == null)
+            {
+                _phase = LoopPhase.Resolve;
+                return;
+            }
+
+            var decision = AutoTravelConsentService.RequestAutoTravel(_travelTarget, LoopCommand, criticalEmergency: false, out var consentDetail);
+            if (decision == AutoTravelConsentDecision.AwaitingOperator)
+            {
+                var waiting = "waiting for operator auto-travel choice for " + _targetSettlementName + ": "
+                    + (consentDetail ?? "center prompt");
+                if (!string.Equals(_detail, waiting, StringComparison.Ordinal))
+                {
+                    _detail = waiting;
+                    WriteLoopReport();
+                }
+
+                return;
+            }
+
+            if (decision == AutoTravelConsentDecision.Approved)
+            {
+                if (!TryStartMapAutoTravel(_travelTarget, now, out var detail))
+                {
+                    FinishLoop("Blocked", detail ?? "auto-travel start failed");
+                    return;
+                }
+
+                _phase = LoopPhase.Travel;
+                _detail = "operator approved auto-travel to " + _targetSettlementName + "; traveling on the map";
+                WriteLoopReport();
+                InGameNotice.Info(ModDisplay.CompactLine("Blacksmith Loop", "auto-travel approved; traveling to " + _targetSettlementName + "."));
+                DebugLogger.Test("[TBG LOOP] travel consent approved for " + _targetSettlementName, showInGame: false);
+                return;
+            }
+
+            EnterNaturalTravelWait(_travelTarget, decision == AutoTravelConsentDecision.Disabled
+                ? "auto-travel setting is off"
+                : "operator declined auto-travel");
         }
 
         private static void TickLoopTravel(DateTime now)
         {
-            if (OperatorModeService.IsOperatorDrivenTravel())
+            if (OperatorModeService.IsOperatorDrivenTravel() && !_travelOperatorApproved)
             {
                 PauseLoopForOperator("operator-driven travel: waiting for next town");
                 return;
@@ -1202,15 +1336,10 @@ namespace BlacksmithGuild.Smithing
                 return;
             }
 
-            if (_travelByTeleport)
-            {
-                TickLoopTeleportArrival(party, now);
-                return;
-            }
-
             var settlement = party.CurrentSettlement;
             if (settlement != null)
             {
+                _travelOperatorApproved = false;
                 _phase = LoopPhase.Resolve;
                 _detail = "arrived at " + SafeSettlementName(settlement);
                 WriteLoopReport();
@@ -1222,7 +1351,7 @@ namespace BlacksmithGuild.Smithing
             {
                 if (LeaveSiegeArrivalMenuInLoop())
                 {
-                    _travelByTeleport = false;
+                    _travelOperatorApproved = false;
                     _travelTarget = null;
                     _phase = LoopPhase.Resolve;
                     _detail = "left the siege arrival menu '" + travelMenuId + "' during travel; selecting a non-besieged town";
@@ -1246,6 +1375,7 @@ namespace BlacksmithGuild.Smithing
 
             if ((now - _travelStartedUtc).TotalSeconds > LoopTravelMaxRealSeconds)
             {
+                _travelOperatorApproved = false;
                 FinishLoop("Blocked", "travel to " + _targetSettlementName + " timed out");
                 return;
             }
@@ -1257,12 +1387,13 @@ namespace BlacksmithGuild.Smithing
                     return;
                 }
 
-                if (!TryStartTravelToTown(_travelTarget, now, out var detail))
+                if (!TryStartMapAutoTravel(_travelTarget, now, out var detail))
                 {
                     var reason = detail ?? "travel retry failed";
                     if (reason.IndexOf("hostile", StringComparison.OrdinalIgnoreCase) >= 0
                         || reason.IndexOf("blocked", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
+                        _travelOperatorApproved = false;
                         FinishLoop("Blocked", reason);
                         return;
                     }
@@ -1290,60 +1421,6 @@ namespace BlacksmithGuild.Smithing
                 {
                 }
             }
-        }
-
-        private static void TickLoopTeleportArrival(MobileParty party, DateTime now)
-        {
-            if (party == null)
-            {
-                FinishLoop("Blocked", "main party unavailable");
-                return;
-            }
-
-            if (party.CurrentSettlement != null)
-            {
-                _travelByTeleport = false;
-                _phase = LoopPhase.Resolve;
-                _detail = "arrived at " + SafeSettlementName(party.CurrentSettlement) + " by teleport";
-                WriteLoopReport();
-                return;
-            }
-
-            if (_travelTarget == null)
-            {
-                _travelByTeleport = false;
-                _phase = LoopPhase.Resolve;
-                return;
-            }
-
-            if ((now - _travelStartedUtc).TotalSeconds > LoopTravelMaxRealSeconds)
-            {
-                FinishLoop("Blocked", "teleport arrival at " + _targetSettlementName + " timed out");
-                return;
-            }
-
-            // Teleport lands the party at the settlement gate without a walk encounter.
-            // Issue the native move-to-settlement from the gate so the vanilla map encounter
-            // enters town and opens the town menu; never set CurrentSettlement directly.
-            if ((now - _lastTravelAttemptUtc).TotalMilliseconds < 500)
-            {
-                return;
-            }
-
-            _lastTravelAttemptUtc = now;
-            _travelAttempts++;
-            if (!AutoTravelService.TryStartTravelToSettlement(_travelTarget, LoopCommand, out var detail, null))
-            {
-                _detail = "teleport gate entry retry " + _travelAttempts + ": " + (detail ?? "auto travel failed");
-                WriteLoopReport();
-                DebugLogger.Test("[TBG LOOP] teleport gate entry failed: " + (detail ?? "auto travel failed"), showInGame: false);
-                return;
-            }
-
-            _travelByTeleport = false;
-            _detail = "entered " + _targetSettlementName + " gate after teleport";
-            WriteLoopReport();
-            DebugLogger.Test("[TBG LOOP] teleport arrival: issued gate entry at " + _targetSettlementName, showInGame: false);
         }
 
         private static bool IsExecutableStep(BlacksmithingStep step)
@@ -1414,6 +1491,11 @@ namespace BlacksmithGuild.Smithing
                     && !ReferenceEquals(loopParty.CurrentSettlement, loopOrderTown))
                 {
                     if (TryStartOrderTravel(loopOrderTown, now, out _))
+                    {
+                        return;
+                    }
+
+                    if (_travelDeferredToOperator)
                     {
                         return;
                     }
@@ -1504,6 +1586,11 @@ namespace BlacksmithGuild.Smithing
                     if (TryStartCircuitTravel(now, out var circuitTravelDetail))
                     {
                         DebugLogger.Test("[TBG LOOP] circuit travel: " + circuitTravelDetail, showInGame: false);
+                        return;
+                    }
+
+                    if (_travelDeferredToOperator)
+                    {
                         return;
                     }
                 }
@@ -1653,15 +1740,20 @@ namespace BlacksmithGuild.Smithing
                 return false;
             }
 
-            if (!TryStartTravelToTown(stop, now, out detail))
-            {
-                return false;
-            }
-
             _circuitLastTravelUtc = now;
             _circuitTravelActive = true;
             _resupplyActive = false;
             _orderTravelActive = false;
+            if (!TryStartTravelToTown(stop, now, out detail))
+            {
+                if (!_travelDeferredToOperator)
+                {
+                    _circuitTravelActive = false;
+                }
+
+                return false;
+            }
+
             _phase = LoopPhase.Travel;
             _detail = "trade circuit travel to " + _targetSettlementName + " (" + reason + ")";
             WriteLoopReport();
@@ -1786,14 +1878,20 @@ namespace BlacksmithGuild.Smithing
                 return;
             }
 
+            _orderTravelActive = false;
+            _resupplyActive = true;
             if (!TryStartTravelToTown(best, now, out var travelDetail))
             {
+                if (_travelDeferredToOperator)
+                {
+                    return;
+                }
+
+                _resupplyActive = false;
                 FinishLoop("Blocked", travelDetail ?? "resupply travel start failed");
                 return;
             }
 
-            _orderTravelActive = false;
-            _resupplyActive = true;
             _phase = LoopPhase.Travel;
             _detail = "traveling to " + _targetSettlementName + " to buy expensive weapons for smelting";
             WriteLoopReport();
@@ -1810,14 +1908,19 @@ namespace BlacksmithGuild.Smithing
                 return false;
             }
 
-            if (!TryStartTravelToTown(orderTown, now, out detail))
-            {
-                return false;
-            }
-
             _orderTravelLastUtc = now;
             _orderTravelActive = true;
             _resupplyActive = false;
+            if (!TryStartTravelToTown(orderTown, now, out detail))
+            {
+                if (!_travelDeferredToOperator)
+                {
+                    _orderTravelActive = false;
+                }
+
+                return false;
+            }
+
             _phase = LoopPhase.Travel;
             _detail = "traveling to " + _targetSettlementName + " to complete the dagger order";
             WriteLoopReport();
@@ -2163,7 +2266,10 @@ namespace BlacksmithGuild.Smithing
 
         private static void FinishLoop(string status, string detail)
         {
+            AutoTravelConsentService.CancelPending(LoopCommand, "loop finished");
             StopSettlementWait();
+            _travelOperatorApproved = false;
+            _travelDeferredToOperator = false;
             _status = status;
             _detail = detail;
             _completedUtc = DateTime.UtcNow;
@@ -2387,7 +2493,11 @@ namespace BlacksmithGuild.Smithing
             _travelStartedUtc = default(DateTime);
             _lastTravelAttemptUtc = DateTime.MinValue;
             _travelAttempts = 0;
-            _travelByTeleport = false;
+            _travelOperatorApproved = false;
+            _travelDeferredToOperator = false;
+            _autoTravelDeclinedTarget = null;
+            _autoTravelDeclinedFromSettlementId = null;
+            AutoTravelConsentService.CancelPending(LoopCommand, "loop reset");
             _travels.Clear();
             _operatorPaused = false;
             _operatorPauseReason = null;
@@ -2918,6 +3028,7 @@ namespace BlacksmithGuild.Smithing
                 sb.AppendLine("  \"phase\": " + J(_phase.ToString()) + ",");
                 sb.AppendLine("  \"lifecycleMode\": " + J(OperatorModeService.ModeKey(OperatorModeService.Mode)) + ",");
                 sb.AppendLine("  \"lifecycleModeRule\": " + J(OperatorModeService.ModeRule(OperatorModeService.Mode)) + ",");
+                sb.AppendLine("  \"autoTravelConsent\": " + AutoTravelConsentService.BuildReportJson() + ",");
                 sb.AppendLine("  \"operatorPaused\": " + B(_operatorPaused) + ",");
                 sb.AppendLine("  \"operatorPauseReason\": " + J(_operatorPauseReason) + ",");
                 sb.AppendLine("  \"operatorPauseSeconds\": " + F(_operatorPaused && _operatorPauseStartedUtc != DateTime.MinValue ? (DateTime.UtcNow - _operatorPauseStartedUtc).TotalSeconds : 0d) + ",");
@@ -2934,9 +3045,9 @@ namespace BlacksmithGuild.Smithing
                 sb.AppendLine("  \"lastRun\": " + J(_lastRunDetail) + ",");
                 sb.AppendLine("  \"policy\": {");
                 sb.AppendLine("    \"staminaLock\": " + _waitLockThreshold + ",");
-                sb.AppendLine("    \"travelMode\": \"teleport first (TeleportService.TryTeleportTo), auto travel fallback\",");
+                sb.AppendLine("    \"travelMode\": \"natural map travel is the default; no teleport; loop auto-travel only after auto-travel setting on (default on) and operator yes to the center-screen trait-style inquiry\",");
                 sb.AppendLine("    \"tradeRule\": " + J(TownTradeService.Rule) + ",");
-                sb.AppendLine("    \"restartRule\": \"currency management first: when no smeltable weapons exist, travel by teleport to the next town and buy the most expensive affordable smeltable weapons (research-focus type first, including daggers, javelins and thrown weapons, all tiers); on every town visit sell trade goods only at the native red (HighProfit) price and never non-red; then spend every usable point of stamina down to the stamina lock; lowest-skill smiths refine hardwood into charcoal (multi-click grunt work) and smelt the highest-value weapons first; wait in the town wait menu (fast-forward) until the earliest smith reaches 100% stamina; stop the wait at once when a companion returns from a mission with usable stamina; resupply travel needs a smith who can act and waits at least 60 real seconds between resupply towns (town-hopping crash protection)\"");
+                sb.AppendLine("    \"restartRule\": \"currency management first: when no smeltable weapons exist, ask the operator for auto-travel to the next town and buy the most expensive affordable smeltable weapons (research-focus type first, including daggers, javelins and thrown weapons, all tiers); on every town visit sell trade goods only at the native red (HighProfit) price and never non-red; then spend every usable point of stamina down to the stamina lock; lowest-skill smiths refine hardwood into charcoal (multi-click grunt work) and smelt the highest-value weapons first; wait in the town wait menu (fast-forward) until the earliest smith reaches 100% stamina; stop the wait at once when a companion returns from a mission with usable stamina; resupply travel needs a smith who can act and waits at least 60 real seconds between resupply towns (town-hopping crash protection)\"");
                 sb.AppendLine("  },");
                 sb.AppendLine("  \"autopilot\": " + BlacksmithingAutopilotService.BuildReportJson() + ",");
                 sb.AppendLine("  \"authorship\": {");

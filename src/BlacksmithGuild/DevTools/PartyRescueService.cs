@@ -924,6 +924,7 @@ namespace BlacksmithGuild.DevTools
         {
             try
             {
+                AutoTravelConsentService.CancelPending("party_rescue", "critical rescue prompt took precedence");
                 _inquiryActive = true;
                 _pendingChoice = null;
                 _inquiryAnswerSource = null;

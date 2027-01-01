@@ -31,9 +31,10 @@ namespace BlacksmithGuild.DevTools
     /// <summary>
     /// Shared lifecycle mode and operator-presence gate. All mutating lifecycles use
     /// this gate so clicking around in Bannerlord pauses automation and resumes on idle.
-    /// Modes: auto (auto-traverse while the operator is absent) and tandem (auto-iterate
-    /// at settlements the operator visits). Toggle from the native console with
-    /// tbg.lifecycle_mode auto|tandem|toggle|status or from Smithing.cmd mode.
+    /// Natural map traversal is the default (tandem: auto-iterate at visited settlements).
+    /// Auto mode may request auto-travel, but AutoTravelConsentService requires the
+    /// auto-travel setting on (default on) and an affirmative center-screen answer. Toggle
+    /// from the native console with tbg.lifecycle_mode auto|tandem|toggle|status or Smithing.cmd mode.
     /// </summary>
     public static class OperatorModeService
     {
@@ -95,8 +96,8 @@ namespace BlacksmithGuild.DevTools
         public static string ModeRule(LifecycleMode mode)
         {
             return mode == LifecycleMode.Tandem
-                ? "tandem (default): operator drives world travel; auto-iterate trade, resupply and smithing at settlements the operator visits; never auto-travel; pause on operator input and wait for idle"
-                : "auto-traverse: while Bannerlord is unfocused (operator absent), traverse towns, trade, smith and resupply; while Bannerlord is foreground, wait for operator travel; pause on operator input and wait for idle";
+                ? "tandem (default): natural operator-driven map travel; auto-iterate trade, resupply and smithing at settlements the operator visits; never auto-travel; pause on operator input and wait for idle"
+                : "auto-traverse: requests auto-travel only through the center trait-style inquiry, and only when the auto-travel setting is on (default on) and the operator answers yes; otherwise waits for natural operator travel; no teleport; pause on operator input and wait for idle";
         }
 
         public static OperatorPresenceSnapshot GetSnapshot()

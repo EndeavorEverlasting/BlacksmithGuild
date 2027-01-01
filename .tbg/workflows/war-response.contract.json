@@ -15,12 +15,12 @@
         "priority": ["siege", "raid"]
       },
       "actions": {
-        "travel": "TeleportService.TryTeleportTo with AutoTravelService.TryStartTravelToSettlement gate entry/fallback, 30 s timeout; after a timeout the same settlement is suppressed for a 60 s cooldown",
+        "travel": "critical emergency only: AutoTravelConsentService center trait-style inquiry (setting on, default on; Y=auto-travel, N=traverse naturally) then AutoTravelService.TryStartTravelToSettlement native map travel, no teleport, 30 s timeout; after a timeout the same settlement is suppressed for a 60 s cooldown",
         "ownedSiegeMenuOption": "TownTargetGuard.TryChooseDefenderSide (join_siege_event defender option)",
         "raidMenuOption": "BattleStartService.TryStartEncounterAttack (encounter attack option)",
         "otherSiegeArrivalMenu": "TownTargetGuard.TryDismissSiegeArrivalMenu (native leave option)"
       },
-      "gate": "operator idle 3000 ms while Bannerlord is foreground; other-app activity does not block; no action during a mission"
+      "gate": "operator idle 3000 ms or Bannerlord unfocused; never moves during active operator input; no action during a mission; auto-travel requires setting on and a center-inquiry yes"
     },
     "battle-orders": {
       "singleEntryPoint": {

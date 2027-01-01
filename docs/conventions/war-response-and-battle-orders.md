@@ -14,9 +14,9 @@ to the player faction every tick (1 s real time):
   stay in `MapEventManager.MapEvents` for a while and must never be treated as threats; this stale
   event was the cause of the Bog Beth travel loop.
 
-Only when the lifecycle mode is `auto` and Bannerlord is unfocused (the operator is absent) does the service move the main party. While Bannerlord is in the foreground in either mode, the operator drives world travel and the service cancels any active main-party travel and drops its target. When it runs, it:
+This is a critical-emergency path. It never teleports. It runs only while the operator is idle for 3000 ms (or Bannerlord is unfocused), and it never moves the main party during active operator input. Every trip asks the operator in the center trait-style inquiry (`trait_change` sound, title `Auto-Travel?`, Y = auto-travel, N = traverse naturally) and starts native map travel only when the auto-travel setting is on (default on) and the operator answers yes. A decline or setting off leaves the main party in place. When it runs, it:
 1. picks a siege first, then a raid, and records `detected:<type>:<name>`;
-2. moves the main party to that settlement (teleport, auto-travel fallback) for at most 30 s;
+2. requests auto-travel in the center prompt and moves the main party on the native map to that settlement for at most 30 s after approval;
 3. uses the native menu options when the arrival menu opens:
    - owned siege -> `join_siege_event` defender option ("Break in to help the defenders",
      `TownTargetGuard.TryChooseDefenderSide`);
@@ -29,7 +29,8 @@ Only when the lifecycle mode is `auto` and Bannerlord is unfocused (the operator
 
 The operator's own menus are never touched. The life cycle is on by default and can be
 turned on or off in game with the native console: `tbg.war_response on | off | toggle | status`.
-Report: `BlacksmithGuild_WarResponse.json` (`phase`, `targetName`, `threats`, `events`).
+Auto-travel consent is documented in `docs/conventions/interoperability-enforcement.md` (section 3.7).
+Report: `BlacksmithGuild_WarResponse.json` (`phase`, `targetName`, `autoTravelConsent`, `threats`, `events`).
 
 ## 2. Battle orders — per-type formations before Ready, circle on contact or kills, reinforcements, siege fire hold
 

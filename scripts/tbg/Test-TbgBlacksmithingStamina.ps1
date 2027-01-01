@@ -73,11 +73,12 @@ Require-Match 'loop resupply needs a smith who can act' $loop 'canAct\s*\r?\n\s*
 Require-Match 'loop buys during resupply' $loop 'TryBuyBestWeapons'
 Require-Match 'loop ignores skipped smelt targets' $loop 'IsSmeltTargetSkipped'
 
-# Teleport travel and item authorship.
-Require-Match 'loop tries teleport travel first' $loop 'TeleportService\.TryTeleportTo'
-Require-Match 'loop falls back to auto travel' $loop 'AutoTravelService\.TryStartTravelToSettlement'
-Require-Match 'loop has teleport arrival tick' $loop 'TickLoopTeleportArrival'
-Require-Match 'loop tracks teleport travel flag' $loop '_travelByTeleport'
+# Natural map travel consent and item authorship.
+Require-Match 'loop requests auto-travel consent' $loop 'AutoTravelConsentService\.RequestAutoTravel'
+Require-Match 'loop has travel consent phase' $loop 'LoopPhase\.TravelConsent'
+Require-Match 'loop starts native map auto travel after consent' $loop 'TryStartMapAutoTravel'
+Require-Match 'loop waits for natural travel after decline' $loop 'EnterNaturalTravelWait'
+if ($loop -match 'TeleportService|TickLoopTeleportArrival|_travelByTeleport') { Add-Failure 'loop contains teleport travel' } else { Add-Pass 'loop has no teleport travel' }
 Require-Match 'loop records travels in report' $loop '\\"travels\\"'
 Require-Match 'loop report includes authorship block' $loop 'BlacksmithItemAuthorshipService\.WriteReport'
 Require-Match 'authorship embeds maker in title' $aAuthorship 'TitleAuthorshipPhrase = \" forged by \"'
@@ -117,7 +118,8 @@ Require-Match 'order service exposes loop research hook' $orderService 'TryRunLo
 Require-Match 'loop runs dagger research before normal work' $loop 'TryRunLoopDaggerResearch'
 Require-Match 'order service delivers through native complete order' $orderService 'CompleteOrder'
 Require-Match 'order service reads gang leader dagger quest' $orderService 'GangLeaderNeedsSpecialWeapons'
-Require-Match 'order service uses teleport travel first' $orderService 'TeleportService\.TryTeleportTo'
+Require-Match 'order service uses native map auto travel' $orderService 'AutoTravelService\.TryStartTravelToSettlement'
+if ($orderService -match 'TeleportService') { Add-Failure 'order service contains teleport travel' } else { Add-Pass 'order service has no teleport travel' }
 Require-Match 'order service registered in command registry' (Get-Text 'src/BlacksmithGuild/DevTools/DevCommandRegistry.cs') 'CraftingOrderService\.CompleteDaggerOrderCommand'
 Require-Match 'order service tick wired in submodule' $submodule 'CraftingOrderService\.OnRealtimeTick'
 Require-Match 'service exposes skipped smelt check' $service 'IsSmeltTargetSkipped'
@@ -207,9 +209,9 @@ Require-Match 'doc states resupply travel and buy' $doc 'Resupply'
 Require-Match 'doc states single entry point' $doc 'Smithing\.cmd'
 Require-Match 'doc states authorship title rule' $doc 'forged by <Hero Name> \(Smithing <level>\)'
 Require-Match 'doc states quality over time' $doc 'qualityOverTime'
-Require-Match 'doc states teleport travel first' $doc 'TeleportService\.TryTeleportTo'
+Require-Match 'doc states natural travel default and consent' $doc 'Auto-travel consent: setting on'
 if ($contract) {
-    if ($contract.authorshipRules -and $contract.travelRules -and $contract.singleEntryPoint.actions.authorship) { Add-Pass 'contract defines authorship and teleport travel rules' } else { Add-Failure 'contract defines authorship and teleport travel rules' }
+    if ($contract.authorshipRules -and $contract.travelRules -and $contract.travelRules.teleportAllowed -eq $false -and $contract.singleEntryPoint.actions.authorship) { Add-Pass 'contract defines authorship and natural travel consent rules' } else { Add-Failure 'contract defines authorship and natural travel consent rules' }
     $completeOrderAction = $contract.singleEntryPoint.actions.PSObject.Properties['complete-order']
     if ($contract.gruntRules -and $contract.orderRules -and $null -ne $completeOrderAction) { Add-Pass 'contract defines grunt, order and complete-order rules' } else { Add-Failure 'contract defines grunt, order and complete-order rules' }
     if ($contract.operatorYieldRules -and $contract.operatorYieldRules.neverReenterWaitOnOperatorAction -eq $true -and $contract.operatorYieldRules.neverForceTownMenu -eq $true -and $contract.operatorYieldRules.abortAlwaysStopsWait -eq $true -and $contract.operatorYieldRules.pauseOnOperatorInput -eq $true) { Add-Pass 'contract defines operator yield rules' } else { Add-Failure 'contract defines operator yield rules' }
@@ -242,10 +244,23 @@ Require-Match 'shared operator mode service exposes native console toggle' $oper
 Require-Match 'shared operator mode service writes mode file' $operatorMode 'BlacksmithGuild_LifecycleMode\.json'
 Require-Match 'entry script supports mode action' (Get-Text 'scripts/tbg/Invoke-TbgSmithing.ps1') "'mode' \{ Set-SmithingLifecycleMode \}"
 if ($contract) {
-    if ($contract.lifecycleModeRules -and $contract.lifecycleModeRules.pauseOnOperatorInput -eq $true -and [int]$contract.lifecycleModeRules.resumeOnIdleMs -eq 3000 -and [string]$contract.lifecycleModeRules.sharedService -eq 'OperatorModeService' -and [string]$contract.lifecycleModeRules.defaultMode -eq 'tandem' -and [string]$contract.lifecycleModeRules.operatorTravelRule -match 'GameForeground' -and $contract.lifecycleModeRules.modes.auto -and $contract.lifecycleModeRules.modes.tandem) { Add-Pass 'contract defines two lifecycle modes and pause rule' } else { Add-Failure 'contract defines two lifecycle modes and pause rule' }
+    if ($contract.lifecycleModeRules -and $contract.lifecycleModeRules.pauseOnOperatorInput -eq $true -and [int]$contract.lifecycleModeRules.resumeOnIdleMs -eq 3000 -and [string]$contract.lifecycleModeRules.sharedService -eq 'OperatorModeService' -and [string]$contract.lifecycleModeRules.defaultMode -eq 'tandem' -and [string]$contract.lifecycleModeRules.operatorTravelRule -match 'auto-travel setting' -and $contract.lifecycleModeRules.modes.auto -and $contract.lifecycleModeRules.modes.tandem) { Add-Pass 'contract defines two lifecycle modes and pause rule' } else { Add-Failure 'contract defines two lifecycle modes and pause rule' }
     $modeAction = $contract.singleEntryPoint.actions.PSObject.Properties['mode']
     if ($null -ne $modeAction -and [string]$contract.singleEntryPoint.nativeConsoleLifecycleMode -match 'tbg\.lifecycle_mode') { Add-Pass 'contract exposes lifecycle mode toggle' } else { Add-Failure 'contract exposes lifecycle mode toggle' }
+    $autoTravelAction = $contract.singleEntryPoint.actions.PSObject.Properties['auto-travel']
+    if ($contract.autoTravelConsentRule -and $contract.autoTravelConsentRule.defaultEnabled -eq $true -and [string]$contract.autoTravelConsentRule.settingFile -eq 'BlacksmithGuild_AutoTravel.json' -and [string]$contract.autoTravelConsentRule.promptSound -eq 'event:/ui/notification/trait_change' -and $null -ne $autoTravelAction -and [string]$contract.singleEntryPoint.nativeConsoleAutoTravel -match 'tbg\.auto_travel') { Add-Pass 'contract defines auto-travel consent setting and center prompt' } else { Add-Failure 'contract defines auto-travel consent setting and center prompt' }
 }
+$consentSource = Get-Text 'src/BlacksmithGuild/DevTools/AutoTravelConsentService.cs'
+Require-Match 'auto-travel consent service loads setting' $consentSource 'BlacksmithGuild_AutoTravel\.json'
+Require-Match 'auto-travel consent default enabled' $consentSource '_enabled = true'
+Require-Match 'auto-travel consent uses center inquiry' $consentSource 'ShowMultiSelectionInquiry'
+Require-Match 'auto-travel consent uses trait change sound' $consentSource 'event:/ui/notification/trait_change'
+Require-Match 'auto-travel consent handles answer' $consentSource 'AnswerPendingInquiry'
+Require-Match 'auto-travel consent exposes native toggle' $consentSource 'CommandLineArgumentFunction\(NativeConsoleCommand, "tbg"\)'
+Require-Match 'entry script supports auto-travel action' (Get-Text 'scripts/tbg/Invoke-TbgSmithing.ps1') "'auto-travel' \{ Set-SmithingAutoTravel \}"
+$hotkeys = Get-Text 'src/BlacksmithGuild/DevTools/DevHotkeyHandler.cs'
+if ($hotkeys -match 'TryAutoTravelAnswerHotkey' -and $hotkeys -match '_autoTravelYWasDown') { Add-Pass 'hotkeys answer auto-travel prompt Y/N' } else { Add-Failure 'hotkeys answer auto-travel prompt Y/N' }
+
 $mapNotifications = Get-Text 'src/BlacksmithGuild/DevTools/TbgMapNotificationService.cs'
 $granularActivity = Get-Text 'src/BlacksmithGuild/DevTools/Reporting/GranularActivityService.cs'
 $hotkeys = Get-Text 'src/BlacksmithGuild/DevTools/DevHotkeyHandler.cs'
@@ -266,7 +281,7 @@ Require-Match 'granular activity keeps trace granularity' $granularActivity 'Gui
 Require-Match 'granular activity drops routine Blacksmithing forged notices' $granularActivity 'return action == "resolved" \|\| action == "helper_lost" \|\| action == "timeout"'
 $blacksmithing = Get-Text 'src/BlacksmithGuild/Smithing/BlacksmithingService.cs'
 if ($blacksmithing -notmatch 'GranularActivityService\.Notify') { Add-Pass 'forge loop does not send a map notice on every run' } else { Add-Failure 'forge loop does not send a map notice on every run' }
-Require-Match 'war response uses auto traverse gate' (Get-Text 'src/BlacksmithGuild/DevTools/WarResponseService.cs') 'OperatorModeService\.IsAutoTraverseAllowed\(\)'
+Require-Match 'war response asks auto-travel consent even in tandem' (Get-Text 'src/BlacksmithGuild/DevTools/WarResponseService.cs') 'AutoTravelConsentService\.RequestAutoTravel'
 Require-Match 'map trade uses auto traverse gate' (Get-Text 'src/BlacksmithGuild/MapTrade/MapTradeAutonomousService.cs') 'OperatorModeService\.IsAutoTraverseAllowed\(\)'
 Require-Match 'auto travel pauses autonomous routes for operator' (Get-Text 'src/BlacksmithGuild/DevTools/AutoTravelService.cs') 'IsRoutePausedForOperator\(\)'
 Require-Match 'auto travel cancels route for operator' (Get-Text 'src/BlacksmithGuild/DevTools/AutoTravelService.cs') 'CancelRouteForOperator'
