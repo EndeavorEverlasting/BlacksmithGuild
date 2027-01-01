@@ -130,13 +130,25 @@ namespace BlacksmithGuild
                 GameSessionState.Refresh();
                 _refreshGenerationAtCampaignTick = GameSessionState.RefreshGeneration;
 
+                var operatorInputActive = OperatorModeService.IsOperatorInputActive();
                 AutoTravelService.OnRealtimeTick();
-                MapTradeAutonomousService.OnRealtimeTick();
+                if (operatorInputActive)
+                {
+                    MapTradeAutonomousService.HoldForOperator();
+                }
+                else
+                {
+                    MapTradeAutonomousService.OnRealtimeTick();
+                }
+
                 BlacksmithingStaminaLoopService.OnRealtimeTick();
                 BlacksmithingAutopilotService.OnRealtimeTick();
                 PartyRescueService.OnRealtimeTick();
                 WarResponseService.OnRealtimeTick();
-                CraftingOrderService.OnRealtimeTick();
+                if (!operatorInputActive)
+                {
+                    CraftingOrderService.OnRealtimeTick();
+                }
 
                 if (!CampaignMapReadyOrchestrator.ImmediateHooksCompleted
                     && CampaignMapReadyOrchestrator.ShouldRunOrchestratorTick())

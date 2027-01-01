@@ -103,7 +103,20 @@ namespace BlacksmithGuild.GuildLoop
                 return;
             }
 
-            GameSessionState.Refresh();
+            if (OperatorModeService.IsOperatorInputActive())
+            {
+                try
+                {
+                    MapTradeVisibleMovementDriver.Hold();
+                }
+                catch
+                {
+                }
+
+                return;
+            }
+
+            GameSessionState.RefreshCoalesced();
             if (GameSessionState.IsMapMenuOpen)
             {
                 MapTradeVisibleMovementDriver.Hold();

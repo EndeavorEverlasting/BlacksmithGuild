@@ -212,7 +212,7 @@ if ($contract) {
     if ($contract.authorshipRules -and $contract.travelRules -and $contract.singleEntryPoint.actions.authorship) { Add-Pass 'contract defines authorship and teleport travel rules' } else { Add-Failure 'contract defines authorship and teleport travel rules' }
     $completeOrderAction = $contract.singleEntryPoint.actions.PSObject.Properties['complete-order']
     if ($contract.gruntRules -and $contract.orderRules -and $null -ne $completeOrderAction) { Add-Pass 'contract defines grunt, order and complete-order rules' } else { Add-Failure 'contract defines grunt, order and complete-order rules' }
-    if ($contract.operatorYieldRules -and $contract.operatorYieldRules.neverReenterWaitOnOperatorAction -eq $true -and $contract.operatorYieldRules.neverForceTownMenu -eq $true -and $contract.operatorYieldRules.abortAlwaysStopsWait -eq $true) { Add-Pass 'contract defines operator yield rules' } else { Add-Failure 'contract defines operator yield rules' }
+    if ($contract.operatorYieldRules -and $contract.operatorYieldRules.neverReenterWaitOnOperatorAction -eq $true -and $contract.operatorYieldRules.neverForceTownMenu -eq $true -and $contract.operatorYieldRules.abortAlwaysStopsWait -eq $true -and $contract.operatorYieldRules.pauseOnOperatorInput -eq $true) { Add-Pass 'contract defines operator yield rules' } else { Add-Failure 'contract defines operator yield rules' }
     if ($contract.smithyHeroParityRule -and $contract.smithyHeroParityRule.helper -eq 'CompanionSmithingQueueService.GetSmithyAvailableHeroes') { Add-Pass 'contract defines smithy hero parity rule' } else { Add-Failure 'contract defines smithy hero parity rule' }
 }
 $loopSource = Get-Text 'src/BlacksmithGuild/Smithing/BlacksmithingStaminaLoopService.cs'
@@ -223,11 +223,24 @@ Require-Match 'state builder uses the smithy hero list helper' $stateSource 'Get
 Require-Match 'queue helper queries the native smithy hero list' $queueSource 'GetAvailableHeroesForCrafting'
 $ensureWaitBody = [regex]::Match($loopSource, 'private static bool EnsureWaitRunning.*?private static void StopSettlementWait', 'Singleline').Value
 if ($ensureWaitBody -and $ensureWaitBody -notmatch 'SwitchToMenu') { Add-Pass 'loop never re-enters the wait menu after the operator closed it' } else { Add-Failure 'loop never re-enters the wait menu after the operator closed it' }
-Require-Match 'wait interrupted by operator yields instead of fighting' $loopSource 'operator took over: " \+ waitDetail \+ "; waiting stopped and loop yielded'
-Require-Match 'loop never switches to town menu over an operator screen' $loopSource 'loop yielded and stopped'
+Require-Match 'wait interrupted by operator pauses instead of fighting' $loopSource 'wait interrupted: " \+ \(waitDetail \?\? "operator input"\)'
+Require-Match 'loop pauses on operator input' $loopSource 'PauseLoopForOperator\("operator input active; paused and waiting for idle"\)'
+Require-Match 'loop resumes after operator idle' $loopSource 'ResumeLoopAfterOperator'
+Require-Match 'loop has tandem mode' $loopSource 'LifecycleMode\.Tandem'
+Require-Match 'loop has tandem wait tick' $loopSource 'TickTandemWait'
 Require-Match 'abort always stops town wait and fast-forward' $loopSource 'no loop active; town wait and fast-forward stopped'
 $docYield = Get-Text 'docs/conventions/blacksmithing-algorithm.md'
 Require-Match 'doc states operator yield rule' $docYield 'Operator-first: never fight the operator'
+$operatorMode = Get-Text 'src/BlacksmithGuild/DevTools/OperatorModeService.cs'
+Require-Match 'shared operator mode service reads system idle' $operatorMode 'GetLastInputInfo'
+Require-Match 'shared operator mode service exposes native console toggle' $operatorMode 'CommandLineArgumentFunction\(NativeConsoleCommand, "tbg"\)'
+Require-Match 'shared operator mode service writes mode file' $operatorMode 'BlacksmithGuild_LifecycleMode\.json'
+Require-Match 'entry script supports mode action' (Get-Text 'scripts/tbg/Invoke-TbgSmithing.ps1') "'mode' \{ Set-SmithingLifecycleMode \}"
+if ($contract) {
+    if ($contract.lifecycleModeRules -and $contract.lifecycleModeRules.pauseOnOperatorInput -eq $true -and [int]$contract.lifecycleModeRules.resumeOnIdleMs -eq 3000 -and [string]$contract.lifecycleModeRules.sharedService -eq 'OperatorModeService' -and $contract.lifecycleModeRules.modes.auto -and $contract.lifecycleModeRules.modes.tandem) { Add-Pass 'contract defines two lifecycle modes and pause rule' } else { Add-Failure 'contract defines two lifecycle modes and pause rule' }
+    $modeAction = $contract.singleEntryPoint.actions.PSObject.Properties['mode']
+    if ($null -ne $modeAction -and [string]$contract.singleEntryPoint.nativeConsoleLifecycleMode -match 'tbg\.lifecycle_mode') { Add-Pass 'contract exposes lifecycle mode toggle' } else { Add-Failure 'contract exposes lifecycle mode toggle' }
+}
 
 # Hostile settlement exclusion (governance, all lifecycles).
 $hostileGuard = Get-Text 'src/BlacksmithGuild/DevTools/HostileSettlementGuard.cs'

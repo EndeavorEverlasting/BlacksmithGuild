@@ -59,6 +59,16 @@ namespace BlacksmithGuild.DevTools
 
         public static void OnCampaignTick()
         {
+            if (OperatorModeService.IsOperatorInputActive())
+            {
+                if ((_activeDestination != null || _activeParty != null) && MobileParty.MainParty != null)
+                {
+                    TryInvokeHold(MobileParty.MainParty);
+                }
+
+                return;
+            }
+
             if (!GameSessionState.IsCampaignMapReady || MobileParty.MainParty == null)
             {
                 return;

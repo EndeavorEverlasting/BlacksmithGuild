@@ -302,7 +302,11 @@ namespace BlacksmithGuild.MapTrade
             result.Detail = detail;
             GranularActivityService.TradeStep(
                 "town_pass_done",
-                detail + (result.Sold.Count > 0 ? " sold=[" + string.Join(", ", result.Sold) + "]" : string.Empty),
+                detail + (result.Sold.Count > 0
+                    ? " sold=[" + string.Join(", ", result.Sold.Take(8))
+                        + (result.Sold.Count > 8 ? ", +" + (result.Sold.Count - 8) + " more" : string.Empty)
+                        + "]"
+                    : string.Empty),
                 settlement: result.Settlement,
                 classification: "TownTradeRedPrice");
             if (result.SoldUnits > 0)
@@ -310,7 +314,8 @@ namespace BlacksmithGuild.MapTrade
                 GranularActivityService.Notify(
                     "Town Trade",
                     "sold",
-                    "Sold " + result.SoldUnits + " unit(s) in " + result.Settlement + ": " + string.Join(", ", result.Sold)
+                    "Sold " + result.SoldUnits + " unit(s) in " + result.Settlement + ": " + string.Join(", ", result.Sold.Take(6))
+                        + (result.Sold.Count > 6 ? ", +" + (result.Sold.Count - 6) + " more" : string.Empty)
                         + ". Hero gold " + result.HeroGoldBefore + " -> " + result.HeroGoldAfter + ".",
                     "newborn",
                     "success",

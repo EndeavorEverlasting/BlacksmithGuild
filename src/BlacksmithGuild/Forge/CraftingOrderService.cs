@@ -207,7 +207,7 @@ namespace BlacksmithGuild.Forge
         /// <summary>Called every campaign tick by SubModule. Drives the pending travel for the dagger order.</summary>
         public static void OnRealtimeTick()
         {
-            if (!_pending)
+            if (!_pending || OperatorModeService.IsOperatorInputActive())
             {
                 return;
             }

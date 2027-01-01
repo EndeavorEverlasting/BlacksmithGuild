@@ -16,12 +16,15 @@
     "gate": "Invoke-InteropGate.cmd",
     "gateEntryPoint": "Smithing.cmd",
     "nativeConsoleToggle": "tbg.blacksmithing_loop [on|off|toggle|status]",
+    "nativeConsoleLifecycleMode": "tbg.lifecycle_mode [auto|tandem|toggle|status]",
+    "lifecycleModeFile": "BlacksmithGuild_LifecycleMode.json",
     "hotkeyStart": "Ctrl+Alt+J",
     "hotkeyStop": "Ctrl+Alt+K",
     "actions": {
       "start": "RunBlacksmithingLoopNow",
       "abort": "AbortBlacksmithingLoopNow",
       "status": "read BlacksmithGuild_BlacksmithingLoop.json",
+      "mode": "read/write BlacksmithGuild_LifecycleMode.json (Smithing.cmd mode auto|tandem|toggle|status)",
       "plan": "PlanBlacksmithingNow",
       "run": "RunBlacksmithingNow",
       "measure": "MeasureStaminaRegenNow",
@@ -232,20 +235,45 @@
     ]
   },
   "operatorYieldRules": {
-    "rule": "Operator-first: the operator can stop the wait and leave town whenever they want. If the operator closes the town wait, opens any other screen (smithy, tavern, arena, character sheet, inventory), opens a map menu, or leaves the town, the loop stops at once with status Aborted and leaves the game exactly where the operator put it. The loop never re-enters the wait menu after the operator closed it, never forces the town menu over the operator's screen, and never travels after the operator took over. AbortBlacksmithingLoopNow always stops any town wait and fast-forward, even when the loop already yielded.",
+    "rule": "Operator-first: the operator can stop the wait and leave town whenever they want. If the operator clicks around (foreground Bannerlord with input idle below 3000 ms), closes the town wait, opens any other screen (smithy, tavern, arena, character sheet, inventory), opens a map menu, or leaves the town, the loop pauses (status Paused) and leaves the game exactly where the operator put it. It never re-enters the wait menu while the operator is active, never forces the town menu over the operator's screen, and never travels while the operator is active. After 3000 ms of input idle on a legal surface it resumes; a phase interrupted in Wait re-evaluates in Decide. AbortBlacksmithingLoopNow always stops any town wait and fast-forward, even while paused.",
     "stopOnWaitMenuClosed": true,
     "stopOnOtherScreen": true,
     "stopOnOperatorLeavesTown": true,
+    "pauseOnOperatorInput": true,
+    "pauseOnOtherScreen": true,
+    "resumeOnIdleMs": 3000,
     "neverReenterWaitOnOperatorAction": true,
     "neverForceTownMenu": true,
     "abortAlwaysStopsWait": true,
-    "statusOnOperatorYield": "Aborted",
+    "statusOnOperatorYield": "Paused",
     "sourceAnchors": [
-      "operator closed the town wait",
-      "operator took over",
-      "loop yielded and stopped",
+      "operator input active; paused and waiting for idle",
+      "PauseLoopForOperator",
+      "ResumeLoopAfterOperator",
+      "wait interrupted: " ,
       "no loop active; town wait and fast-forward stopped",
       "EnsureWaitRunning"
+    ]
+  },
+  "lifecycleModeRules": {
+    "rule": "Two operator lifecycle modes share one presence gate (OperatorModeService). Mode auto (auto-traverse) traverses towns, trades, smiths, fulfills orders and resupplies while the operator is absent (game unfocused or 3000 ms idle). Mode tandem (auto-iterate at visited settlements) never auto-travels, teleports, forces the circuit or triggers order travel; while the operator travels it waits, and at each settlement the operator visits it runs the trade pass, order completion, resupply (buy in place), ladder forge, research and smithing while the operator is idle. Both modes pause on operator input and resume after 3000 ms idle on a legal surface.",
+    "modes": {
+      "auto": "auto-traverse while operator absent",
+      "tandem": "auto-iterate at settlements the operator visits; operator-driven travel"
+    },
+    "defaultMode": "auto",
+    "modeFile": "BlacksmithGuild_LifecycleMode.json",
+    "schema": "tbg.lifecycle-mode/v1",
+    "toggle": "Smithing.cmd mode auto|tandem|toggle|status; native console tbg.lifecycle_mode auto|tandem|toggle|status",
+    "sharedService": "OperatorModeService",
+    "pauseOnOperatorInput": true,
+    "resumeOnIdleMs": 3000,
+    "sourceAnchors": [
+      "OperatorModeService",
+      "LifecycleMode.Tandem",
+      "PauseLoopForOperator",
+      "TickTandemWait",
+      "tbg.lifecycle_mode"
     ]
   },
   "continuationRules": {
@@ -253,7 +281,7 @@
     "armedFlagFile": "BlacksmithGuild_BlacksmithingAutopilot.json",
     "armsOn": "RunBlacksmithingLoopNow (Smithing.cmd start)",
     "disarmsOn": "AbortBlacksmithingLoopNow (Smithing.cmd abort)",
-    "focusRule": "game unfocused OR system input idle >= 3000 ms",
+    "focusRule": "game unfocused OR system input idle >= 3000 ms; pause on operator input and wait for idle in every mode",
     "safeSurfaceSettleMs": 4000,
     "operatorIdleThresholdMs": 3000,
     "cooldownsMs": {

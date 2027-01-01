@@ -110,7 +110,13 @@ namespace BlacksmithGuild.Cohesion
                 return;
             }
 
-            GameSessionState.Refresh();
+            if (OperatorModeService.IsOperatorInputActive())
+            {
+                CampaignMapMovementHelper.TryHold(MobileParty.MainParty);
+                return;
+            }
+
+            GameSessionState.RefreshCoalesced();
             if (ShouldStopForEncounter())
             {
                 Finish(_activeReport.Source, CohesionExecutionState.Failed, "Failed", "EncounterInterrupted");

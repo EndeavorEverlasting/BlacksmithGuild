@@ -85,6 +85,17 @@ namespace BlacksmithGuild.DevTools
         private static bool _lastHeroReadyProbe;
         private static DateTime _lastReadHeroTraceUtc = DateTime.MinValue;
         private static string _lastPromotionFingerprint;
+        private static DateTime _lastRefreshCompletedUtc = DateTime.MinValue;
+
+        public static void RefreshCoalesced(int minIntervalMs = 150)
+        {
+            if ((DateTime.UtcNow - _lastRefreshCompletedUtc).TotalMilliseconds < minIntervalMs)
+            {
+                return;
+            }
+
+            Refresh();
+        }
 
         public static void Refresh()
         {
@@ -102,6 +113,7 @@ namespace BlacksmithGuild.DevTools
                     "RefreshSuppressed",
                     fingerprint,
                     RefreshTraceIntervalSec);
+                _lastRefreshCompletedUtc = DateTime.UtcNow;
                 RefreshGeneration++;
                 return;
             }
@@ -111,6 +123,7 @@ namespace BlacksmithGuild.DevTools
 
             RuntimeTrace.Run("GameSessionState", "Refresh", () => RefreshInternal(traceSubOps: true));
             MaybeTraceReadinessPromotion();
+            _lastRefreshCompletedUtc = DateTime.UtcNow;
             RefreshGeneration++;
         }
 

@@ -369,9 +369,29 @@ namespace BlacksmithGuild.MapTrade
             return true;
         }
 
+        public static void HoldForOperator()
+        {
+            if (_activeReport != null && IsRunning)
+            {
+                try
+                {
+                    MapTradeVisibleMovementDriver.Hold();
+                }
+                catch
+                {
+                }
+            }
+        }
+
         public static void OnCampaignTick()
         {
-            GameSessionState.Refresh();
+            if (OperatorModeService.IsOperatorInputActive())
+            {
+                HoldForOperator();
+                return;
+            }
+
+            GameSessionState.RefreshCoalesced();
 
             if (!EngineToggleAuthority.IsEngineEnabled(EngineToggleKey.MapTrade))
             {
@@ -443,6 +463,12 @@ namespace BlacksmithGuild.MapTrade
         {
             if (_activeReport == null || !IsRunning || _abortRequested)
             {
+                return;
+            }
+
+            if (OperatorModeService.IsOperatorInputActive())
+            {
+                HoldForOperator();
                 return;
             }
 

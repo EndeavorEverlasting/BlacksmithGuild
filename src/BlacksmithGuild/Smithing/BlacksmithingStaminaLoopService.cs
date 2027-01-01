@@ -133,6 +133,11 @@ namespace BlacksmithGuild.Smithing
         private static bool _travelByTeleport;
         private static string _buildQueueVisitSettlementId;
         private static readonly List<TravelRecord> _travels = new List<TravelRecord>();
+        private static bool _operatorPaused;
+        private static string _operatorPauseReason;
+        private static DateTime _operatorPauseStartedUtc = DateTime.MinValue;
+        private static string _operatorPauseSettlementId;
+        private static string _lastPauseLogKey;
 
         public static string LastFailReason { get; private set; }
 
@@ -169,6 +174,8 @@ namespace BlacksmithGuild.Smithing
                 return "tbg.blacksmithing_loop: loop " + (IsRunning ? "running" : "stopped")
                     + ", autopilot " + (BlacksmithingAutopilotService.IsArmed ? "armed" : "disarmed")
                     + ", status " + _status
+                    + ", mode " + OperatorModeService.ModeKey(OperatorModeService.Mode)
+                    + ", paused " + (_operatorPaused ? "true" : "false")
                     + (string.IsNullOrEmpty(_detail) ? string.Empty : " (" + _detail + ")");
             }
 
@@ -501,6 +508,65 @@ namespace BlacksmithGuild.Smithing
 
         private static void TickLoop(DateTime now)
         {
+            var presence = OperatorModeService.GetSnapshot();
+            if (presence.OperatorInputActive)
+            {
+                PauseLoopForOperator("operator input active; paused and waiting for idle");
+                return;
+            }
+
+            var mode = presence.Mode;
+            if (mode == LifecycleMode.Tandem)
+            {
+                var tandemParty = MobileParty.MainParty;
+                var tandemMenu = GetCurrentMenuId();
+                var tandemSettlement = tandemParty?.CurrentSettlement;
+                if (tandemParty == null || tandemSettlement == null)
+                {
+                    PauseLoopForOperator("tandem mode: traveling with operator; waiting for next town");
+                    return;
+                }
+
+                if (string.Equals(tandemMenu, TownOutsideMenuId, StringComparison.Ordinal))
+                {
+                    PauseLoopForOperator("tandem mode: hostile town gate; waiting for operator");
+                    return;
+                }
+
+                if (tandemSettlement.IsTown && string.Equals(tandemMenu, TownWaitMenuId, StringComparison.Ordinal))
+                {
+                    PauseLoopForOperator("tandem mode: operator opened the town wait menu; paused until idle");
+                    return;
+                }
+
+                if (!IsLegalLoopSurface(out var tandemSurfaceReason))
+                {
+                    PauseLoopForOperator("tandem mode: " + (tandemSurfaceReason ?? "unsafe surface") + "; paused until idle");
+                    return;
+                }
+
+                if (_phase == LoopPhase.Wait)
+                {
+                    TickTandemWait(now);
+                    return;
+                }
+            }
+
+            if (_operatorPaused)
+            {
+                if (!CanResumeFromOperatorPause(out var resumeBlock))
+                {
+                    if (!string.Equals(_operatorPauseReason, resumeBlock, StringComparison.Ordinal))
+                    {
+                        PauseLoopForOperator(resumeBlock);
+                    }
+
+                    return;
+                }
+
+                ResumeLoopAfterOperator();
+            }
+
             switch (_phase)
             {
                 case LoopPhase.Resolve:
@@ -527,6 +593,203 @@ namespace BlacksmithGuild.Smithing
             }
         }
 
+        private static bool IsLegalLoopSurface(out string reason)
+        {
+            reason = null;
+            if (Campaign.Current == null)
+            {
+                reason = "campaign unavailable";
+                return false;
+            }
+
+            if (GameSessionState.IsMissionActiveForTrace())
+            {
+                reason = "mission active";
+                return false;
+            }
+
+            var party = MobileParty.MainParty;
+            if (party == null)
+            {
+                reason = "main party unavailable";
+                return false;
+            }
+
+            var settlement = party.CurrentSettlement;
+            var menuId = GetCurrentMenuId();
+            if (settlement != null)
+            {
+                if (string.Equals(menuId, TownWaitMenuId, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+
+                if (settlement.IsTown && string.Equals(menuId, TownMenuId, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+
+                if (settlement.IsVillage && string.Equals(menuId, "village", StringComparison.Ordinal))
+                {
+                    return true;
+                }
+
+                if (string.Equals(menuId, TownOutsideMenuId, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+
+                reason = "operator screen '" + (menuId ?? "interior") + "' at " + SafeSettlementName(settlement);
+                return false;
+            }
+
+            if (TownTargetGuard.IsSiegeArrivalMenu(menuId))
+            {
+                return true;
+            }
+
+            if (GameSessionState.IsMapMenuOpen)
+            {
+                reason = "operator opened the map menu '" + (menuId ?? "unknown") + "'";
+                return false;
+            }
+
+            return true;
+        }
+
+        private static void PauseLoopForOperator(string reason)
+        {
+            if (string.IsNullOrEmpty(reason))
+            {
+                reason = "operator interaction";
+            }
+
+            if (_operatorPaused && string.Equals(_operatorPauseReason, reason, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            var firstPause = !_operatorPaused;
+            _operatorPaused = true;
+            _operatorPauseReason = reason;
+            if (firstPause || _operatorPauseStartedUtc == DateTime.MinValue)
+            {
+                _operatorPauseStartedUtc = DateTime.UtcNow;
+            }
+
+            _status = "Paused";
+            _detail = reason;
+            try
+            {
+                if (Campaign.Current != null
+                    && Campaign.Current.TimeControlMode == CampaignTimeControlMode.UnstoppableFastForward
+                    && string.Equals(GetCurrentMenuId(), TownWaitMenuId, StringComparison.Ordinal))
+                {
+                    Campaign.Current.TimeControlMode = CampaignTimeControlMode.Stop;
+                }
+            }
+            catch
+            {
+            }
+
+            if (firstPause || !string.Equals(_lastPauseLogKey, reason, StringComparison.Ordinal))
+            {
+                _lastPauseLogKey = reason;
+                DebugLogger.Test(
+                    "[TBG LOOP] paused mode=" + OperatorModeService.ModeKey(OperatorModeService.Mode) + ": " + reason,
+                    showInGame: false);
+                WriteLoopReport();
+            }
+        }
+
+        private static bool CanResumeFromOperatorPause(out string blockReason)
+        {
+            blockReason = null;
+            var presence = OperatorModeService.GetSnapshot();
+            if (presence.OperatorInputActive)
+            {
+                blockReason = "operator input active; paused and waiting for idle";
+                return false;
+            }
+
+            if (!IsLegalLoopSurface(out var surfaceReason))
+            {
+                blockReason = surfaceReason ?? "unsafe surface";
+                return false;
+            }
+
+            if (presence.Mode == LifecycleMode.Tandem)
+            {
+                var party = MobileParty.MainParty;
+                if (party == null || party.CurrentSettlement == null)
+                {
+                    blockReason = "tandem mode: traveling with operator; waiting for next town";
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static void ResumeLoopAfterOperator()
+        {
+            var wasPaused = _operatorPaused;
+            _operatorPaused = false;
+            _operatorPauseReason = null;
+            _operatorPauseStartedUtc = DateTime.MinValue;
+            _lastPauseLogKey = null;
+            _status = "Running";
+            if (wasPaused && _phase == LoopPhase.Wait
+                && !string.Equals(GetCurrentMenuId(), TownWaitMenuId, StringComparison.Ordinal))
+            {
+                _phase = LoopPhase.Decide;
+            }
+
+            _detail = "resumed after operator idle (" + OperatorModeService.ModeKey(OperatorModeService.Mode) + ")";
+            DebugLogger.Test("[TBG LOOP] resumed: " + _detail, showInGame: false);
+            WriteLoopReport();
+        }
+
+        private static void TickTandemWait(DateTime now)
+        {
+            var party = MobileParty.MainParty;
+            var settlement = party?.CurrentSettlement;
+            if (party == null || settlement == null)
+            {
+                PauseLoopForOperator("tandem mode: traveling with operator; waiting for next town");
+                return;
+            }
+
+            var key = settlement.StringId ?? SafeSettlementName(settlement);
+            if (_operatorPauseSettlementId != null
+                && !string.Equals(_operatorPauseSettlementId, key, StringComparison.OrdinalIgnoreCase))
+            {
+                _phase = LoopPhase.Resolve;
+                _operatorPauseSettlementId = null;
+                ResumeLoopAfterOperator();
+                return;
+            }
+
+            if (_operatorPauseSettlementId == null)
+            {
+                _operatorPauseSettlementId = key;
+            }
+
+            var heroes = ReadHeroes(force: false);
+            foreach (var hero in heroes)
+            {
+                if (hero.StaminaKnown && hero.Stamina >= _waitLockThreshold)
+                {
+                    _phase = LoopPhase.Decide;
+                    _operatorPauseSettlementId = null;
+                    ResumeLoopAfterOperator();
+                    return;
+                }
+            }
+
+            PauseLoopForOperator("tandem mode: waiting for operator to travel or rest");
+        }
+
         private static void TickLoopResolve(DateTime now)
         {
             var party = MobileParty.MainParty;
@@ -536,14 +799,32 @@ namespace BlacksmithGuild.Smithing
                 return;
             }
 
+            var tandemMode = OperatorModeService.Mode == LifecycleMode.Tandem;
             var settlement = party.CurrentSettlement;
             if (settlement != null)
             {
                 var menuId = GetCurrentMenuId();
+                if (string.Equals(menuId, TownWaitMenuId, StringComparison.Ordinal))
+                {
+                    if (tandemMode)
+                    {
+                        PauseLoopForOperator("tandem mode: operator opened the town wait menu; paused until idle");
+                        return;
+                    }
+
+                    _phase = LoopPhase.Wait;
+                    return;
+                }
                 // Trade circuit village stop: buy hardwood and missing food varieties, then
                 // leave the village and continue. This is the game's village arrival menu.
                 if (settlement.IsVillage && string.Equals(menuId, "village", StringComparison.Ordinal))
                 {
+                    if (tandemMode)
+                    {
+                        PauseLoopForOperator("tandem mode: village visit is operator-driven; waiting for next town");
+                        return;
+                    }
+
                     _circuitTravelActive = false;
                     try
                     {
@@ -632,6 +913,12 @@ namespace BlacksmithGuild.Smithing
                 // operator screen. Leave the gate and go to a friendly town.
                 if (string.Equals(menuId, TownOutsideMenuId, StringComparison.Ordinal))
                 {
+                    if (tandemMode)
+                    {
+                        PauseLoopForOperator("tandem mode: hostile town gate; waiting for operator");
+                        return;
+                    }
+
                     var friendly = FindNearestTown(party);
                     if (friendly == null)
                     {
@@ -658,11 +945,10 @@ namespace BlacksmithGuild.Smithing
                 }
 
                 // The operator is in a town service (smithy, tavern, arena, character screen) or a
-                // non-town settlement. Never switch, close, or leave the operator's screen: stop
-                // the loop and leave the game exactly where the operator put it.
-                FinishLoop(
-                    "Aborted",
-                    "operator took over at " + SafeSettlementName(settlement) + " (screen=" + (menuId ?? "interior") + "); loop yielded and stopped");
+                // non-town settlement. Never switch, close, or leave the operator's screen: pause
+                // the loop and wait for idle and a safe surface.
+                PauseLoopForOperator(
+                    "operator screen '" + (menuId ?? "interior") + "' at " + SafeSettlementName(settlement) + "; paused until idle");
                 return;
             }
 
@@ -684,7 +970,13 @@ namespace BlacksmithGuild.Smithing
 
             if (GameSessionState.IsMapMenuOpen)
             {
-                FinishLoop("Aborted", "operator opened the map menu '" + (openMenuId ?? "unknown") + "'; loop yielded and stopped");
+                PauseLoopForOperator("operator opened the map menu '" + (openMenuId ?? "unknown") + "'; paused until idle");
+                return;
+            }
+
+            if (tandemMode)
+            {
+                PauseLoopForOperator("tandem mode: traveling with operator; waiting for next town");
                 return;
             }
 
@@ -834,6 +1126,12 @@ namespace BlacksmithGuild.Smithing
 
         private static void TickLoopTravel(DateTime now)
         {
+            if (OperatorModeService.Mode == LifecycleMode.Tandem)
+            {
+                PauseLoopForOperator("tandem mode: travel is operator-driven; waiting for next town");
+                return;
+            }
+
             var party = MobileParty.MainParty;
             if (party == null)
             {
@@ -873,7 +1171,7 @@ namespace BlacksmithGuild.Smithing
 
             if (GameSessionState.IsMapMenuOpen)
             {
-                FinishLoop("Aborted", "operator opened the map menu '" + (travelMenuId ?? "unknown") + "'; loop yielded and stopped");
+                PauseLoopForOperator("operator opened the map menu '" + (travelMenuId ?? "unknown") + "'; paused until idle");
                 return;
             }
 
@@ -1004,6 +1302,7 @@ namespace BlacksmithGuild.Smithing
 
             var policy = state.Policy ?? new BlacksmithingPolicy();
             _waitLockThreshold = policy.StaminaLockThreshold;
+            var tandemMode = OperatorModeService.Mode == LifecycleMode.Tandem;
             var plan = BlacksmithingAlgorithm.Plan(state, executableOnly: true);
             var canAct = state.Heroes.Any(h => h.StaminaKnown && policy.CanSpend(h.Stamina));
             var hasStep = plan.Steps.Any(IsExecutableStep);
@@ -1024,7 +1323,7 @@ namespace BlacksmithGuild.Smithing
 
             // Order lifecycle in code: when a satisfiable dagger order is in another friendly
             // town, travel there (same 60 s cooldown as resupply) and complete it on arrival.
-            if (canAct && OrderTravelCooldownElapsed(now))
+            if (!tandemMode && canAct && OrderTravelCooldownElapsed(now))
             {
                 Settlement loopOrderTown = null;
                 try
@@ -1076,7 +1375,28 @@ namespace BlacksmithGuild.Smithing
             // travel to the next town to buy weapons before spending stamina on grunt work
             // (charcoal refinement) or waiting. This needs a smith who can act right now and
             // the resupply cooldown, so the loop never hops towns with every smith exhausted.
-            if (canAct
+            if (tandemMode
+                && canAct
+                && policy.ResupplyWhenNoSmeltables
+                && state.SmeltOptions.Count == 0)
+            {
+                var tandemTown = MobileParty.MainParty?.CurrentSettlement;
+                var tandemTownKey = tandemTown?.StringId ?? (tandemTown == null ? null : SafeSettlementName(tandemTown));
+                if (tandemTown != null
+                    && tandemTown.IsTown
+                    && tandemTownKey != null
+                    && !_resupplyVisited.Contains(tandemTownKey)
+                    && string.Equals(GetCurrentMenuId(), TownMenuId, StringComparison.Ordinal))
+                {
+                    _resupplyActive = true;
+                    _phase = LoopPhase.Resupply;
+                    TickLoopResupply(now);
+                    return;
+                }
+            }
+
+            if (!tandemMode
+                && canAct
                 && ResupplyCooldownElapsed(now)
                 && policy.ResupplyWhenNoSmeltables
                 && state.SmeltOptions.Count == 0
@@ -1104,7 +1424,7 @@ namespace BlacksmithGuild.Smithing
             // hardwood or a missing food type, or the next town that supplies tools, jewelry,
             // wine or oil. This runs before the smithing run so the map lifecycle actually
             // traverses the kingdom's villages and towns, not only smithy towns.
-            if (canAct && CircuitCooldownElapsed(now))
+            if (!tandemMode && canAct && CircuitCooldownElapsed(now))
             {
                 try
                 {
@@ -1136,7 +1456,7 @@ namespace BlacksmithGuild.Smithing
             var fullPlan = BlacksmithingAlgorithm.Plan(fullState, executableOnly: true);
             if (!fullPlan.Steps.Any(IsExecutableStep))
             {
-                if (canAct)
+                if (canAct && !tandemMode)
                 {
                     if (ResupplyCooldownElapsed(now))
                     {
@@ -1172,6 +1492,15 @@ namespace BlacksmithGuild.Smithing
             if (hours < 1)
             {
                 hours = 1;
+            }
+
+            if (tandemMode)
+            {
+                _phase = LoopPhase.Wait;
+                var tandemSettlement = MobileParty.MainParty?.CurrentSettlement;
+                _operatorPauseSettlementId = tandemSettlement?.StringId;
+                PauseLoopForOperator("tandem mode: waiting for operator to travel or rest");
+                return;
             }
 
             StartLoopWait(hours, now);
@@ -1451,8 +1780,8 @@ namespace BlacksmithGuild.Smithing
             if (menuId != TownMenuId)
             {
                 // Never force the town menu over an operator screen (smithy, tavern, character
-                // sheet, etc.). Yield to the operator and stop.
-                FinishLoop("Aborted", "operator opened screen '" + (menuId ?? "none") + "'; loop yielded and stopped");
+                // sheet, etc.). Pause and resume after the operator is idle on the town menu.
+                PauseLoopForOperator("operator opened screen '" + (menuId ?? "none") + "'; paused until idle");
                 return;
             }
 
@@ -1517,6 +1846,15 @@ namespace BlacksmithGuild.Smithing
 
         private static void StartLoopWait(int hours, DateTime now)
         {
+            if (OperatorModeService.Mode == LifecycleMode.Tandem)
+            {
+                _phase = LoopPhase.Wait;
+                var tandemSettlement = MobileParty.MainParty?.CurrentSettlement;
+                _operatorPauseSettlementId = tandemSettlement?.StringId;
+                PauseLoopForOperator("tandem mode: waiting for operator to travel or rest");
+                return;
+            }
+
             var heroes = ReadHeroes(force: false);
             _waitTargetHours = hours;
             _waitStartStamina.Clear();
@@ -1573,6 +1911,12 @@ namespace BlacksmithGuild.Smithing
 
         private static void TickLoopWait(DateTime now)
         {
+            if (OperatorModeService.Mode == LifecycleMode.Tandem)
+            {
+                TickTandemWait(now);
+                return;
+            }
+
             var heroes = ReadHeroes(force: false);
             if (heroes.Count == 0)
             {
@@ -1583,8 +1927,8 @@ namespace BlacksmithGuild.Smithing
             if (!EnsureWaitRunning(out var waitDetail))
             {
                 // Operator-first: if the operator closed the wait, opened another screen, or left
-                // the town, stop at once. Never re-open the wait menu or fight the operator.
-                FinishLoop("Aborted", "operator took over: " + waitDetail + "; waiting stopped and loop yielded");
+                // the town, pause at once. Never re-open the wait menu or fight the operator.
+                PauseLoopForOperator("wait interrupted: " + (waitDetail ?? "operator input"));
                 return;
             }
 
@@ -1695,7 +2039,7 @@ namespace BlacksmithGuild.Smithing
             var runParty = MobileParty.MainParty;
             if (runParty == null || runParty.CurrentSettlement == null || !runParty.CurrentSettlement.IsTown || GetCurrentMenuId() != TownMenuId)
             {
-                FinishLoop("Aborted", "operator opened another screen; loop yielded and stopped");
+                PauseLoopForOperator("operator opened another screen; paused until idle");
                 return;
             }
 
@@ -1972,6 +2316,11 @@ namespace BlacksmithGuild.Smithing
             _travelAttempts = 0;
             _travelByTeleport = false;
             _travels.Clear();
+            _operatorPaused = false;
+            _operatorPauseReason = null;
+            _operatorPauseStartedUtc = DateTime.MinValue;
+            _operatorPauseSettlementId = null;
+            _lastPauseLogKey = null;
         }
 
         private static bool StaminaChanged(List<HeroSample> heroes)
@@ -2494,6 +2843,11 @@ namespace BlacksmithGuild.Smithing
                 sb.AppendLine("  \"mode\": \"loop\",");
                 sb.AppendLine("  \"status\": " + J(_status) + ",");
                 sb.AppendLine("  \"phase\": " + J(_phase.ToString()) + ",");
+                sb.AppendLine("  \"lifecycleMode\": " + J(OperatorModeService.ModeKey(OperatorModeService.Mode)) + ",");
+                sb.AppendLine("  \"lifecycleModeRule\": " + J(OperatorModeService.ModeRule(OperatorModeService.Mode)) + ",");
+                sb.AppendLine("  \"operatorPaused\": " + B(_operatorPaused) + ",");
+                sb.AppendLine("  \"operatorPauseReason\": " + J(_operatorPauseReason) + ",");
+                sb.AppendLine("  \"operatorPauseSeconds\": " + F(_operatorPaused && _operatorPauseStartedUtc != DateTime.MinValue ? (DateTime.UtcNow - _operatorPauseStartedUtc).TotalSeconds : 0d) + ",");
                 sb.AppendLine("  \"detail\": " + J(_detail) + ",");
                 sb.AppendLine("  \"startedUtc\": " + J(_startedUtc == default(DateTime) ? null : _startedUtc.ToString("o")) + ",");
                 sb.AppendLine("  \"completedUtc\": " + J(_completedUtc == default(DateTime) ? null : _completedUtc.ToString("o")) + ",");

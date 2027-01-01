@@ -82,6 +82,7 @@ namespace BlacksmithGuild.Smithing
         private static string _surfaceReason = "not_evaluated";
         private static bool _gameForeground;
         private static long _systemIdleMs = -1;
+        private static bool _operatorInputActive;
         private static string _lastWrittenSignature = string.Empty;
         private static readonly List<string> _history = new List<string>();
 
@@ -217,13 +218,16 @@ namespace BlacksmithGuild.Smithing
                     _safeSinceUtc = now;
                 }
 
-                _gameForeground = IsGameForeground();
-                _systemIdleMs = ReadSystemIdleMs();
-                var focusAllowed = !_gameForeground || _systemIdleMs >= OperatorIdleThresholdMs;
+                var presence = OperatorModeService.GetSnapshot();
+                _gameForeground = presence.GameForeground;
+                _systemIdleMs = presence.SystemIdleMs;
+                _operatorInputActive = presence.OperatorInputActive;
+                var focusAllowed = !_operatorInputActive;
                 if (!focusAllowed)
                 {
                     _lastDecision = "hold";
-                    _lastDecisionReason = "operator_active_in_foreground idleMs=" + _systemIdleMs;
+                    _lastDecisionReason = "operator_active_in_foreground idleMs=" + _systemIdleMs
+                        + " mode=" + OperatorModeService.ModeKey(presence.Mode);
                     WriteReportIfChanged();
                     return;
                 }
@@ -283,6 +287,8 @@ namespace BlacksmithGuild.Smithing
                 "\"source\": " + J(_armedSource) + ", " +
                 "\"autoStarts\": " + _autoStarts + ", " +
                 "\"operatorYields\": " + _operatorYields + ", " +
+                "\"lifecycleMode\": " + J(OperatorModeService.ModeKey(OperatorModeService.Mode)) + ", " +
+                "\"operatorInputActive\": " + B(_operatorInputActive) + ", " +
                 "\"lastDecision\": " + J(_lastDecision) + ", " +
                 "\"lastDecisionReason\": " + J(_lastDecisionReason) + ", " +
                 "\"safeSurfaceReason\": " + J(_surfaceReason) + ", " +
@@ -492,6 +498,7 @@ namespace BlacksmithGuild.Smithing
         {
             return _armed.ToString() + "|" + _lastDecision + "|" + _lastDecisionReason + "|" +
                 _surfaceReason + "|" + _gameForeground.ToString() + "|" + _systemIdleMs + "|" +
+                _operatorInputActive.ToString() + "|" + OperatorModeService.ModeKey(OperatorModeService.Mode) + "|" +
                 _autoStarts + "|" + _operatorYields + "|" +
                 (BlacksmithingStaminaLoopService.IsRunning ? "1" : "0");
         }
@@ -529,6 +536,9 @@ namespace BlacksmithGuild.Smithing
                 sb.AppendLine("  \"armedUtc\": " + (DateJson(_armedUtc)) + ",");
                 sb.AppendLine("  \"autoStarts\": " + _autoStarts + ",");
                 sb.AppendLine("  \"operatorYields\": " + _operatorYields + ",");
+                sb.AppendLine("  \"lifecycleMode\": " + J(OperatorModeService.ModeKey(OperatorModeService.Mode)) + ",");
+                sb.AppendLine("  \"lifecycleModeRule\": " + J(OperatorModeService.ModeRule(OperatorModeService.Mode)) + ",");
+                sb.AppendLine("  \"operatorInputActive\": " + B(_operatorInputActive) + ",");
                 sb.AppendLine("  \"loopRunning\": " + B(BlacksmithingStaminaLoopService.IsRunning) + ",");
                 sb.AppendLine("  \"lastDecision\": " + J(_lastDecision) + ",");
                 sb.AppendLine("  \"lastDecisionReason\": " + J(_lastDecisionReason) + ",");
@@ -547,7 +557,7 @@ namespace BlacksmithGuild.Smithing
                 sb.AppendLine("  \"operatorIdleThresholdMs\": " + OperatorIdleThresholdMs + ",");
                 sb.AppendLine("  \"safeSurfaceSettleMs\": " + SafeSurfaceSettleMs + ",");
                 sb.AppendLine("  \"autopilotSource\": " + J(AutopilotSource) + ",");
-                sb.AppendLine("  \"rule\": " + J("Armed loop auto-continues in code across towns, reload/relaunch/resume and transient screens on a stable safe surface under the focus rule (Bannerlord unfocused or 3000 ms input idle); operator-first; explicit abort disarms.") + ",");
+                sb.AppendLine("  \"rule\": " + J("Armed loop pauses on operator input and resumes after 3000 ms idle on a safe surface; mode auto traverses while absent, mode tandem iterates only at settlements the operator visits; explicit abort disarms.") + ",");
                 sb.AppendLine("  \"history\": [");
                 for (var i = 0; i < _history.Count; i++)
                 {

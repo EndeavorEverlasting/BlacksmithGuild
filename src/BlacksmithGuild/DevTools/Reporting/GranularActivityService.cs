@@ -23,8 +23,12 @@ namespace BlacksmithGuild.DevTools
         public const string SnapshotFileName = "BlacksmithGuild_ActivityTrace.json";
 
         private const int MaxRecent = 150;
+        private const int MaxDetailChars = 800;
+        private const int MaxNoticeChars = 500;
+        private const double SnapshotIntervalSec = 1.0;
         private static readonly object Sync = new object();
         private static readonly List<ActivityEvent> Recent = new List<ActivityEvent>();
+        private static DateTime _lastSnapshotWriteUtc = DateTime.MinValue;
 
         public sealed class ActivityEvent
         {
@@ -97,7 +101,7 @@ namespace BlacksmithGuild.DevTools
                 AtUtc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture),
                 Domain = string.IsNullOrWhiteSpace(domain) ? "general" : domain,
                 Step = string.IsNullOrWhiteSpace(step) ? "step" : step,
-                Detail = detail ?? string.Empty,
+                Detail = Shorten(detail, MaxDetailChars),
                 Severity = string.IsNullOrWhiteSpace(severity) ? "info" : severity,
                 Fields = fields == null
                     ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -117,7 +121,12 @@ namespace BlacksmithGuild.DevTools
                 try
                 {
                     AppendJsonLine(item);
-                    WriteSnapshot();
+                    var now = DateTime.UtcNow;
+                    if ((now - _lastSnapshotWriteUtc).TotalSeconds >= SnapshotIntervalSec)
+                    {
+                        _lastSnapshotWriteUtc = now;
+                        WriteSnapshot();
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -141,6 +150,7 @@ namespace BlacksmithGuild.DevTools
             string severity = "info",
             CampaignVec2? position = null)
         {
+            detail = Shorten(detail, MaxNoticeChars);
             Trace(domain, step, detail, null, severity);
             var line = ModDisplay.CompactLine("TBG " + domain, detail);
             try
@@ -321,7 +331,17 @@ namespace BlacksmithGuild.DevTools
         private static void AppendJsonLine(ActivityEvent item)
         {
             var path = Path.Combine(BasePath.Name, JsonlFileName);
-            File.AppendAllText(path, SerializeEvent(item) + Environment.NewLine, new UTF8Encoding(false));
+            GuildLog.EnqueueFileLine(path, SerializeEvent(item) + Environment.NewLine);
+        }
+
+        private static string Shorten(string value, int maxChars)
+        {
+            if (string.IsNullOrEmpty(value) || value.Length <= maxChars)
+            {
+                return value ?? string.Empty;
+            }
+
+            return value.Substring(0, maxChars) + "...";
         }
 
         private static void WriteSnapshot()
