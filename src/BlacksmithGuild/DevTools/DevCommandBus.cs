@@ -7,6 +7,7 @@ using BlacksmithGuild.GuildLoop;
 using BlacksmithGuild.HorseMarket;
 using BlacksmithGuild.MapTrade;
 using BlacksmithGuild.Market;
+using BlacksmithGuild.PartySpeed;
 using BlacksmithGuild.PlayerKingdom;
 using BlacksmithGuild.Smithing;
 using BlacksmithGuild.TavernHeroes;
@@ -260,6 +261,8 @@ namespace BlacksmithGuild.DevTools
                 commandName == SmithingAuditService.ProbeSmithingRefineApiCommand ||
                 commandName == CompanionSmithingQueueService.ShowQueueCommand ||
                 commandName == FoodAdvisoryService.AnalyzeFoodCommand ||
+                commandName == PartySpeedManagementService.AnalyzePartySpeedCommand ||
+                commandName == PartySpeedManagementService.ShowPartySpeedPlanCommand ||
                 commandName == TroopLevelingService.ShowCandidatesCommand ||
                 commandName == MarketIntelligenceService.MarketSnapshotNowCommand ||
                 commandName == HorseMarketRecommendationService.AnalyzeHorseMarketCommand ||
@@ -524,6 +527,12 @@ namespace BlacksmithGuild.DevTools
             if (commandName == FoodAdvisoryService.AnalyzeFoodCommand)
             {
                 return FoodAdvisoryService.LastFailReason ?? "food advisory failed";
+            }
+
+            if (commandName == PartySpeedManagementService.AnalyzePartySpeedCommand ||
+                commandName == PartySpeedManagementService.ShowPartySpeedPlanCommand)
+            {
+                return PartySpeedManagementService.LastFailReason ?? "party speed plan failed";
             }
 
             if (commandName == NativeConsoleTransportService.RunCommand)
@@ -1101,6 +1110,14 @@ namespace BlacksmithGuild.DevTools
                         : DevCommandResult.Failed;
                 case HerdLedgerService.ShowHerdLedgerCommand:
                     return HerdLedgerService.ShowLast()
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Failed;
+                case PartySpeedManagementService.AnalyzePartySpeedCommand:
+                    return PartySpeedManagementService.RunAnalyzeNow(source: commandName)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Failed;
+                case PartySpeedManagementService.ShowPartySpeedPlanCommand:
+                    return PartySpeedManagementService.ShowLast()
                         ? DevCommandResult.Success
                         : DevCommandResult.Failed;
                 case CharacterBuildVariantService.DumpCharacterBuildSnapshotNowCommand:

@@ -237,6 +237,16 @@ PASS: `BlacksmithGuild_SmithingSmeltExecution.json` → `attemptSuccess: true`, 
 
 ---
 
+## Shipped — Party speed management plan (read-only)
+
+| Feature | How to use | Status |
+|---------|------------|--------|
+| **Speed-first party plan** | `Run-PartySpeedAdvisor.cmd` or `AnalyzePartySpeed` | Read-only — native speed lines, herding/cargo waste, food and fastest mount keep-list, town-trade-first disposal actions; no profit trade |
+| **Cached replay** | `ShowPartySpeedPlan` | Replays the last plan without rescanning |
+| **JSON report** | `BlacksmithGuild_PartySpeedPlan.json` | scenarios, actions, disposal items, keep items, food reserve, estimated speed gain |
+
+---
+
 ## Shipped — Horse market advisory (USER cert pending)
 
 | Feature | How to use | Status |

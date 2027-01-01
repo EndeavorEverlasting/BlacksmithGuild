@@ -10,6 +10,7 @@
 4. **Never click the discard-panel Take All double-arrow.** Move specific unwanted items one stack at a time. Keep an explicit keep-list (fastest/highest-value reserve mounts, target herd size) and verify counts before confirming **Done**.
 5. **Herd target before discard.** Herding starts when inventory animals exceed total party men. The penalty is `-0.3 x (animals - men) / men`, capped at `-0.8`. To remove herding without shrinking the party, reduce inventory animals to at most the party men count, and keep the fastest reserve mounts needed for the **Footmen on horses** bonus. Do not add troops to dilute herding: that lowers Base speed and does not remove the cap.
 6. **Evidence.** Record merchant gold before and after, denars received, keep-list counts, discarded counts, and the resulting Party Speed tooltip (Herding and Cargo lines absent or zero, total speed). If trade was unavailable, record why the discard fallback was required.
+7. **Speed plan before disposal.** Run `Run-PartySpeedAdvisor.cmd` or `AnalyzePartySpeed` before a speed cleanup. It produces the read-only food reserve, fastest mount keep-list, named disposal rows, town-trade-first action order, and estimated speed gain in `BlacksmithGuild_PartySpeedPlan.json`. See [`party-speed-management.md`](party-speed-management.md).
 
 ## Decision table
 
@@ -31,4 +32,4 @@
 
 ## Validation
 
-`scripts/verify-party-disposal-governance-contract.ps1` asserts this document, the `AGENTS.md` governance contract, the live computer-use convention, and the `HerdLedgerService` sell posture carry the town-trade-first rule and discard fallback.
+`scripts/verify-party-disposal-governance-contract.ps1` asserts this document, the `AGENTS.md` governance contract, the live computer-use convention, the `HerdLedgerService` sell posture, and the party speed plan carry the town-trade-first rule and discard fallback.

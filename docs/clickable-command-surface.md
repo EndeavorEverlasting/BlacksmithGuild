@@ -38,6 +38,7 @@ Before telling a user to run a PowerShell inbox command directly:
 | `Run-MarketIntel.cmd` | `MarketSnapshotNow` via `scripts/tbg/Invoke-TbgMarketIntel.ps1` | No | `BlacksmithGuild_MarketIntel.json` | Read-only trade advice: where to sell carried goods, what to buy here, and where to ride next |
 | `Run-Suitors.cmd` | `AnalyzeMarriageCandidates` via `scripts/tbg/Invoke-TbgSuitors.ps1` (`forge.ps1 -Command suitors` also maps to it) | No | `BlacksmithGuild_MarriageCandidates.json` plus a printed top list (where each suitor is, trait levels, skills, clan risk, score) | Read-only suitor shortlist for courtship planning: shows the settlement or traveling party, trait levels, top skills and clan risk for the best matches |
 | `Run-FoodAdvisory.cmd` | `AnalyzeFood` | No | `BlacksmithGuild_FoodAdvisory.json` | Direct read-only Food runway/diversity/candidate advisory |
+| `Run-PartySpeedAdvisor.cmd` | `AnalyzePartySpeed` | No | `BlacksmithGuild_PartySpeedPlan.json` | Read-only speed-first party plan: native speed lines, herding/cargo waste, food and fastest mount keep-list, town-trade-first disposal actions; no profit trade |
 | `Grant-TbgHeroPoints.cmd` | hidden backend `campaign.add_attribute_points_to_hero` / `campaign.add_focus_points_to_hero` / `tbg.grant_party_points` / `campaign.set_skill_player`, or `-ViaInbox` → `GrantProgressionPoints`; native console `tbg.grant_party_points` | Yes — adds unspent attribute/focus points and sets skill levels | TBG console receipt log / Character screen / `BlacksmithGuild_PartyPointGrant.json` / `BlacksmithGuild_PointsGrant.json` | Choose any N unspent attribute/focus points and/or direct skill levels for the main hero; add `-IncludeCompanions` to apply points to every companion and player-clan hero too, including companions away on missions (native path sends `tbg.grant_party_points`; companion skill levels still need `-ViaInbox`); no RGL popup by default, explicit `-ShowConsole` forces it and closes after send |
 | `Grant-TbgTrainer.cmd` | hidden backend grants (`add_gold_to_hero`, `set_skill_player`, `set_food_of_settlement`, etc.), `tbg.auto_garrison` / `tbg.replenish_cavalry` / `tbg.replenish_all` via `-AutoGarrison` / `-ReplenishCavalry` / `-ReplenishAll`, or `-ViaInbox` → `ApplyTrainerLevers` / `ShowTrainerLevers` | Yes — hero, party, models, settlements, inventory, gold, owned garrisons, main-party cavalry | TBG console receipt log / `BlacksmithGuild_Trainer.json` / `BlacksmithGuild_Status.json` / `BlacksmithGuild_SettlementDefense.json` | Operator trainer levers: skill caps >300, all perks, attributes, food, party/inventory, gold; fill all owned fief garrisons to full size and refill main party with Khan's Guard cavalry on demand (automatic post-reload and conquest fills run on safe idle; daily hook stays off); no RGL popup by default, explicit `-ShowConsole` forces it and closes after send |
 | `Spawn-TbgTroops.cmd` | `scripts/tbg/Invoke-TbgSpawnTroops.ps1` → `tbg.spawn_troops` via `Invoke-TbgTrainer.ps1 -SpawnTroops`, with Strangler fallback to `campaign.add_troops` / `campaign.add_prisoner`; native console `tbg.spawn_troops <troop> <count>` | Yes — adds troops to the player party | Resolved plan / TBG console receipt / `BlacksmithGuild_TroopSpawn.json` / party screen | Spawn any installed troop by friendly name, alias, or exact id (`looters`, `britannian archers`, `khuzait best troops`, `-List`); `-DryRun` never sends |
@@ -170,6 +171,20 @@ Use `Teleport-Tbg.cmd` to move your party straight to a town, castle, or village
 It also works from town/encounter menus and the Character, Inventory, Party, Quests, Clan, and Kingdom menus. Missions, conversations, battles, trade, and crafting screens stay blocked. Teleport is blocked while a save is in progress and records an undo snapshot for `-Back`. The wrapper backs up changed saves before moving and fails closed if the backup or its hash check fails, unless `-SkipSaveBackup` is explicit. Quick-save and autosave after teleport store the new position.
 
 In the Bannerlord console you can also type `tbg.teleport_list`, `tbg.teleport_to <name-or-id>`, `tbg.teleport_cursor`, `tbg.cursor_target`, and `tbg.teleport_back`. Matching ignores case, spaces, and hyphens, and accepts the display name or string id. Ambiguous names fail and list candidates. Cursor targets use the native campaign cursor traversability check (`NavigationHelper.CanPlayerNavigateToPosition`): any party, any town/castle/village, or traversable terrain is accepted; mountains, rocks, and water are refused. `-ProbeCursor` / `tbg.cursor_target` is read-only and writes `BlacksmithGuild_CursorTarget.json`. See [conventions/teleport.md](conventions/teleport.md). Save impact: `-To`/`-Cursor` moves the player party on the campaign map.
+
+---
+
+## Party speed plan
+
+Use `Run-PartySpeedAdvisor.cmd` or `AnalyzePartySpeed` for a large party with herding and surplus cargo. This is read-only; it does not sell, discard, buy, move, or add troops. It ranks town-trade-first disposal actions and protects the food reserve and fastest mounts.
+
+```powershell
+.\Run-PartySpeedAdvisor.cmd
+.\forge.ps1 -Command AnalyzePartySpeed -Wait
+.\forge.ps1 -Command ShowPartySpeedPlan -Wait
+```
+
+Output: `BlacksmithGuild_PartySpeedPlan.json`. Full rule: [conventions/party-speed-management.md](conventions/party-speed-management.md).
 
 ---
 

@@ -11,6 +11,7 @@ using BlacksmithGuild.GuildLoop;
 using BlacksmithGuild.HorseMarket;
 using BlacksmithGuild.MapTrade;
 using BlacksmithGuild.Market;
+using BlacksmithGuild.PartySpeed;
 using BlacksmithGuild.PlayerKingdom;
 using BlacksmithGuild.Smithing;
 using BlacksmithGuild.TavernHeroes;
@@ -116,6 +117,8 @@ namespace BlacksmithGuild.DevTools
                 CharacterBuildVariantService.RunCharacterVisibleReplayNowCommand,
                 CharacterBuildVariantService.DumpCharacterBuildSnapshotNowCommand,
                 FoodAdvisoryService.AnalyzeFoodCommand,
+                PartySpeedManagementService.AnalyzePartySpeedCommand,
+                PartySpeedManagementService.ShowPartySpeedPlanCommand,
                 CampaignRuntimeGovernor.RunCampaignGovernorCycleNowCommand,
                 CampaignRuntimeGovernor.ShowCampaignGovernorDecisionCommand,
                 CampaignRuntimeGovernor.PauseCampaignGovernorAutomationCommand,

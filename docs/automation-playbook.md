@@ -40,6 +40,7 @@
 | Advisory guild loop (no travel) | **Ctrl+Alt+G** or `RunGuildLoopNow` |
 | **Autonomous guild loop** (travel + scan + cohesion) | `RunAutonomousGuildLoopNow` |
 | Horse / pack capacity advice | `AnalyzeHorseMarket` (in town) |
+| Party speed plan (herding + surplus cargo) | `Run-PartySpeedAdvisor.cmd` or `AnalyzePartySpeed` |
 | Charcoal refine (bounded mutation) | `RunBlacksmithAutomationNow` or `RunSmithingSafeActionNow` |
 | Export evidence for AI | `ExportTbgEvidence.cmd` |
 
@@ -144,6 +145,7 @@ Legendary Smith is a **long-term campaign goal**, not a launch outcome. Grind li
 | `MarketSnapshotNow` | Campaign map | Yes (Ctrl+Alt+M) | `MarketIntel.json` |
 | `RunAutonomousGuildLoopNow` | Campaign map | Partial (travel notices) | `AutonomousGuildLoop.json` |
 | `AnalyzeHorseMarket` | **Stopped at town** or **inside settlement** | Yes on map; compact line inside town | `HorseMarketIntel.json` |
+| `AnalyzePartySpeed` | Campaign map or inside settlement | Yes, compact line | `BlacksmithGuild_PartySpeedPlan.json` |
 | `ShowHorseMarketIntel` | Campaign map | Replays last scan (no re-scan) | Same JSON (cached) |
 | `AnalyzeTavernHeroes` | Map at town or inside tavern | Yes | `TavernHeroIntel.json` |
 | `NavigateToSettlementTavernNow` | Map at town | Yes | Phase1 `[TBG TAVERN]` |

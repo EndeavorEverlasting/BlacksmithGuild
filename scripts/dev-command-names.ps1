@@ -57,6 +57,8 @@ function Get-DevCommandNames {
         'ShowCharacterDoctrine',
         'MarketSnapshotNow',
         'AnalyzeFood',
+        'AnalyzePartySpeed',
+        'ShowPartySpeedPlan',
         'AnalyzeHorseMarket',
         'ShowHorseMarketIntel',
         'RankHorseMarketActions',

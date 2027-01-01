@@ -83,6 +83,7 @@ Common wrappers:
 ```powershell
 .\Run-MarketIntel.cmd
 .\Run-FoodAdvisory.cmd
+.\Run-PartySpeedAdvisor.cmd
 .\Run-HorseMarketIntel.cmd
 .\Run-GuildLoopAdvisory.cmd
 .\Run-AutonomousGuildLoop.cmd
@@ -212,7 +213,7 @@ Launch:   ForgeContinue.cmd (daily) | Forge.cmd (new) | tools/LaunchControl/Laun
 Ready:    F7 → campaignReady: true
 Points:   Grant-TbgHeroPoints.cmd -AttributePoints 100 -FocusPoints 100 -SkillLevels Steward=25
 Trainer:  Grant-TbgTrainer.cmd -AllSkills 250 | -Gold 1000000 | -ViaInbox (model levers)
-Click:    Run-MarketIntel.cmd | Run-FoodAdvisory.cmd | Run-HorseMarketIntel.cmd | Run-GuildLoopAdvisory.cmd
+Click:    Run-MarketIntel.cmd | Run-FoodAdvisory.cmd | Run-PartySpeedAdvisor.cmd | Run-HorseMarketIntel.cmd | Run-GuildLoopAdvisory.cmd
 Plan:     docs/plans/click-first-command-surface.plan.md
 Evidence: Run-ExportEvidence.cmd → docs/evidence/latest/
 Docs:     docs/clickable-command-surface.md | docs/automation-playbook.md | docs/launch-and-doc-index.md

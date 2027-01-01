@@ -137,6 +137,13 @@ Load only the smallest surface required by the active `.tbg` skill and workflow 
 - `forge.ps1`, `Forge.cmd`, `ForgeContinue.cmd`, `ForgeReboot.cmd`, `ForgeStop.cmd` — build/install/launch lifecycle.
 - `tools/LaunchControl/` — launcher/session lifecycle UI.
 
+## Party speed management
+
+- `src/BlacksmithGuild/PartySpeed/PartySpeedManagementService.cs` — read-only `AnalyzePartySpeed` / `ShowPartySpeedPlan` planner; uses native `MobileParty.SpeedExplained.GetLines()`, protects food and fastest mounts, and writes `BlacksmithGuild_PartySpeedPlan.json`.
+- `Run-PartySpeedAdvisor.cmd` — root wrapper for the party speed plan.
+- `.tbg/workflows/party-speed-management.contract.json` and `docs/conventions/party-speed-management.md` — policy, required report fields, and town-trade-first disposal rules.
+- `scripts/tbg/Test-TbgPartySpeedManagement.ps1` — static feature validator.
+
 ## Runtime command and evidence seams
 
 - `BlacksmithGuild_CommandInbox.json` — command request.

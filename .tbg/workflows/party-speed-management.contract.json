@@ -1,0 +1,68 @@
+{
+  "schema": "tbg.party-speed-management.contract.v1",
+  "id": "party-speed-management",
+  "authority": "docs/conventions/party-speed-management.md",
+  "canonicalUse": "read-only speed-first party inventory and herd management plan",
+  "commands": {
+    "analyze": "AnalyzePartySpeed",
+    "showCached": "ShowPartySpeedPlan"
+  },
+  "wrapper": "Run-PartySpeedAdvisor.cmd",
+  "report": "BlacksmithGuild_PartySpeedPlan.json",
+  "readOnly": true,
+  "mutationAuthorized": false,
+  "policy": {
+    "mode": "speed_first_food_only_no_profit_trade",
+    "profitTradingDeprioritized": true,
+    "foodReserveDays": 7,
+    "foodDiversityFloor": 3,
+    "herdTarget": "animals <= total party men",
+    "herdingFormula": "-0.3 x (animals - men) / men capped at -0.8",
+    "protectedFood": true,
+    "fastMountReserve": "fastest mountable animals up to healthy footman count",
+    "townTradeFirst": true,
+    "discardFallbackOnly": true,
+    "neverTakeAllDiscard": true,
+    "noTroopDilution": true
+  },
+  "requiredReportFields": [
+    "currentSpeed",
+    "estimatedSpeedAfterPlan",
+    "estimatedSpeedGain",
+    "speedLines",
+    "currentAnimals",
+    "targetAnimals",
+    "plannedAnimals",
+    "currentHerdingExcess",
+    "plannedHerdingExcess",
+    "herdingPenaltyNow",
+    "cargoPenaltyNow",
+    "surplusWeight",
+    "surplusCargoWeight",
+    "surplusAnimalCount",
+    "plannedWeight",
+    "plannedCapacity",
+    "food",
+    "scenarios",
+    "actions",
+    "disposalItems",
+    "keepItems"
+  ],
+  "requiredBehaviors": [
+    "Use native MobileParty.SpeedExplained.GetLines() as the primary speed factor source.",
+    "Fall back to the documented herding formula only when the native herding line is absent.",
+    "Protect a seven-day food reserve and three food types before marking food as surplus.",
+    "Protect quest, unique, and non-merchandise items.",
+    "Keep the fastest mountable animals up to the healthy footman count for the Footmen on horses bonus.",
+    "Target animals at or below total party men and never add troops to dilute herding.",
+    "Rank disposal rows by weight and speed priority while preserving the protected keep list.",
+    "Rank actions food runway first, then herding/excess animals, then surplus cargo, then wounded/prisoners/other native lines.",
+    "Use town trade first and allow discard fallback only for named unbuyable stacks.",
+    "Report disposal-only focus; do not recommend profit trade routes."
+  ],
+  "validators": [
+    "scripts/tbg/Test-TbgPartySpeedManagement.ps1",
+    "scripts/verify-party-disposal-governance-contract.ps1",
+    "scripts/verify-clickable-command-surface.ps1"
+  ]
+}

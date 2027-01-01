@@ -32,6 +32,7 @@ $wrappers = @(
     'Run-MarketIntel.cmd',
     'Run-FoodAdvisory.cmd',
     'Run-FoodGovernorCheck.cmd',
+    'Run-PartySpeedAdvisor.cmd',
     'Run-HorseMarketIntel.cmd',
     'Run-GuildLoopAdvisory.cmd',
     'Run-AutonomousGuildLoop.cmd',
@@ -69,6 +70,9 @@ Assert-Contains -Path 'Run-FoodAdvisory.cmd' -Pattern 'BlacksmithGuild_FoodAdvis
 Assert-Contains -Path 'Run-FoodGovernorCheck.cmd' -Pattern 'compatibility alias'
 Assert-Contains -Path 'Run-FoodGovernorCheck.cmd' -Pattern 'Run-FoodAdvisory.cmd'
 Assert-Contains -Path 'Run-HorseMarketIntel.cmd' -Pattern 'AnalyzeHorseMarket'
+Assert-Contains -Path 'Run-PartySpeedAdvisor.cmd' -Pattern 'AnalyzePartySpeed'
+Assert-Contains -Path 'Run-PartySpeedAdvisor.cmd' -Pattern 'This does NOT sell, discard, or buy items'
+Assert-Contains -Path 'Run-PartySpeedAdvisor.cmd' -Pattern 'BlacksmithGuild_PartySpeedPlan.json'
 Assert-Contains -Path 'Run-GuildLoopAdvisory.cmd' -Pattern 'RunGuildLoopNow'
 Assert-Contains -Path 'Run-AutonomousGuildLoop.cmd' -Pattern 'RunAutonomousGuildLoopNow'
 Assert-Contains -Path 'Run-AutonomousGuildLoop.cmd' -Pattern 'WARNING:'
@@ -81,6 +85,12 @@ Assert-Contains -Path 'Run-TickCostProfilerSmoke.cmd' -Pattern 'ExportTbgEvidenc
 Assert-Contains -Path 'Run-ExportEvidence.cmd' -Pattern 'ExportTbgEvidence.cmd'
 
 Assert-Contains -Path 'src/BlacksmithGuild/Food/FoodAdvisoryService.cs' -Pattern 'public const string AnalyzeFoodCommand = "AnalyzeFood"'
+Assert-Contains -Path 'src/BlacksmithGuild/PartySpeed/PartySpeedManagementService.cs' -Pattern 'public const string AnalyzePartySpeedCommand = "AnalyzePartySpeed"'
+Assert-Contains -Path 'src/BlacksmithGuild/PartySpeed/PartySpeedManagementService.cs' -Pattern 'BlacksmithGuild_PartySpeedPlan.json'
+Assert-Contains -Path 'src/BlacksmithGuild/PartySpeed/PartySpeedManagementService.cs' -Pattern 'speed_first_food_only_no_profit_trade'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/DevCommandRegistry.cs' -Pattern 'PartySpeedManagementService.AnalyzePartySpeedCommand'
+Assert-Contains -Path 'src/BlacksmithGuild/DevTools/DevCommandBus.cs' -Pattern 'PartySpeedManagementService.RunAnalyzeNow'
+Assert-Contains -Path 'scripts/dev-command-names.ps1' -Pattern "'AnalyzePartySpeed'"
 Assert-Contains -Path 'src/BlacksmithGuild/Food/FoodAdvisoryService.cs' -Pattern 'BlacksmithGuild_FoodAdvisory.json'
 Assert-Contains -Path 'src/BlacksmithGuild/Food/FoodAdvisoryService.cs' -Pattern 'BuyFoodSupported = false'
 Assert-Contains -Path 'src/BlacksmithGuild/Food/FoodAdvisoryService.cs' -Pattern 'FoodProcurementCandidatePlanner.Plan'
@@ -96,6 +106,10 @@ Assert-Contains -Path 'docs/clickable-command-surface.md' -Pattern 'prefer a roo
 Assert-Contains -Path 'docs/clickable-command-surface.md' -Pattern 'Run-MarketIntel.cmd'
 Assert-Contains -Path 'docs/clickable-command-surface.md' -Pattern 'ForgeGameUpdate.cmd'
 Assert-Contains -Path 'docs/clickable-command-surface.md' -Pattern 'Run-FoodAdvisory.cmd'
+Assert-Contains -Path 'docs/clickable-command-surface.md' -Pattern 'Run-PartySpeedAdvisor.cmd'
+Assert-Contains -Path 'docs/clickable-command-surface.md' -Pattern 'AnalyzePartySpeed'
+Assert-Contains -Path 'docs/launch-and-doc-index.md' -Pattern 'Run-PartySpeedAdvisor.cmd'
+Assert-Contains -Path 'docs/player-command-guide.md' -Pattern 'Run-PartySpeedAdvisor.cmd'
 Assert-Contains -Path 'docs/clickable-command-surface.md' -Pattern 'AnalyzeFood'
 Assert-Contains -Path 'docs/clickable-command-surface.md' -Pattern 'Food-specific note'
 Assert-Contains -Path 'docs/clickable-command-surface.md' -Pattern 'buyFoodSupported'

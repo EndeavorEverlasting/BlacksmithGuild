@@ -356,6 +356,20 @@ Full exit ladder: [automation-playbook.md](automation-playbook.md) § Stopping a
 
 ---
 
+## Party speed (large party, herding, surplus goods)
+
+Use the read-only party speed plan when herding or cargo is slowing a large party. It reads the native speed breakdown, protects the 7-day food reserve and fastest mounts, and ranks town-trade-first disposal.
+
+```powershell
+.\Run-PartySpeedAdvisor.cmd
+.\forge.ps1 -Command AnalyzePartySpeed -Wait
+.\forge.ps1 -Command ShowPartySpeedPlan -Wait
+```
+
+Output: `BlacksmithGuild_PartySpeedPlan.json`. Selling surplus is disposal only; profit trading is deprioritized. Never use the discard-panel Take All double-arrow. Full rule: [party-speed-management.md](conventions/party-speed-management.md).
+
+---
+
 ## Horse market (capacity / pack animals)
 
 **Read-only advisory** — no auto buy/sell. Analyzes settlement market roster for pack animals, war mounts, herd pressure.
