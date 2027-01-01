@@ -665,8 +665,8 @@ try {
         $placementOutput = & $displayScript -RestoreOperatorFocus -WaitSec 15 2>&1
         $placement = $null
         try { $placement = ($placementOutput | Out-String | ConvertFrom-Json) } catch { $placement = $null }
-        $placementOk = ($null -ne $placement) -and ([bool]$placement.applied -or [bool]$placement.alreadyOnLeftmost -or ([string]$placement.reason -eq 'single_display'))
-        Add-ReloadStep -Name 'leftmost-display' -Status $(if ($placementOk) { 'PASS' } else { 'WARN' }) -Message ("reason={0} applied={1} alreadyOnLeftmost={2}" -f $(if ($placement) { $placement.reason } else { 'no_result' }), $(if ($placement) { [string]$placement.applied } else { '' }), $(if ($placement) { [string]$placement.alreadyOnLeftmost } else { '' }))
+        $placementOk = ($null -ne $placement) -and ([bool]$placement.applied -or [bool]$placement.alreadyOnTarget -or ([string]$placement.reason -eq 'single_display'))
+        Add-ReloadStep -Name 'leftmost-display' -Status $(if ($placementOk) { 'PASS' } else { 'WARN' }) -Message ("reason={0} applied={1} alreadyOnTarget={2}" -f $(if ($placement) { $placement.reason } else { 'no_result' }), $(if ($placement) { [string]$placement.applied } else { '' }), $(if ($placement) { [string]$placement.alreadyOnTarget } else { '' }))
     }
 }
 catch {

@@ -41,13 +41,19 @@ public static class TbgLauncherDialogHost
     [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr hWnd, out RECT lpRect);
     [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int X, int Y);
     [DllImport("user32.dll")] private static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, UIntPtr dwExtraInfo);
     [DllImport("user32.dll")] private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowTextLength(IntPtr hWnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder text, int maxCount);
 
     private const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
     private const uint MOUSEEVENTF_LEFTUP = 0x0004;
     private const uint KEYEVENTF_KEYUP = 0x0002;
+    private const uint WM_LBUTTONDOWN = 0x0201;
+    private const uint WM_LBUTTONUP = 0x0202;
 
     private static string Norm(string s)
     {
@@ -199,6 +205,17 @@ public static class TbgLauncherDialogHost
         if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
         SetForegroundWindow(hwnd);
         System.Threading.Thread.Sleep(80);
+        if (GetForegroundWindow() != hwnd)
+        {
+            // The launcher is behind another app or focus is locked: a real mouse click would
+            // land on the covering window. Post the click directly to the bound launcher window
+            // so the deterministic response does not wait on foreground.
+            IntPtr lParam = (IntPtr)(((y & 0xffff) << 16) | (x & 0xffff));
+            PostMessage(hwnd, WM_LBUTTONDOWN, (IntPtr)1, lParam);
+            System.Threading.Thread.Sleep(40);
+            PostMessage(hwnd, WM_LBUTTONUP, IntPtr.Zero, lParam);
+            return true;
+        }
         var pt = new POINT { X = x, Y = y };
         if (!ClientToScreen(hwnd, ref pt)) return false;
         SetCursorPos(pt.X, pt.Y);
@@ -206,6 +223,26 @@ public static class TbgLauncherDialogHost
         mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
         mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
         return true;
+    }
+
+    private static bool IsDialogCleared(int pid, long hwnd)
+    {
+        if (hwnd != 0)
+        {
+            var h = new IntPtr(hwnd);
+            if (!IsWindow(h)) return true;
+            var len = GetWindowTextLength(h);
+            if (len > 0)
+            {
+                var sb = new System.Text.StringBuilder(len + 2);
+                GetWindowText(h, sb, sb.Capacity);
+                var title = sb.ToString();
+                // After Confirm the launcher window becomes the game window; the dialog is gone.
+                if (title.IndexOf("Singleplayer PID", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    title.IndexOf("Multiplayer PID", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            }
+        }
+        return string.IsNullOrEmpty(DetectKind(pid, hwnd));
     }
 
     private static bool ClickClientFraction(IntPtr hwnd, double[] xs, double[] ys)
@@ -476,7 +513,7 @@ public static class TbgLauncherDialogHost
             while (watch.ElapsedMilliseconds < 2000)
             {
                 System.Threading.Thread.Sleep(100);
-                if (string.IsNullOrEmpty(DetectKind(pid, hwnd)))
+                if (IsDialogCleared(pid, hwnd))
                 {
                     result.Cleared = true;
                     break;
@@ -488,24 +525,32 @@ public static class TbgLauncherDialogHost
     }
 }
 '@
-    try {
-        Add-Type -TypeDefinition $dialogHostSource -ReferencedAssemblies @(
-            'UIAutomationClient',
-            'UIAutomationTypes',
-            'System.Drawing.Common',
-            'System.Drawing.Primitives',
-            'System.Private.Windows.GdiPlus',
-            'System.Private.Windows.Core',
-            'System.Windows.Forms',
-            'System.dll',
-            'System.Core.dll',
-            'System.Collections.dll',
-            'System.Threading.Thread.dll'
-        ) -ErrorAction Stop
+    # Windows PowerShell 5.1 (Forge.cmd) and PowerShell 7 have different assembly names for
+    # drawing and WinForms. Try the runtime's own set, then the other set, so the deterministic
+    # dialog host loads in both shells instead of blocking game load on an Add-Type error.
+    $assemblySets = if ($PSVersionTable.PSEdition -eq 'Core') {
+        @(
+            @('UIAutomationClient', 'UIAutomationTypes', 'System.Drawing.Common', 'System.Drawing.Primitives', 'System.Private.Windows.GdiPlus', 'System.Private.Windows.Core', 'System.Windows.Forms', 'System.dll', 'System.Core.dll', 'System.Collections.dll', 'System.Threading.Thread.dll'),
+            @('UIAutomationClient', 'UIAutomationTypes', 'System.Drawing', 'System.Windows.Forms', 'System.dll', 'System.Core.dll')
+        )
+    } else {
+        @(
+            @('UIAutomationClient', 'UIAutomationTypes', 'System.Drawing', 'System.Windows.Forms', 'System.dll', 'System.Core.dll'),
+            @('UIAutomationClient', 'UIAutomationTypes', 'System.Drawing.Common', 'System.Windows.Forms', 'System.dll', 'System.Core.dll')
+        )
     }
-    catch {
-        if (-not ('TbgLauncherDialogHost' -as [type])) { throw }
+    $loaded = $false
+    foreach ($set in $assemblySets) {
+        try {
+            Add-Type -TypeDefinition $dialogHostSource -ReferencedAssemblies $set -ErrorAction Stop
+            $loaded = $true
+            break
+        }
+        catch {
+            if ('TbgLauncherDialogHost' -as [type]) { $loaded = $true; break }
+        }
     }
+    if (-not $loaded) { throw 'TbgLauncherDialogHost failed to compile in this PowerShell runtime.' }
 }
 
 function Get-TbgLauncherDialogDetection {

@@ -32,6 +32,10 @@ The deterministic dialog host is `scripts/tbg/TbgLauncherDialogs.ps1` (`Get-TbgL
 | `launcher-start` | `DETERMINISTIC_CODE` | `Forge.cmd`, `ForgeContinue.cmd`, `install-mod.ps1 -Launch`, `launcher-frozen-context-nav.ps1`; boot rules `TBG-BOOT-00..15` |
 | `launcher-dialogs` | `DETERMINISTIC_CODE` | `TbgLauncherDialogs.ps1` + `launcher-frozen-context-nav.ps1` + `launcher-auto-nav.ps1`; `TBG-BOOT-04..07`, 2000 ms SLA |
 | `main-menu-new-campaign` | `DETERMINISTIC_CODE` | Mod quickstart (`MainMenuAutoLauncher`, `CampaignSetupStateTracker`); boot rule `TBG-BOOT-08` for attach Default Start |
+| `blacksmithing-stamina` | `DETERMINISTIC_CODE` | `Smithing.cmd` + `BlacksmithingStaminaLoopService` + native console / hotkey toggle |
+| `game-screen-config` | `DETERMINISTIC_CODE` | `TbgDisplaySettings.ps1` `SET_GAME_SCREEN` write only while no Bannerlord instance or launcher runs |
+| `hideout-pinning` | `DETERMINISTIC_CODE` | `Pin-Hideout.cmd` + hideout pin services |
+| `tbg-computer-use` | `DETERMINISTIC_CODE` | `ComputerUse-Tbg.cmd` + `TbgComputerUse.ps1` under `Invoke-TbgInteropGate` |
 | `character-creation` | `DETERMINISTIC_CODE` | Mod character-build automation and `RunCharacterBuildAttach.cmd`; no manual picks |
 | `campaign-map` | `DETERMINISTIC_CODE` | Mod campaign governors and command inbox; computer use only through the interop gate |
 | `blacksmithing-stamina-loop` | `DETERMINISTIC_CODE` | `Smithing.cmd` for agents; native console `tbg.blacksmithing_loop on / off / toggle / status` and hotkeys Ctrl+Alt+J / Ctrl+Alt+K in game; `BlacksmithingStaminaLoopService` + `BlacksmithingAutopilotService` |

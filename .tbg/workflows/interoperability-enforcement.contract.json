@@ -72,7 +72,9 @@
   "leftmostDisplayCoexistence": {
     "schema": "tbg.leftmost-display-coexistence/v1",
     "incident": "2026-12-31 live blacksmithing certification ran while the operator played The Sims 4 on the right (primary) display; after ForgeReload closed and relaunched the game, the Bannerlord window stayed on the right display and took the foreground from the user's game.",
-    "rule": "On a multi-display computer the Bannerlord window lives on the leftmost display while the other display belongs to the operator (another game such as The Sims 4, a browser, a team meeting). This is repository governance across all lifecycles. Placement uses SWP_NOZORDER|SWP_NOACTIVATE and never activates the game when it is unfocused, never closes, kills, or relaunches the game, is a no-op on a single display, and needs no idle gate; when a placement finds the game in the foreground, the operator's window on another display gets focus back.",
+    "rule": "On a multi-display computer the Bannerlord window lives on the leftmost display only while another game or app fills a non-leftmost display (the operator's main screen, for example The Sims 4 in fullscreen). When no game or app fills the main display, Bannerlord uses the Windows main (primary) display. This is repository governance across all lifecycles. Placement uses SWP_NOZORDER|SWP_NOACTIVATE and never activates the game when it is unfocused, never closes, kills, or relaunches the game, is a no-op on a single display, and needs no idle gate; when a placement finds the game in the foreground, the operator's window on another display gets focus back.",
+    "leftmostOnlyWhileOtherGameOnOtherDisplay": true,
+    "whenNoOtherGameOnOtherDisplay": "Windows main (primary) display",
     "appliesAcrossAllLifecycles": true,
     "helper": "scripts/tbg/TbgBannerlordDisplay.ps1",
     "placementEntry": "scripts/tbg/Ensure-TbgBannerlordLeftmostScreen.ps1",

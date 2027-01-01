@@ -67,6 +67,9 @@ namespace BlacksmithGuild.DevTools
         private static extern bool IsWindow(IntPtr hWnd);
 
         [DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
         private static extern bool IsZoomed(IntPtr hWnd);
 
         [DllImport("user32.dll")]
@@ -90,6 +93,9 @@ namespace BlacksmithGuild.DevTools
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int maxCount);
 
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr hWnd, StringBuilder text, int maxCount);
+
         private static bool _initialized;
         private static DateTime _lastCheckUtc = DateTime.MinValue;
         private static int _lastCheckTick;
@@ -98,8 +104,13 @@ namespace BlacksmithGuild.DevTools
         private static int _monitorCount;
         private static bool _hasLeftmost;
         private static int _leftmostLeft, _leftmostTop, _leftmostRight, _leftmostBottom;
+        private static bool _hasTarget;
+        private static int _targetLeft, _targetTop, _targetRight, _targetBottom;
+        private static bool _otherGameDetected;
+        private static string _otherGameProcess = string.Empty;
         private static bool _windowFound;
         private static bool _onLeftmost;
+        private static bool _onTarget;
         private static bool _placedByMod;
         private static bool _unplaced;
         private static int _applyCount;
@@ -114,6 +125,8 @@ namespace BlacksmithGuild.DevTools
 
         public static bool Initialized => _initialized;
         public static bool OnLeftmostDisplay => _onLeftmost;
+        public static bool OnTargetDisplay => _onTarget;
+        public static bool OtherGameDetected => _otherGameDetected;
         public static bool PlacedByMod => _placedByMod;
         public static int MonitorCount => _monitorCount;
         public static string LastReason => _lastReason;
@@ -166,7 +179,7 @@ namespace BlacksmithGuild.DevTools
                 _lastCheckUtc = DateTime.UtcNow;
                 _checks++;
 
-                var monitors = ReadMonitors(out var leftmost, out var hasLeftmost);
+                var monitors = ReadMonitors(out var leftmost, out var primary, out var hasLeftmost, out var hasPrimary);
                 _monitorCount = monitors.Count;
                 _hasLeftmost = hasLeftmost;
                 if (hasLeftmost)
@@ -181,16 +194,30 @@ namespace BlacksmithGuild.DevTools
                 {
                     _lastReason = "single_display";
                     _onLeftmost = true;
+                    _onTarget = true;
                     _windowFound = FindGameWindow() != IntPtr.Zero;
                     WriteReportIfChanged();
                     return;
                 }
+
+                // Leftmost coexistence is needed only while another game or app fills a
+                // non-leftmost display (the operator's main screen). With no game there,
+                // Bannerlord uses the Windows main display instead of the leftmost display.
+                _otherGameProcess = FindOtherFullscreenAppWindow(monitors, leftmost);
+                _otherGameDetected = !string.IsNullOrEmpty(_otherGameProcess);
+                var target = _otherGameDetected ? leftmost : (hasPrimary ? primary : leftmost);
+                _hasTarget = true;
+                _targetLeft = target.Left;
+                _targetTop = target.Top;
+                _targetRight = target.Right;
+                _targetBottom = target.Bottom;
 
                 var hwnd = ResolveGameWindow();
                 if (hwnd == IntPtr.Zero)
                 {
                     _windowFound = false;
                     _onLeftmost = false;
+                    _onTarget = false;
                     _lastReason = "no_bannerlord_window";
                     WriteReportIfChanged();
                     return;
@@ -201,11 +228,12 @@ namespace BlacksmithGuild.DevTools
                 GetWindowRect(hwnd, out var before);
                 SetRect(before);
 
-                if (CenterInMonitor(before, leftmost))
+                if (CenterInMonitor(before, target))
                 {
-                    _onLeftmost = true;
+                    _onLeftmost = CenterInMonitor(before, leftmost);
+                    _onTarget = true;
                     _unplaced = false;
-                    _lastReason = "already_on_leftmost_display";
+                    _lastReason = _otherGameDetected ? "already_on_leftmost_display" : "already_on_main_display_no_other_game";
                     WriteReportIfChanged();
                     return;
                 }
@@ -218,10 +246,10 @@ namespace BlacksmithGuild.DevTools
                     moved = SetWindowPos(
                         hwnd,
                         IntPtr.Zero,
-                        leftmost.Left,
-                        leftmost.Top,
-                        leftmost.Right - leftmost.Left,
-                        leftmost.Bottom - leftmost.Top,
+                        target.Left,
+                        target.Top,
+                        target.Right - target.Left,
+                        target.Bottom - target.Top,
                         SwpNoZOrder | SwpNoActivate | SwpShowWindow);
                 }
                 else if (_foregroundWasGameAtApply)
@@ -231,10 +259,10 @@ namespace BlacksmithGuild.DevTools
                     moved = SetWindowPos(
                         hwnd,
                         IntPtr.Zero,
-                        leftmost.Left,
-                        leftmost.Top,
-                        leftmost.Right - leftmost.Left,
-                        leftmost.Bottom - leftmost.Top,
+                        target.Left,
+                        target.Top,
+                        target.Right - target.Left,
+                        target.Bottom - target.Top,
                         SwpNoZOrder | SwpNoActivate | SwpShowWindow);
                     ShowWindow(hwnd, SwMaximize);
                 }
@@ -245,32 +273,35 @@ namespace BlacksmithGuild.DevTools
                     moved = SetWindowPos(
                         hwnd,
                         IntPtr.Zero,
-                        leftmost.Left,
-                        leftmost.Top,
-                        leftmost.Right - leftmost.Left,
-                        leftmost.Bottom - leftmost.Top,
+                        target.Left,
+                        target.Top,
+                        target.Right - target.Left,
+                        target.Bottom - target.Top,
                         SwpNoZOrder | SwpNoActivate | SwpShowWindow);
                 }
 
                 GetWindowRect(hwnd, out var after);
                 SetRect(after);
                 _onLeftmost = CenterInMonitor(after, leftmost);
-                if (moved && _onLeftmost)
+                _onTarget = CenterInMonitor(after, target);
+                if (moved && _onTarget)
                 {
                     _placedByMod = true;
                     _applyCount++;
                     _unplaced = false;
-                    _lastReason = "moved_to_leftmost_display";
+                    _lastReason = _otherGameDetected ? "moved_to_leftmost_display" : "moved_to_main_display_no_other_game";
                     ForgeStatus.Log(
-                        $"[TBG DISPLAY] moved Bannerlord window to leftmost display " +
-                        $"({leftmost.Left},{leftmost.Top})-({leftmost.Right},{leftmost.Bottom}) " +
+                        $"[TBG DISPLAY] moved Bannerlord window to " +
+                        $"{(_otherGameDetected ? "leftmost" : "main")} display " +
+                        $"({target.Left},{target.Top})-({target.Right},{target.Bottom}) " +
+                        $"otherGame={_otherGameDetected.ToString().ToLowerInvariant()} " +
                         $"lifecycle={_lastLifecycle} foregroundWasGame={_foregroundWasGameAtApply.ToString().ToLowerInvariant()} " +
                         $"zoomed={_zoomedAtApply.ToString().ToLowerInvariant()}");
                 }
                 else
                 {
-                    _unplaced = !_onLeftmost;
-                    _lastReason = _onLeftmost ? "already_on_leftmost_display" : "set_window_pos_failed";
+                    _unplaced = !_onTarget;
+                    _lastReason = _onTarget ? (_otherGameDetected ? "already_on_leftmost_display" : "already_on_main_display_no_other_game") : "set_window_pos_failed";
                 }
 
                 WriteReportIfChanged();
@@ -284,7 +315,7 @@ namespace BlacksmithGuild.DevTools
 
         private static IntPtr ResolveGameWindow()
         {
-            if (_hwnd != IntPtr.Zero && IsWindow(_hwnd) && IsWindowVisible(_hwnd) && CenterInMonitor(ReadRect(_hwnd), ReadLeftmostMonitor()))
+            if (_hwnd != IntPtr.Zero && IsWindow(_hwnd) && IsWindowVisible(_hwnd))
             {
                 return _hwnd;
             }
@@ -292,16 +323,110 @@ namespace BlacksmithGuild.DevTools
             return FindGameWindow();
         }
 
-        private static RECT ReadLeftmostMonitor()
+        private static string FindOtherFullscreenAppWindow(List<RECT> monitors, RECT leftmost)
         {
-            ReadMonitors(out var leftmost, out _);
-            return leftmost;
+            // Another game or app that fills a non-leftmost display (for example The Sims 4 on the
+            // main right screen). A visible, non-minimized top-level window of another process with
+            // a title whose area covers at least 85% of a non-leftmost monitor counts. Returns the
+            // process name, or an empty string when the other display is free.
+            uint currentPid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+            var others = new List<RECT>(2);
+            foreach (var m in monitors)
+            {
+                if (m.Left == leftmost.Left && m.Top == leftmost.Top && m.Right == leftmost.Right && m.Bottom == leftmost.Bottom)
+                {
+                    continue;
+                }
+
+                others.Add(m);
+            }
+
+            if (others.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            string bestProcess = string.Empty;
+            long bestArea = 0;
+            EnumWindows((hWnd, lParam) =>
+            {
+                if (!IsWindowVisible(hWnd) || IsIconic(hWnd))
+                {
+                    return true;
+                }
+
+                GetWindowThreadProcessId(hWnd, out var pid);
+                if (pid == 0 || pid == currentPid)
+                {
+                    return true;
+                }
+
+                string processName;
+                try
+                {
+                    processName = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName;
+                }
+                catch
+                {
+                    return true;
+                }
+
+                if (IsBannerlordProcessName(processName))
+                {
+                    return true;
+                }
+
+                var classBuilder = new StringBuilder(256);
+                GetClassName(hWnd, classBuilder, classBuilder.Capacity);
+                var className = classBuilder.ToString();
+                if (className == "Progman" || className == "WorkerW" || className == "Shell_TrayWnd" ||
+                    className == "Shell_SecondaryTrayWnd" || className == "Windows.UI.Core.CoreWindow")
+                {
+                    return true;
+                }
+
+                var len = GetWindowTextLength(hWnd);
+                if (len <= 0)
+                {
+                    return true;
+                }
+
+                GetWindowRect(hWnd, out var rect);
+                long width = rect.Right - rect.Left;
+                long height = rect.Bottom - rect.Top;
+                if (width < 640 || height < 360)
+                {
+                    return true;
+                }
+
+                long area = width * height;
+                foreach (var m in others)
+                {
+                    long monitorArea = (long)(m.Right - m.Left) * (m.Bottom - m.Top);
+                    if (monitorArea <= 0 || !CenterInMonitor(rect, m))
+                    {
+                        continue;
+                    }
+
+                    if (area * 100 >= monitorArea * 85 && area > bestArea)
+                    {
+                        bestArea = area;
+                        bestProcess = processName;
+                    }
+                }
+
+                return true;
+            }, IntPtr.Zero);
+
+            return bestProcess;
         }
 
-        private static RECT ReadRect(IntPtr hwnd)
+        private static bool IsBannerlordProcessName(string processName)
         {
-            GetWindowRect(hwnd, out var rect);
-            return rect;
+            return string.Equals(processName, "Bannerlord", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(processName, "TaleWorlds.MountAndBlade.Launcher", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(processName, "TaleWorlds.MountAndBlade", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(processName, "MountAndBlade", StringComparison.OrdinalIgnoreCase);
         }
 
         private static IntPtr FindGameWindow()
@@ -362,15 +487,22 @@ namespace BlacksmithGuild.DevTools
 
         private static string _lastTitle = string.Empty;
 
-        private static List<RECT> ReadMonitors(out RECT leftmost, out bool hasLeftmost)
+        private static List<RECT> ReadMonitors(out RECT leftmost, out RECT primary, out bool hasLeftmost, out bool hasPrimary)
         {
             var monitors = new List<RECT>(2);
+            var primaryRect = default(RECT);
+            var hasPrimaryMonitor = false;
             EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr hMonitor, IntPtr hdc, ref RECT lprc, IntPtr data) =>
             {
                 var info = new MONITORINFO { cbSize = Marshal.SizeOf(typeof(MONITORINFO)) };
                 if (GetMonitorInfo(hMonitor, ref info))
                 {
                     monitors.Add(info.rcMonitor);
+                    if ((info.dwFlags & MonitorInfoPrimary) != 0)
+                    {
+                        primaryRect = info.rcMonitor;
+                        hasPrimaryMonitor = true;
+                    }
                 }
 
                 return true;
@@ -387,6 +519,8 @@ namespace BlacksmithGuild.DevTools
                 }
             }
 
+            primary = hasPrimaryMonitor ? primaryRect : leftmost;
+            hasPrimary = hasPrimaryMonitor || hasLeftmost;
             return monitors;
         }
 
@@ -413,7 +547,7 @@ namespace BlacksmithGuild.DevTools
 
         private static void WriteReportIfChanged()
         {
-            var signature = $"{_monitorCount}|{_leftmostLeft},{_leftmostTop},{_leftmostRight},{_leftmostBottom}|{_windowFound}|{_onLeftmost}|{_placedByMod}|{_unplaced}|{_lastReason}|{_rectLeft},{_rectTop},{_rectRight},{_rectBottom}";
+            var signature = $"{_monitorCount}|{_leftmostLeft},{_leftmostTop},{_leftmostRight},{_leftmostBottom}|{_targetLeft},{_targetTop},{_targetRight},{_targetBottom}|{_otherGameDetected}|{_otherGameProcess}|{_windowFound}|{_onLeftmost}|{_onTarget}|{_placedByMod}|{_unplaced}|{_lastReason}|{_rectLeft},{_rectTop},{_rectRight},{_rectBottom}";
             if (signature == _lastWrittenSignature)
             {
                 return;
@@ -438,18 +572,23 @@ namespace BlacksmithGuild.DevTools
                    $"  \"source\": \"mod\",\n" +
                    $"  \"monitorCount\": {_monitorCount},\n" +
                    $"  \"leftmostDisplay\": {(_hasLeftmost ? $"{{\"left\":{_leftmostLeft},\"top\":{_leftmostTop},\"right\":{_leftmostRight},\"bottom\":{_leftmostBottom}}}" : "null")},\n" +
+                   $"  \"targetDisplay\": {(_hasTarget ? $"{{\"left\":{_targetLeft},\"top\":{_targetTop},\"right\":{_targetRight},\"bottom\":{_targetBottom}}}" : "null")},\n" +
+                   $"  \"otherGameDetected\": {_otherGameDetected.ToString().ToLowerInvariant()},\n" +
+                   $"  \"otherGameProcess\": \"{Escape(_otherGameProcess)}\",\n" +
                    $"  \"gameWindowFound\": {_windowFound.ToString().ToLowerInvariant()},\n" +
-                   $"  \"applied\": {(_placedByMod && _lastReason == "moved_to_leftmost_display").ToString().ToLowerInvariant()},\n" +
+                   $"  \"applied\": {(_placedByMod && (_lastReason == "moved_to_leftmost_display" || _lastReason == "moved_to_main_display_no_other_game")).ToString().ToLowerInvariant()},\n" +
                    $"  \"alreadyOnLeftmost\": {(_lastReason == "already_on_leftmost_display").ToString().ToLowerInvariant()},\n" +
+                   $"  \"alreadyOnTarget\": {(_lastReason == "already_on_leftmost_display" || _lastReason == "already_on_main_display_no_other_game").ToString().ToLowerInvariant()},\n" +
                    $"  \"unplaced\": {_unplaced.ToString().ToLowerInvariant()},\n" +
                    $"  \"onLeftmostDisplay\": {_onLeftmost.ToString().ToLowerInvariant()},\n" +
+                   $"  \"onTargetDisplay\": {_onTarget.ToString().ToLowerInvariant()},\n" +
                    $"  \"placedByMod\": {_placedByMod.ToString().ToLowerInvariant()},\n" +
                    $"  \"applyCount\": {_applyCount},\n" +
                    $"  \"reason\": \"{Escape(_lastReason)}\",\n" +
                    $"  \"lifecycle\": \"{Escape(_lastLifecycle)}\",\n" +
                    $"  \"hwnd\": {_hwnd.ToInt64()},\n" +
                    $"  \"windowRect\": {(_hasRect ? $"{{\"left\":{_rectLeft},\"top\":{_rectTop},\"right\":{_rectRight},\"bottom\":{_rectBottom}}}" : "null")},\n" +
-                   $"  \"mechanism\": \"Bannerlord window held on the leftmost display while another app or game uses the other display; SWP_NOZORDER|SWP_NOACTIVATE; enforced at module load, every lifecycle hook, and every application tick\"\n" +
+                   $"  \"mechanism\": \"Bannerlord window held on the leftmost display only while another game or app fills the other display; with no other game there Bannerlord uses the Windows main display; SWP_NOZORDER|SWP_NOACTIVATE; enforced at module load, every lifecycle hook, and every application tick\"\n" +
                    "}\n";
         }
 
@@ -461,8 +600,12 @@ namespace BlacksmithGuild.DevTools
                    $"    \"initialized\": {_initialized.ToString().ToLowerInvariant()},\n" +
                    $"    \"monitorCount\": {_monitorCount},\n" +
                    $"    \"leftmostDisplay\": {(_hasLeftmost ? $"{{\"left\":{_leftmostLeft},\"top\":{_leftmostTop},\"right\":{_leftmostRight},\"bottom\":{_leftmostBottom}}}" : "null")},\n" +
+                   $"    \"targetDisplay\": {(_hasTarget ? $"{{\"left\":{_targetLeft},\"top\":{_targetTop},\"right\":{_targetRight},\"bottom\":{_targetBottom}}}" : "null")},\n" +
+                   $"    \"otherGameDetected\": {_otherGameDetected.ToString().ToLowerInvariant()},\n" +
+                   $"    \"otherGameProcess\": \"{Escape(_otherGameProcess)}\",\n" +
                    $"    \"windowFound\": {_windowFound.ToString().ToLowerInvariant()},\n" +
                    $"    \"onLeftmostDisplay\": {_onLeftmost.ToString().ToLowerInvariant()},\n" +
+                   $"    \"onTargetDisplay\": {_onTarget.ToString().ToLowerInvariant()},\n" +
                    $"    \"placedByMod\": {_placedByMod.ToString().ToLowerInvariant()},\n" +
                    $"    \"unplaced\": {_unplaced.ToString().ToLowerInvariant()},\n" +
                    $"    \"applyCount\": {_applyCount},\n" +
@@ -473,7 +616,7 @@ namespace BlacksmithGuild.DevTools
                    $"    \"windowRect\": {(_hasRect ? $"{{\"left\":{_rectLeft},\"top\":{_rectTop},\"right\":{_rectRight},\"bottom\":{_rectBottom}}}" : "null")},\n" +
                    $"    \"lastCheckedAtUtc\": {FormatUtc(_lastCheckUtc)},\n" +
                    $"    \"reportPath\": \"{Escape(FileName)}\",\n" +
-                   $"    \"mechanism\": \"Bannerlord stays on the leftmost display on multi-display computers while another app or game uses the other display; never activates the game when unfocused; no-op on a single display\"\n" +
+                   $"    \"mechanism\": \"Bannerlord stays on the leftmost display only while another game or app fills the other display; with no other game there Bannerlord uses the Windows main display; never activates the game when unfocused; no-op on a single display\"\n" +
                    "  },\n";
         }
 

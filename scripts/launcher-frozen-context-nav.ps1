@@ -485,7 +485,7 @@ function Emit-PostHandoffReadiness {
         }
         if (Get-Command Set-TbgBannerlordWindowOnLeftmostScreen -ErrorAction SilentlyContinue) {
             $placement = Set-TbgBannerlordWindowOnLeftmostScreen -RestoreOperatorFocus -WaitSec 20
-            Write-FrozenLaunchLog ('LAUNCH_STATE=leftmost_display placed={0} onLeftmost={1} reason={2} runtimeProofClaim=false' -f ([string]$placement.applied).ToLowerInvariant(), ([string]($placement.applied -or $placement.alreadyOnLeftmost)).ToLowerInvariant(), $placement.reason)
+            Write-FrozenLaunchLog ('LAUNCH_STATE=leftmost_display placed={0} onTarget={1} onLeftmost={2} reason={3} runtimeProofClaim=false' -f ([string]$placement.applied).ToLowerInvariant(), ([string]($placement.applied -or $placement.alreadyOnTarget)).ToLowerInvariant(), ([string]$placement.onLeftmostDisplay).ToLowerInvariant(), $placement.reason)
         }
     }
     catch {

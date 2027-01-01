@@ -1143,6 +1143,31 @@ Assert-True 'cli: malformed request exits 1 with HOLD_INVALID_REQUEST' ($cli.Exi
     Assert-True 'leftmost helper: rect on the leftmost display is accepted' (Test-TbgRectCenterInMonitor -Rect ([pscustomobject]@{ left = -1920; top = 0; right = 0; bottom = 1080 }) -Monitor ([pscustomobject]@{ left = -1920; top = 0; right = 0; bottom = 1080 })) ''
     Assert-True 'leftmost helper: rect on the right display is rejected' (-not (Test-TbgRectCenterInMonitor -Rect ([pscustomobject]@{ left = 0; top = 0; right = 1920; bottom = 1080 }) -Monitor ([pscustomobject]@{ left = -1920; top = 0; right = 0; bottom = 1080 }))) ''
 
+    # Synthetic proof: the target screen depends on another fullscreen app being present
+    # (fake topology only; no real window, display change, or game state is touched)
+    $synthTopology = [pscustomobject]@{
+        monitorCount = 2
+        hasMultipleDisplays = $true
+        leftmost = [pscustomobject]@{ left = -1920; top = 0; right = 0; bottom = 1080; primary = $false }
+        primary = [pscustomobject]@{ left = 0; top = 0; right = 1920; bottom = 1080; primary = $true }
+    }
+    $synthFree = Resolve-TbgBannerlordTargetDisplay -Topology $synthTopology -OtherApp $null
+    Assert-True 'synthetic: with no other fullscreen app the target is the main display' ($synthFree.required -eq $false -and $synthFree.target.left -eq 0) ("required=$($synthFree.required) left=$($synthFree.target.left)")
+    $synthBusy = Resolve-TbgBannerlordTargetDisplay -Topology $synthTopology -OtherApp ([pscustomobject]@{ processName = 'ts4'; title = 'The Sims 4' })
+    Assert-True 'synthetic: with another fullscreen app the target is the leftmost display' ($synthBusy.required -eq $true -and $synthBusy.target.left -eq -1920) ("required=$($synthBusy.required) left=$($synthBusy.target.left)")
+    $synthMainRect = [pscustomobject]@{ left = 0; top = 0; right = 1920; bottom = 1080 }
+    $synthLeftRect = [pscustomobject]@{ left = -1920; top = 0; right = 0; bottom = 1080 }
+    $synthMainState = Get-TbgBannerlordDisplayState -Rect $synthMainRect -Topology $synthTopology -Target $synthFree.target
+    Assert-True 'synthetic: game on the main screen is not reported as onLeftmostDisplay' ($synthMainState.onLeftmostDisplay -eq $false -and $synthMainState.onTargetDisplay -eq $true) ("onLeftmost=$($synthMainState.onLeftmostDisplay) onTarget=$($synthMainState.onTargetDisplay)")
+    $synthLeftState = Get-TbgBannerlordDisplayState -Rect $synthLeftRect -Topology $synthTopology -Target $synthBusy.target
+    Assert-True 'synthetic: game on the leftmost screen is reported as onLeftmostDisplay' ($synthLeftState.onLeftmostDisplay -eq $true -and $synthLeftState.onTargetDisplay -eq $true) ("onLeftmost=$($synthLeftState.onLeftmostDisplay) onTarget=$($synthLeftState.onTargetDisplay)")
+    $synthWrongState = Get-TbgBannerlordDisplayState -Rect $synthLeftRect -Topology $synthTopology -Target $synthFree.target
+    Assert-True 'synthetic: game on the leftmost screen is not on the main target' ($synthWrongState.onLeftmostDisplay -eq $true -and $synthWrongState.onTargetDisplay -eq $false) ("onLeftmost=$($synthWrongState.onLeftmostDisplay) onTarget=$($synthWrongState.onTargetDisplay)")
+    Require-Match 'helper reports onLeftmost from the leftmost display, not the target' (Get-Text 'scripts/tbg/TbgBannerlordDisplay.ps1') 'onLeftmost = \[bool\]\$state\.onLeftmostDisplay'
+    Require-Match 'mod reports onLeftmost from the leftmost display, not the target' (Get-Text 'src/BlacksmithGuild/DevTools/DisplayCoexistenceService.cs') '_onLeftmost = CenterInMonitor\(before, leftmost\)'
+    Require-Match 'mod tracks the target display separately' (Get-Text 'src/BlacksmithGuild/DevTools/DisplayCoexistenceService.cs') '_onTarget = CenterInMonitor\(after, target\)'
+    Require-Match 'mod status exposes onTargetDisplay' (Get-Text 'src/BlacksmithGuild/DevTools/DisplayCoexistenceService.cs') 'onTargetDisplay'
+
     # ---------------- Regression guards: no human authorization file, save-verified close only ----------------
     $reloadSource = Get-Text 'scripts/forge-reload.ps1'
     Require-Match 'ForgeReload uses the centralized automation save close gate' $reloadSource "primitive              = 'AUTOMATION_SAVE_CLEAN_CLOSE'"
