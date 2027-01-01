@@ -1167,6 +1167,20 @@ Assert-True 'cli: malformed request exits 1 with HOLD_INVALID_REQUEST' ($cli.Exi
     Require-Match 'mod reports onLeftmost from the leftmost display, not the target' (Get-Text 'src/BlacksmithGuild/DevTools/DisplayCoexistenceService.cs') '_onLeftmost = CenterInMonitor\(before, leftmost\)'
     Require-Match 'mod ignores the automation cursor overlay as another game' (Get-Text 'src/BlacksmithGuild/DevTools/DisplayCoexistenceService.cs') 'IsAutomationOverlayWindow'
     Require-Match 'mod ignores click-through overlays as another game' (Get-Text 'src/BlacksmithGuild/DevTools/DisplayCoexistenceService.cs') 'WsExTransparent = 0x00000020'
+    Require-Match 'mod ignores never-activated overlays as another game' (Get-Text 'src/BlacksmithGuild/DevTools/DisplayCoexistenceService.cs') 'WsExNoActivate = 0x08000000'
+    Require-Match 'leftmost helper ignores never-activated overlays as another game' (Get-Text 'scripts/tbg/TbgBannerlordDisplay.ps1') '\$exStyle -band 0x08000000'
+    Require-Match 'mod requires true fullscreen coverage of the other display' (Get-Text 'src/BlacksmithGuild/DevTools/DisplayCoexistenceService.cs') 'FullscreenCoveragePercent = 98'
+    Require-Match 'leftmost helper requires true fullscreen coverage of the other display' (Get-Text 'scripts/tbg/TbgBannerlordDisplay.ps1') 'MinCoveragePercent = 98'
+    # Synthetic proof of the fullscreen coverage rule: a normal maximized window leaves the
+    # taskbar exposed and must not count; a true fullscreen window must count.
+    $primaryMonitor = [pscustomobject]@{ left = 0; top = 0; right = 1920; bottom = 1080 }
+    $synthFullscreen = [pscustomobject]@{ left = 0; top = 0; right = 1920; bottom = 1080 }
+    $synthMaximizedChat = [pscustomobject]@{ left = -8; top = -8; right = 1928; bottom = 1040 }
+    $synthMaximizedTaskbar = [pscustomobject]@{ left = 0; top = 0; right = 1920; bottom = 1032 }
+    Assert-True 'synthetic: true fullscreen window fills the monitor' (Test-TbgWindowFillsMonitor -Rect $synthFullscreen -Monitor $primaryMonitor) ''
+    Assert-True 'synthetic: maximized chat window is not a fullscreen game or meeting' (-not (Test-TbgWindowFillsMonitor -Rect $synthMaximizedChat -Monitor $primaryMonitor)) ''
+    Assert-True 'synthetic: maximized window with taskbar is not a fullscreen game or meeting' (-not (Test-TbgWindowFillsMonitor -Rect $synthMaximizedTaskbar -Monitor $primaryMonitor)) ''
+    Assert-True 'synthetic: fullscreen on the leftmost monitor fills that monitor' (Test-TbgWindowFillsMonitor -Rect $synthLeftRect -Monitor $synthTopology.leftmost) ''
     Require-Match 'leftmost helper ignores the automation cursor overlay as another game' (Get-Text 'scripts/tbg/TbgBannerlordDisplay.ps1') 'Cua\.AgentCursorOverlay'
     Require-Match 'leftmost helper ignores click-through overlays as another game' (Get-Text 'scripts/tbg/TbgBannerlordDisplay.ps1') '\$exStyle -band 0x20'
     Require-Match 'doc states the automation cursor overlay is not another game' (Get-Text 'docs/conventions/interoperability-enforcement.md') 'automation cursor overlay is \*\*not\*\* another game or app'

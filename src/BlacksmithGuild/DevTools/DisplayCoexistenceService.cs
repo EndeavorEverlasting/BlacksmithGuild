@@ -101,6 +101,8 @@ namespace BlacksmithGuild.DevTools
 
         private const int GwlExStyle = -20;
         private const long WsExTransparent = 0x00000020;
+        private const long WsExNoActivate = 0x08000000;
+        private const int FullscreenCoveragePercent = 98;
         private const string AutomationCursorOverlayClassPrefix = "Cua.AgentCursorOverlay";
 
         private static bool _initialized;
@@ -332,10 +334,12 @@ namespace BlacksmithGuild.DevTools
 
         private static string FindOtherFullscreenAppWindow(List<RECT> monitors, RECT leftmost)
         {
-            // Another game or app that fills a non-leftmost display (for example The Sims 4 on the
-            // main right screen). A visible, non-minimized top-level window of another process with
-            // a title whose area covers at least 85% of a non-leftmost monitor counts. Returns the
-            // process name, or an empty string when the other display is free.
+            // Another game or app that fills a non-leftmost display in true fullscreen (for example
+            // The Sims 4 on the main right screen, or a Teams meeting in fullscreen). A visible,
+            // non-minimized, activatable top-level window of another process with a title whose
+            // visible part fills at least 98% of a non-leftmost monitor counts. A maximized or
+            // nearly full window leaves the taskbar and border exposed and does not count.
+            // Returns the process name, or an empty string when the other display is free.
             uint currentPid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
             var others = new List<RECT>(2);
             foreach (var m in monitors)
@@ -411,7 +415,6 @@ namespace BlacksmithGuild.DevTools
                     return true;
                 }
 
-                long area = width * height;
                 foreach (var m in others)
                 {
                     long monitorArea = (long)(m.Right - m.Left) * (m.Bottom - m.Top);
@@ -420,9 +423,12 @@ namespace BlacksmithGuild.DevTools
                         continue;
                     }
 
-                    if (area * 100 >= monitorArea * 85 && area > bestArea)
+                    long ix = Math.Max(0, Math.Min(rect.Right, m.Right) - Math.Max(rect.Left, m.Left));
+                    long iy = Math.Max(0, Math.Min(rect.Bottom, m.Bottom) - Math.Max(rect.Top, m.Top));
+                    long visibleArea = ix * iy;
+                    if (visibleArea * 100 >= monitorArea * FullscreenCoveragePercent && visibleArea > bestArea)
                     {
-                        bestArea = area;
+                        bestArea = visibleArea;
                         bestProcess = processName;
                     }
                 }
@@ -450,7 +456,7 @@ namespace BlacksmithGuild.DevTools
             }
 
             long exStyle = GetWindowLongPtr(hWnd, GwlExStyle).ToInt64();
-            return (exStyle & WsExTransparent) != 0;
+            return (exStyle & (WsExTransparent | WsExNoActivate)) != 0;
         }
 
         private static bool IsBannerlordProcessName(string processName)

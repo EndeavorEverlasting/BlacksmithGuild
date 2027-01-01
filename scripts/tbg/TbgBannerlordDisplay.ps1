@@ -171,12 +171,28 @@ function Test-TbgRectCenterInMonitor {
     return ($c.x -ge $Monitor.left -and $c.x -lt $Monitor.right -and $c.y -ge $Monitor.top -and $c.y -lt $Monitor.bottom)
 }
 
+function Test-TbgWindowFillsMonitor {
+    # True when the window's visible part covers at least MinCoveragePercent of the monitor
+    # (default 98%: true fullscreen). A maximized or nearly full window leaves the taskbar
+    # and border exposed and does not count, so a chat app or settings window never pushes
+    # Bannerlord off the main display. Pure function: used by the detector and its tests.
+    param($Rect, $Monitor, [int]$MinCoveragePercent = 98)
+    if ($null -eq $Rect -or $null -eq $Monitor) { return $false }
+    $mw = [int]($Monitor.right - $Monitor.left); $mh = [int]($Monitor.bottom - $Monitor.top)
+    if ($mw -le 0 -or $mh -le 0) { return $false }
+    $x1 = [Math]::Max([int]$Rect.left, [int]$Monitor.left); $x2 = [Math]::Min([int]$Rect.right, [int]$Monitor.right)
+    $y1 = [Math]::Max([int]$Rect.top, [int]$Monitor.top); $y2 = [Math]::Min([int]$Rect.bottom, [int]$Monitor.bottom)
+    $iw = [Math]::Max(0, $x2 - $x1); $ih = [Math]::Max(0, $y2 - $y1)
+    return (($iw * $ih * 100) -ge ($mw * $mh * $MinCoveragePercent))
+}
+
 function Find-TbgOtherFullscreenAppWindow {
-    # Another game or app that fills a non-leftmost display (for example The Sims 4 on the
-    # main right screen). A visible, non-minimized top-level window of another process whose
-    # title is set and whose area covers at least 85% of a non-leftmost monitor counts. When
-    # this returns nothing, the other display is free and Bannerlord uses the main display.
-    param($Topology, [int]$MinCoveragePercent = 85)
+    # Another game or app that fills a non-leftmost display in true fullscreen (for example
+    # The Sims 4 on the main right screen, or a Teams meeting in fullscreen). A visible,
+    # non-minimized, activatable top-level window of another process whose title is set and
+    # whose visible part fills at least 98% of a non-leftmost monitor counts. When this
+    # returns nothing, the other display is free and Bannerlord uses the main display.
+    param($Topology, [int]$MinCoveragePercent = 98)
     if ($null -eq $Topology -or -not $Topology.hasMultipleDisplays) { return $null }
     $leftmost = $Topology.leftmost
     $monitors = @($Topology.monitors | Where-Object {
@@ -206,23 +222,23 @@ function Find-TbgOtherFullscreenAppWindow {
         $exStyle = 0
         try { $exStyle = [int64][TbgDisplayNative]::GetWindowLongPtr($hwnd, -20) } catch { $exStyle = 0 }
         if (($exStyle -band 0x20) -ne 0) { continue }
+        if (($exStyle -band 0x08000000) -ne 0) { continue }
         $title = [TbgDisplayNative]::ReadWindowTitle($hwnd)
         if ([string]::IsNullOrWhiteSpace($title)) { continue }
         $rect = New-Object 'TbgDisplayNative+RECT'
         [void][TbgDisplayNative]::GetWindowRect($hwnd, [ref]$rect)
         $w = [int]($rect.Right - $rect.Left); $h = [int]($rect.Bottom - $rect.Top)
         if ($w -lt 640 -or $h -lt 360) { continue }
-        $area = $w * $h
         $windowRect = [pscustomobject]@{ left = [int]$rect.Left; top = [int]$rect.Top; right = [int]$rect.Right; bottom = [int]$rect.Bottom }
         foreach ($m in $monitors) {
-            $monitorArea = ([int]($m.right - $m.left)) * ([int]($m.bottom - $m.top))
-            if ($monitorArea -le 0) { continue }
             if (-not (Test-TbgRectCenterInMonitor -Rect $windowRect -Monitor $m)) { continue }
-            if (($area * 100) -ge ($monitorArea * $MinCoveragePercent)) {
-                if ($area -gt $bestArea) {
-                    $bestArea = $area
-                    $best = [pscustomobject]@{ hwnd = $hwnd; pid = [int]$wpid; processName = $procName; title = $title }
-                }
+            if (-not (Test-TbgWindowFillsMonitor -Rect $windowRect -Monitor $m -MinCoveragePercent $MinCoveragePercent)) { continue }
+            $iw = [Math]::Max(0, [Math]::Min($windowRect.right, [int]$m.right) - [Math]::Max($windowRect.left, [int]$m.left))
+            $ih = [Math]::Max(0, [Math]::Min($windowRect.bottom, [int]$m.bottom) - [Math]::Max($windowRect.top, [int]$m.top))
+            $intersectionArea = $iw * $ih
+            if ($intersectionArea -gt $bestArea) {
+                $bestArea = $intersectionArea
+                $best = [pscustomobject]@{ hwnd = $hwnd; pid = [int]$wpid; processName = $procName; title = $title }
             }
         }
     }
