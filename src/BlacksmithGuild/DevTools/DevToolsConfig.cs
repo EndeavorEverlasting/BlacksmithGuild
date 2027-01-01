@@ -168,9 +168,10 @@ namespace BlacksmithGuild.DevTools
         public static bool AutoReplenishCavalryOnDailyTick = false;
 
         // War-response life cycle: respond to owned sieges and interrupt village raids
-        // (tbg.war_response on|off|toggle|status). Battle orders: deployment arrangement
-        // (horse archers circle, infantry shield wall, ranged loose) + advance order, and
-        // advance again when reinforcements arrive (tbg.battle_orders on|off|status).
+        // (tbg.war_response on|off|toggle|status). Battle orders: skein arrangement for all
+        // formations (including horse archers) + charge order at deployment, circle + charge
+        // on first enemy contact, and charge again when reinforcements arrive
+        // (tbg.battle_orders on|off|status).
         public static bool WarResponseEnabled = true;
         public static bool BattleOrderAutomationEnabled = true;
 

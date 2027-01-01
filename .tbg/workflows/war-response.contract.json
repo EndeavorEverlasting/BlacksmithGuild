@@ -31,15 +31,17 @@
       "deployment": {
         "formationClasses": "AutoDeployFormationClasses assigns missing Infantry, Ranged, Cavalry, HorseArcher",
         "arrangementOnDeploymentFinished": {
-          "HorseArcher": "ArrangementOrderCircle",
-          "Infantry": "ArrangementOrderShieldWall",
-          "Ranged": "ArrangementOrderLoose"
+          "all": "ArrangementOrderSkein (F2, F6), horse archers included"
         },
-        "advance": "OrderController.SelectAllFormations(false) + SetOrder(OrderType.Advance)"
+        "charge": "OrderController.SelectAllFormations(false) + SetOrder(OrderType.Charge)"
+      },
+      "onFirstEnemyContact": {
+        "trigger": "any active player-team agent within 6.0 m of an active enemy-team agent, checked every 250 ms after deployment finish",
+        "action": "every formation SetArrangementOrder(ArrangementOrderCircle) + SelectAllFormations(false) + SetOrder(OrderType.Charge)"
       },
       "reinforcements": {
-        "trigger": "player team unit count grows by >= 3 after first advance",
-        "action": "SelectAllFormations(false) + SetOrder(OrderType.Advance) again"
+        "trigger": "player team unit count grows by >= 3 after first charge",
+        "action": "SelectAllFormations(false) + SetOrder(OrderType.Charge) again"
       }
     }
   },

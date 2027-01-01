@@ -56,11 +56,11 @@ Require-Match 'war response reports json' $war 'BlacksmithGuild_WarResponse\.jso
 
 Require-Match 'battle orders exposes native console toggle' $battle 'CommandLineArgumentFunction\("battle_orders", "tbg"\)'
 Require-Match 'battle orders hooks deployment finished' $battle 'OnDeploymentFinished'
-Require-Match 'battle orders horse archer circle' $battle 'ArrangementOrderCircle'
-Require-Match 'battle orders infantry shield wall' $battle 'ArrangementOrderShieldWall'
-Require-Match 'battle orders ranged loose' $battle 'ArrangementOrderLoose'
+Require-Match 'battle orders deploys in skein' $battle 'ArrangementOrderSkein'
+Require-Match 'battle orders switches to circle on contact' $battle 'ArrangementOrderCircle'
 Require-Match 'battle orders selects all formations' $battle 'SelectAllFormations'
-Require-Match 'battle orders gives advance' $battle 'OrderType\.Advance'
+Require-Match 'battle orders gives charge' $battle 'OrderType\.Charge'
+Require-Match 'battle orders detects enemy contact' $battle 'HasEnemyContact'
 Require-Match 'battle orders handles reinforcements' $battle 'ReinforcementDelta'
 Require-Match 'battle orders reports json' $battle 'BlacksmithGuild_BattleOrders\.json'
 Require-Match 'submodule ticks war response' $submodule 'WarResponseService\.OnRealtimeTick\(\)'
@@ -70,8 +70,10 @@ Require-Match 'deploy auto assigns horse archer class' (Get-Text 'src/Blacksmith
 
 Require-Match 'doc states war response toggle' $doc 'tbg\.war_response'
 Require-Match 'doc states battle orders toggle' $doc 'tbg\.battle_orders'
-Require-Match 'doc states arrangement mapping' $doc 'HorseArcher -> Circle'
-Require-Match 'doc states reinforcement advance' $doc 'reinforcements'
+Require-Match 'doc states skein deployment' $doc 'ArrangementOrderSkein'
+Require-Match 'doc states contact circle switch' $doc 'ArrangementOrderCircle'
+Require-Match 'doc states charge order' $doc 'SetOrder\(Charge\)'
+Require-Match 'doc states reinforcement charge' $doc 'reinforcements'
 
 if ($contract) {
     if ($contract.lifecycles.'war-response'.singleEntryPoint.nativeConsoleToggle -match 'tbg\.war_response') { Add-Pass 'contract defines war response toggle' } else { Add-Failure 'contract defines war response toggle' }
