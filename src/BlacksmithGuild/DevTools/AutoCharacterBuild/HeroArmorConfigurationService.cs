@@ -29,10 +29,13 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
     /// <summary>
     /// Copies the main hero's battle and civilian equipment to companions, clan heroes and children.
     /// Weapons are skill-gated: a target keeps its own weapon when its relevant skill is below the
-    /// item difficulty. Armor and mount slots are always copied. Entry points:
+    /// item difficulty. Armor and mount slots are always copied directly from the main hero's
+    /// equipped items, without needing the items in the party inventory. Auto-apply is ON by
+    /// default and re-syncs every target when the main hero gear changes. Entry points:
     ///   native console: tbg.apply_my_armor, tbg.auto_armor on|off|status
     ///   inbox commands: ApplyHeroArmorToParty, AutoApplyHeroArmorOn, AutoApplyHeroArmorOff
-    ///   campaign daily tick: auto-apply to new heroes that join the player clan
+    ///   events: new companion added, hero joined party, hero changed clan
+    ///   hooks: campaign map-ready, daily tick
     /// </summary>
     public static class HeroArmorConfigurationService
     {
@@ -247,6 +250,7 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
             {
                 var state = GetState();
                 state.Enabled = true;
+                state.DisabledByOperator = false;
                 SaveState(state);
                 if (!ApplyMainHeroArmor(source))
                 {
@@ -270,6 +274,7 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
             {
                 var state = GetState();
                 state.Enabled = false;
+                state.DisabledByOperator = true;
                 SaveState(state);
                 LastSummary = "auto armor OFF: new clan members keep their own equipment.";
                 DebugLogger.Test($"[TBG ARMOR] {LastSummary} source={source}", showInGame: false);
@@ -282,8 +287,60 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
             }
         }
 
-        /// <summary>Campaign daily tick hook: applies the main hero armor to new heroes in the player clan.</summary>
+        /// <summary>Campaign map-ready hook: brings existing clan heroes and companions to the main hero loadout.</summary>
+        public static void OnCampaignMapReady()
+        {
+            RunAutoSync("auto:map-ready");
+        }
+
+        /// <summary>Campaign daily tick hook: keeps every clan hero, companion and child on the main hero loadout.</summary>
         public static void OnDailyTick()
+        {
+            RunAutoSync("auto:daily-tick");
+        }
+
+        /// <summary>Event hook: applies the main hero loadout as soon as a companion joins.</summary>
+        public static void OnHeroJoined(Hero hero, string source)
+        {
+            try
+            {
+                var mainHero = Hero.MainHero;
+                if (Campaign.Current == null || mainHero == null || mainHero.BattleEquipment == null || hero == null)
+                {
+                    return;
+                }
+
+                if (!GameSessionState.IsCampaignMapReady || !GetState().Enabled)
+                {
+                    return;
+                }
+
+                if (!IsEligibleTarget(mainHero, hero))
+                {
+                    return;
+                }
+
+                var result = ApplyToHeroCore(mainHero, hero, source);
+                if (result.SlotsApplied == 0 && result.SlotsCleared == 0)
+                {
+                    return;
+                }
+
+                var state = GetState();
+                state.Processed.Add(KeyFor(hero));
+                SaveState(state);
+                WriteReport(source, new List<HeroArmorTargetResult> { result });
+                LastSummary = $"auto armor applied to {result.HeroName}: {result.SlotsApplied} slot(s) written.";
+                DebugLogger.Test($"[TBG ARMOR] {LastSummary} source={source}", showInGame: false);
+                InGameNotice.Info(ModDisplay.CompactLine("TBG Armor", LastSummary));
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test($"[TBG ARMOR] join hook failed: {ex.Message}", showInGame: false);
+            }
+        }
+
+        private static void RunAutoSync(string source)
         {
             try
             {
@@ -300,32 +357,49 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
                 }
 
                 var targets = CollectTargets(mainHero);
-                var newTargets = targets
-                    .Where(hero => !state.Processed.Contains(KeyFor(hero)))
-                    .ToList();
-                if (newTargets.Count == 0)
+                if (targets.Count == 0)
                 {
                     return;
                 }
 
                 var results = new List<HeroArmorTargetResult>();
-                foreach (var target in newTargets)
+                foreach (var target in targets)
                 {
-                    results.Add(ApplyToHeroCore(mainHero, target, "daily-tick:new-clan-member"));
+                    results.Add(ApplyToHeroCore(mainHero, target, source));
                     state.Processed.Add(KeyFor(target));
                 }
 
                 SaveState(state);
-                WriteReport("daily-tick:new-clan-member", results);
-                var appliedSlots = results.Sum(entry => entry.SlotsApplied);
-                LastSummary = $"auto armor applied to {results.Count} new clan hero(es), {appliedSlots} slot(s) written.";
-                DebugLogger.Test($"[TBG ARMOR] {LastSummary}", showInGame: false);
+                var changed = results.Where(entry => entry.SlotsApplied > 0 || entry.SlotsCleared > 0).ToList();
+                if (changed.Count == 0)
+                {
+                    return;
+                }
+
+                WriteReport(source, changed);
+                var appliedSlots = changed.Sum(entry => entry.SlotsApplied);
+                LastSummary = $"auto armor synced {changed.Count} hero(es), {appliedSlots} slot(s) written.";
+                DebugLogger.Test($"[TBG ARMOR] {LastSummary} source={source}", showInGame: false);
                 InGameNotice.Info(ModDisplay.CompactLine("TBG Armor", LastSummary));
             }
             catch (Exception ex)
             {
-                DebugLogger.Test($"[TBG ARMOR] daily tick failed: {ex.Message}", showInGame: false);
+                DebugLogger.Test($"[TBG ARMOR] auto sync failed: {ex.Message}", showInGame: false);
             }
+        }
+
+        private static bool IsEligibleTarget(Hero mainHero, Hero hero)
+        {
+            if (hero == null || ReferenceEquals(hero, mainHero) || !hero.IsAlive)
+            {
+                return false;
+            }
+
+            var mainParty = MobileParty.MainParty;
+            var playerClan = Clan.PlayerClan ?? mainHero.Clan;
+            var inParty = mainParty != null && ReferenceEquals(hero.PartyBelongedTo, mainParty);
+            var inClan = playerClan != null && ReferenceEquals(hero.Clan, playerClan);
+            return inParty || inClan || SafeIsCompanion(hero);
         }
 
         private static HeroArmorTargetResult ApplyToHeroCore(Hero mainHero, Hero target, string source)
@@ -421,6 +495,11 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
                     }
 
                     var copy = new EquipmentElement(sourceItem, sourceElement.ItemModifier);
+                    if (targetElement.Item == copy.Item && targetElement.ItemModifier == copy.ItemModifier)
+                    {
+                        continue;
+                    }
+
                     targetEquipment.AddEquipmentToSlotWithoutAgent(slotIndex, copy);
                     result.SlotsApplied++;
                 }
@@ -617,7 +696,8 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
                 if (File.Exists(path))
                 {
                     var raw = File.ReadAllText(path);
-                    state.Enabled = Regex.IsMatch(raw, "\"enabled\"\\s*:\\s*true", RegexOptions.IgnoreCase);
+                    state.DisabledByOperator = Regex.IsMatch(raw, "\"disabledByOperator\"\\s*:\\s*true", RegexOptions.IgnoreCase);
+                    state.Enabled = !state.DisabledByOperator;
                     var arrayMatch = Regex.Match(raw, "\"processedHeroIds\"\\s*:\\s*\\[(.*?)\\]", RegexOptions.IgnoreCase | RegexOptions.Singleline);
                     if (arrayMatch.Success)
                     {
@@ -646,6 +726,7 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
                 builder.AppendLine("  \"schema\": \"tbg.hero-armor-autoapply.v1\",");
                 builder.AppendLine($"  \"generatedUtc\": \"{DateTime.UtcNow:o}\",");
                 builder.AppendLine($"  \"enabled\": {(state.Enabled ? "true" : "false")},");
+                builder.AppendLine($"  \"disabledByOperator\": {(state.DisabledByOperator ? "true" : "false")},");
                 builder.AppendLine("  \"processedHeroIds\": [");
                 var ids = state.Processed.OrderBy(value => value, StringComparer.OrdinalIgnoreCase).ToList();
                 for (var index = 0; index < ids.Count; index++)
@@ -758,7 +839,8 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
 
         private sealed class AutoState
         {
-            public bool Enabled;
+            public bool Enabled = true;
+            public bool DisabledByOperator;
             public HashSet<string> Processed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         }
     }

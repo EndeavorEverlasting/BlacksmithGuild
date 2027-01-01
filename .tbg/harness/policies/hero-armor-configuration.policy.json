@@ -3,7 +3,7 @@
   "policyVersion": 1,
   "status": "codified",
   "generatedUtc": "2027-01-01T00:00:00Z",
-  "purpose": "Armor and equipment configuration for heroes, wanderers, companions, suitors and clan children. Copies the main hero's battle and civilian loadout to other clan members, with a skill gate for weapons so lower-level heroes keep their own weapons when they cannot use the main hero's.",
+  "purpose": "Armor and equipment configuration for heroes, wanderers, companions, suitors and clan children. Copies the main hero's equipped battle and civilian loadout (Exhibit A) to other clan members directly from the main hero's items with no inventory requirement. Auto-apply is on by default, runs when a companion joins, and re-syncs when the main hero gear changes.",
   "source": {
     "game": "Mount & Blade II Bannerlord",
     "precedent": "Main hero BattleEquipment and CivilianEquipment",
@@ -71,10 +71,10 @@
   },
   "autoApply": {
     "stateFile": "BlacksmithGuild_HeroArmorAutoApply.json",
-    "enabledByDefault": false,
-    "hook": "CampaignEvents.DailyTickEvent",
-    "scope": "new alive heroes in the player clan and companions list",
-    "processedTracking": "hero string ids stored in the state file"
+    "enabledByDefault": true,
+    "hook": "CampaignEvents.NewCompanionAdded, CampaignEvents.OnHeroJoinedPartyEvent, CampaignEvents.OnHeroChangedClanEvent, CampaignEvents.DailyTickEvent, map-ready deferred hook",
+    "scope": "alive heroes in the player clan, companions and children; re-syncs slots that differ from the main hero",
+    "processedTracking": "hero string ids stored in the state file; disabledByOperator records an explicit auto_armor off command"
   },
   "spawnPolicy": {
     "ageMin": 6,
@@ -84,7 +84,8 @@
     "templateSource": "HeroGeneralConfigurationRegistry archetype template ids (spc_wanderer_*)",
     "joinsPlayerClan": true,
     "joinsMainPartyWhenAdult": true,
-    "appliesMainHeroArmor": true
+    "appliesMainHeroArmor": true,
+    "keepsRequestedHeroName": true
   },
   "commands": {
     "apply": "ApplyHeroArmorToParty",

@@ -108,6 +108,36 @@ namespace BlacksmithGuild.DevTools
                 && IsTeleportOnlyRequest(commands);
         }
 
+        public static bool HasPendingSoundDeviceOnlyRequest()
+        {
+            return TryReadRequest(out _, out var commands, out _)
+                && IsSoundDeviceOnlyRequest(commands);
+        }
+
+        public static bool CanUseSoundDeviceSurface(out string reason)
+        {
+            reason = null;
+            if (!GameSessionState.IsCampaignLoaded)
+            {
+                reason = "campaign_not_loaded";
+                return false;
+            }
+
+            if (!GameSessionState.IsMainHeroReady)
+            {
+                reason = "main_hero_not_ready";
+                return false;
+            }
+
+            if (GameSessionState.IsMissionActiveForTrace())
+            {
+                reason = "mission_active";
+                return false;
+            }
+
+            return true;
+        }
+
         public static DevCommandResult RunNativeConsoleCommands()
         {
             LastFailReason = null;
@@ -115,19 +145,32 @@ namespace BlacksmithGuild.DevTools
 
             if (!CanUseNativeConsoleSurface(out var blockedReason))
             {
+                var probeCommands = new List<string>();
+                var hasRequest = TryReadRequest(out _, out probeCommands, out _);
                 string teleportBlockReason = null;
                 var teleportAllowed = false;
-                if (TryReadRequest(out _, out var probeCommands, out _)
+                if (hasRequest
                     && (IsTeleportOnlyRequest(probeCommands) || IsHideoutPinOnlyRequest(probeCommands)))
                 {
                     teleportAllowed = TeleportService.CanUseTeleportSurface(out teleportBlockReason);
                 }
 
-                if (!teleportAllowed)
+                string soundBlockReason = null;
+                var soundAllowed = false;
+                if (hasRequest && IsSoundDeviceOnlyRequest(probeCommands))
+                {
+                    soundAllowed = CanUseSoundDeviceSurface(out soundBlockReason);
+                }
+
+                if (!teleportAllowed && !soundAllowed)
                 {
                     if (!string.IsNullOrWhiteSpace(teleportBlockReason))
                     {
                         blockedReason = teleportBlockReason;
+                    }
+                    else if (!string.IsNullOrWhiteSpace(soundBlockReason))
+                    {
+                        blockedReason = soundBlockReason;
                     }
 
                     LastBlockedReason = blockedReason;
@@ -415,6 +458,32 @@ namespace BlacksmithGuild.DevTools
             }
 
             return ClanTierTrainerService.TrySetPlayerClanTier(tier, out detail);
+        }
+
+        private static bool IsSoundDeviceOnlyRequest(List<string> commands)
+        {
+            if (commands == null || commands.Count == 0)
+            {
+                return false;
+            }
+
+            foreach (var raw in commands)
+            {
+                var command = (raw ?? string.Empty).Trim();
+                if (command.Length == 0)
+                {
+                    return false;
+                }
+
+                var separator = command.IndexOf(' ');
+                var name = separator < 0 ? command : command.Substring(0, separator);
+                if (!SoundDeviceService.IsConsoleCommand(name))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private static bool IsHideoutPinOnlyRequest(List<string> commands)

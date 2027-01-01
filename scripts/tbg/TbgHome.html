@@ -154,12 +154,12 @@
       <div class="audio-now" id="audioNow"></div>
       <div class="auto-box" style="margin-top:10px;border:1px solid var(--line);border-radius:6px;padding:10px 12px;background:#101a22">
         <label class="checkline" style="margin-top:0"><input id="audioAutoSwitch" type="checkbox" onchange="saveAudioAuto()"> Auto choose output while this page is open</label>
-        <label for="audioAuxPlugged">AUX cable in the Yeti microphone</label>
-        <select id="audioAuxPlugged" onchange="saveAudioAuto()">
-          <option value="0">Not plugged — use the Bluetooth speaker</option>
-          <option value="1">Plugged in — use the Yeti headphones</option>
+        <label for="audioPreferredOutput">Default output</label>
+        <select id="audioPreferredOutput" onchange="saveAudioAuto()">
+          <option value="headphones">Headphones (Yeti) — default</option>
+          <option value="bluetooth">Bluetooth speaker</option>
         </select>
-        <p class="muted small" id="audioAutoHint" style="margin:6px 0 0">Windows gives no plug signal for the Yeti aux jack, so mark the cable here. The choice applies at once.</p>
+        <p class="muted small" id="audioAutoHint" style="margin:6px 0 0">Headphones are the default when both devices are active. Pick the Bluetooth speaker when you want it. If your choice is not active, auto uses the other device.</p>
         <div class="actions"><button class="ghost" onclick="runAudioAuto(true)">Apply auto choice now</button></div>
       </div>
       <div class="audio-list" id="audioDevices"></div>
@@ -168,7 +168,7 @@
         <button class="ghost" onclick="runSoundCheck()">Run sound check now</button>
         <button id="fixAudioConfigBtn" class="ghost" onclick="fixAudioConfig()">Fix engine sound settings</button>
       </div>
-      <p class="muted small">Tick one device, or tick two devices if two should play. Then press the gold Apply button. Nothing changes until you press it. Apply sets the Windows default output and also tells the running Bannerlord game to use that device through the TBG sound device command. The sound check reads each device's live level and active app sessions, and checks where Bannerlord is really playing. “Game sound check: FAIL” tells you the game sound is not on your main output. Press “Fix engine sound settings” after you close Bannerlord to keep sound when you switch windows; it needs the game closed. Tick two devices and the first ticked row becomes the main Windows output; the other device plays only if an app sends sound there. Calls use the main output. Auto choose output runs while this page is open: it uses the Bluetooth speaker until you mark the AUX cable as plugged into the Yeti, then it uses the Yeti headphones.</p>
+      <p class="muted small">Tick one device, or tick two devices if two should play. Then press the gold Apply button. Nothing changes until you press it. Apply sets the Windows default output and also tells the running Bannerlord game to use that device through the TBG sound device command. The sound check reads each device's live level and active app sessions, and checks where Bannerlord is really playing. “Game sound check: FAIL” tells you the game sound is not on your main output. Press “Fix engine sound settings” after you close Bannerlord to keep sound when you switch windows; it needs the game closed. Tick two devices and the first ticked row becomes the main Windows output; the other device plays only if an app sends sound there. Calls use the main output. Auto choose output runs while this page is open. It keeps Windows and Bannerlord on your default output: the Yeti headphones by default, or the Bluetooth speaker when you choose it. If your choice is not an active device, it uses the other active device.</p>
       <pre class="output" id="audioOutput">Waiting for an action.</pre>
     </section>
 
@@ -420,8 +420,8 @@ function renderAudio() {
   const auto = a.autoPreference || {};
   const autoBox = $('audioAutoSwitch');
   if (autoBox) autoBox.checked = !(state && state.settings && state.settings.audioAutoSwitch === false);
-  const auxSelect = $('audioAuxPlugged');
-  if (auxSelect) auxSelect.value = (auto.auxPlugged === true) ? '1' : '0';
+  const prefSelect = $('audioPreferredOutput');
+  if (prefSelect) prefSelect.value = (auto.preferredOutput === 'bluetooth') ? 'bluetooth' : 'headphones';
   const autoHint = $('audioAutoHint');
   if (autoHint) autoHint.textContent = auto.reason || 'Auto preference is not available.';
   const hasId = (id) => endpoints.some(x => x.deviceId === id);
@@ -523,8 +523,8 @@ async function loadAudio() {
 
 async function saveAudioAuto() {
   const enabled = $('audioAutoSwitch').checked;
-  const auxPlugged = $('audioAuxPlugged').value === '1';
-  const result = await api('/api/settings', 'POST', { audioAutoSwitch: enabled, audioAuxPlugged: auxPlugged });
+  const preferredOutput = $('audioPreferredOutput').value === 'bluetooth' ? 'bluetooth' : 'headphones';
+  const result = await api('/api/settings', 'POST', { audioAutoSwitch: enabled, audioPreferredOutput: preferredOutput });
   if (!result.ok) { alert(result.error || 'Auto choose output save failed'); return; }
   $('audioOutput').textContent = 'Auto choice saved. Checking the audio output…';
   await loadState();

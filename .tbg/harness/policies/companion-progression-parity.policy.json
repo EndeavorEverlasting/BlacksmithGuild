@@ -9,7 +9,7 @@
   "perkPolicy": ".tbg/harness/policies/character-perk-preferences.policy.json",
   "autoApply": {
     "enabledByDefault": true,
-    "hooks": ["campaign-map-ready", "daily-tick"],
+    "hooks": ["campaign-map-ready", "daily-tick", "new-companion-added", "hero-joined-party", "hero-changed-clan"],
     "idempotent": true,
     "receiptOnlyWhenChanged": true
   },

@@ -64,10 +64,10 @@ try {
     Assert-True 'settings save preferred game screen' ($settings.preferredGameScreen -eq '\\.\DISPLAY2') $settings.preferredGameScreen
     $settings2 = Save-TbgHomeSettings -Body @{ keepGameFocused = $false }
     Assert-True 'settings keep preferred game screen when other settings save' ($settings2.preferredGameScreen -eq '\\.\DISPLAY2') $settings2.preferredGameScreen
-    $settingsAux = Save-TbgHomeSettings -Body @{ audioAutoSwitch = $true; audioAuxPlugged = $true }
-    Assert-True 'settings save auto audio switch and aux plugged state' ($settingsAux.audioAutoSwitch -eq $true -and $settingsAux.audioAuxPlugged -eq $true) ''
-    Assert-True 'settings default aux plugged to false when not saved' ((Get-TbgHomeSettingsDefaults).audioAuxPlugged -eq $false) ''
-    $null = Save-TbgHomeSettings -Body @{ audioAuxPlugged = $false }
+    $settingsAux = Save-TbgHomeSettings -Body @{ audioAutoSwitch = $true; audioPreferredOutput = 'bluetooth' }
+    Assert-True 'settings save auto audio switch and preferred output' ($settingsAux.audioAutoSwitch -eq $true -and $settingsAux.audioPreferredOutput -eq 'bluetooth') ''
+    Assert-True 'settings default preferred output to headphones' ((Get-TbgHomeSettingsDefaults).audioPreferredOutput -eq 'headphones') ''
+    $null = Save-TbgHomeSettings -Body @{ audioPreferredOutput = 'headphones' }
     Assert-True 'store reads the preferred game screen' ((Get-TbgHomePreferredGameScreen) -eq '\\.\DISPLAY2') (Get-TbgHomePreferredGameScreen)
     Assert-Throws 'unsafe game screen value is rejected' { Save-TbgHomeSettings -Body @{ preferredGameScreen = 'not-a-screen' } } 'preferredGameScreen must be'
     Assert-True 'settings save gold target' ($settings.defaultGoldTarget -eq 1056046) ([string]$settings.defaultGoldTarget)
@@ -163,12 +163,13 @@ try {
     Assert-True 'server routes live actions through existing wrappers' ($serverText -match 'Invoke-TbgHeroPoints\.ps1' -and $serverText -match 'Invoke-TbgTrainer\.ps1') ''
     Assert-True 'server records local receipts' ($serverText -match 'Add-TbgHomeReceipt') ''
     Assert-True 'audio card shows honest game sound check and engine sound fix controls' ($html -match 'Game sound check' -and $html -match 'runSoundCheck' -and $html -match 'fixAudioConfig' -and $html -match '/api/audio/config' -and $html -match 'activeApps') ''
-    Assert-True 'home page has auto choose controls with explicit aux plugged state' ($html -match 'audioAutoSwitch' -and $html -match 'audioAuxPlugged' -and $html -match 'saveAudioAuto' -and $html -match 'runAudioAuto' -and $html -match 'Apply auto choice now') ''
-    Assert-True 'server exposes auto audio endpoint and moves running game sound device on Apply' ($serverText -match "'/api/audio/auto'" -and $serverText -match 'Invoke-TbgAudioAutoSwitch' -and $serverText -match 'Set-TbgAudioGameSoundDevice' -and $serverText -match 'gameSoundDevice') ''
+    Assert-True 'home page has auto choose controls with default headphones and manual Bluetooth choice' ($html -match 'audioAutoSwitch' -and $html -match 'audioPreferredOutput' -and $html -match 'Headphones \(Yeti\)' -and $html -match 'Bluetooth speaker' -and $html -match 'saveAudioAuto' -and $html -match 'runAudioAuto' -and $html -match 'Apply auto choice now') ''
+    Assert-True 'server exposes auto audio endpoint, preferred output setting and moves running game sound device on Apply' ($serverText -match "'/api/audio/auto'" -and $serverText -match 'Invoke-TbgAudioAutoSwitch' -and $serverText -match 'Set-TbgAudioGameSoundDevice' -and $serverText -match 'gameSoundDevice' -and $serverText -match 'audioPreferredOutput') ''
     Assert-True 'mod exposes TBG sound device command on the hidden backend' ((Get-Content -LiteralPath (Join-Path $repoRoot 'src/BlacksmithGuild/DevTools/SoundDeviceService.cs') -Raw) -match 'tbg\.sound_device' -and (Get-Content -LiteralPath (Join-Path $repoRoot 'src/BlacksmithGuild/DevTools/NativeConsoleTransportService.cs') -Raw) -match 'SoundDeviceService\.TryRunFromArguments') ''
     Assert-True 'server exposes audio config fix and sound check verdict' ($serverText -match "'/api/audio/config'" -and $serverText -match 'Set-TbgAudioEngineConfig' -and $serverText -match 'soundCheck') ''
     $audioText = Get-Content -LiteralPath (Join-Path $repoRoot 'scripts/tbg/TbgAudioSettings.ps1') -Raw
     Assert-True 'audio bridge detects game audio device and muted or unfocused state' ($audioText -match 'GAME_ON_OTHER_DEVICE' -and $audioText -match 'UNFOCUSED_SILENT' -and $audioText -match 'GetSessions' -and $audioText -match 'Set-TbgAudioEngineConfig') ''
+    Assert-True 'audio bridge uses short timeout and sound command works on Party screen' ($audioText -match 'TimeoutSec 10 -ResultGraceSec 4' -and (Get-Content -LiteralPath (Join-Path $repoRoot 'src/BlacksmithGuild/DevTools/NativeConsoleTransportService.cs') -Raw) -match 'HasPendingSoundDeviceOnlyRequest' -and (Get-Content -LiteralPath (Join-Path $repoRoot 'src/BlacksmithGuild/DevTools/DevCommandFileInbox.cs') -Raw) -match 'soundDeviceSurfaceAllowed' -and $serverText -match 'TotalSeconds -lt 3') ''
 
     $heroText = Get-Content -LiteralPath (Join-Path $repoRoot 'scripts/tbg/Invoke-TbgHeroPoints.ps1') -Raw
     $trainerText = Get-Content -LiteralPath (Join-Path $repoRoot 'scripts/tbg/Invoke-TbgTrainer.ps1') -Raw

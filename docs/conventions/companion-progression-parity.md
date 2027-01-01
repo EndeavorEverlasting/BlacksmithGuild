@@ -9,7 +9,7 @@
 - Native console (Alt + `): `tbg.match_companions`
 - Hidden TBG backend: the same command through `RunNativeConsoleCommands`
 - Inbox command: `ApplyCompanionProgressionParity` (`.\forge.ps1 -Command ApplyCompanionProgressionParity -Wait`)
-- Automatic (out of the box): deferred campaign map-ready hook and daily tick. Idempotent; no receipt when nothing changes.
+- Automatic (out of the box): deferred campaign map-ready hook, daily tick, and companion/hero join events (new companion added, hero joined main party, hero changed clan). Idempotent; no receipt when nothing changes.
 - Result: `BlacksmithGuild_CompanionProgressionParity.json`; append-only receipt ledger `BlacksmithGuild_CompanionProgressionParity.receipt.jsonl`; `BlacksmithGuild_Phase1.log`; in-game feed receipt; `BlacksmithGuild_Status.json` test `ApplyCompanionProgressionParity`.
 - Source: `src/BlacksmithGuild/DevTools/AutoCharacterBuild/CompanionProgressionParityService.cs`.
 - Policy: `.tbg/harness/policies/companion-progression-parity.policy.json`.

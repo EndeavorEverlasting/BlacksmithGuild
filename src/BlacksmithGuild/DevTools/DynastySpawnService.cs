@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using BlacksmithGuild.DevTools.AutoCharacterBuild;
 using BlacksmithGuild.DevTools.Reporting;
 using TaleWorlds.CampaignSystem;
@@ -15,10 +16,12 @@ namespace BlacksmithGuild.DevTools
 {
     /// <summary>
     /// Spawns a hero from an existing hero template and brings it into the player clan (dynasty).
+    /// A full wanderer name such as "Narmys the Surgeon" keeps that name on the new hero.
     /// The new hero receives the main hero armor through HeroArmorConfigurationService.
     /// Entry points:
     ///   native console: tbg.spawn_dynasty_hero &lt;templateId|wandererName&gt; [age]
     ///   inbox command: SpawnDynastyHero
+    ///   map-ready hook: applies a pending hero-name fix
     /// </summary>
     public static class DynastySpawnService
     {
@@ -26,10 +29,13 @@ namespace BlacksmithGuild.DevTools
         public const string ConsoleSpawnCommand = "tbg.spawn_dynasty_hero";
         public const string ReportFileName = "BlacksmithGuild_DynastySpawn.json";
         public const string RequestFileName = "BlacksmithGuild_DynastySpawnRequest.json";
+        public const string RenameRequestFileName = "BlacksmithGuild_DynastySpawnRename.json";
+        public const string RenameResultFileName = "BlacksmithGuild_DynastySpawnRenameResult.json";
 
         private const string Usage =
             "Usage: tbg.spawn_dynasty_hero <templateId|wandererName> [age]. " +
-            "Example: tbg.spawn_dynasty_hero spc_wanderer_empire_0 20; tbg.spawn_dynasty_hero the Scholar.";
+            "A full wanderer name keeps its name on the new hero. " +
+            "Example: tbg.spawn_dynasty_hero spc_wanderer_empire_10 20; tbg.spawn_dynasty_hero \"Narmys the Surgeon\".";
 
         public static string LastFailReason { get; private set; }
         public static string LastSummary { get; private set; }
@@ -153,6 +159,13 @@ namespace BlacksmithGuild.DevTools
                 return Fail(source, $"Unknown template or wanderer '{query}'. Use a spc_wanderer_* id or a wanderer name.", out detail);
             }
 
+            var requestedName = ResolveRequestedHeroName(query, templateId);
+            if (!string.IsNullOrWhiteSpace(requestedName)
+                && !HeroNamingService.ValidateName(requestedName, out _, out var nameValidationError))
+            {
+                return Fail(source, $"Requested hero name is invalid: {nameValidationError}", out detail);
+            }
+
             var template = CharacterObject.Find(templateId);
             if (template == null)
             {
@@ -170,6 +183,16 @@ namespace BlacksmithGuild.DevTools
                 if (hero == null)
                 {
                     return Fail(source, $"HeroCreator.CreateSpecialHero returned no hero for '{templateId}'.", out detail);
+                }
+
+                var nameApplied = true;
+                if (!string.IsNullOrWhiteSpace(requestedName))
+                {
+                    nameApplied = HeroNamingService.ApplyToHero(hero, requestedName, out var nameError);
+                    if (!nameApplied)
+                    {
+                        DebugLogger.Test($"[TBG DYNASTY] could not apply requested name '{requestedName}': {nameError}", showInGame: false);
+                    }
                 }
 
                 if (!ReferenceEquals(hero.Clan, playerClan))
@@ -212,8 +235,8 @@ namespace BlacksmithGuild.DevTools
                 var armorApplied = armor != null && armor.Errors.Count == 0;
                 var name = hero.Name?.ToString() ?? hero.StringId ?? "hero";
                 LastSummary =
-                    $"spawned {name} from {templateId} (age {age}) into clan {playerClan.Name}; inClan={joinedClan}, inParty={joinedParty}, armorApplied={armorApplied}.";
-                WriteReport(source, templateId, hero, age, joinedClan, joinedParty, armor);
+                    $"spawned {name} from {templateId} (age {age}) into clan {playerClan.Name}; inClan={joinedClan}, inParty={joinedParty}, armorApplied={armorApplied}, nameApplied={nameApplied}.";
+                WriteReport(source, templateId, hero, age, joinedClan, joinedParty, armor, requestedName, nameApplied);
                 DebugLogger.Test($"[TBG DYNASTY] {LastSummary}", showInGame: false);
                 if (!joinedClan)
                 {
@@ -247,6 +270,134 @@ namespace BlacksmithGuild.DevTools
             return direct != null ? direct.StringId : null;
         }
 
+        /// <summary>Returns the requested full hero name when the query is a wanderer name with a first name, not a template id or bare archetype.</summary>
+        private static string ResolveRequestedHeroName(string query, string templateId)
+        {
+            var trimmed = (query ?? string.Empty).Trim();
+            if (trimmed.Length == 0 || string.Equals(trimmed, templateId, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            HeroGeneralArchetype archetype;
+            if (HeroGeneralConfigurationRegistry.TryGetArchetype(trimmed, out archetype))
+            {
+                return null;
+            }
+
+            if (!HeroGeneralConfigurationRegistry.TryMatchArchetypeByName(trimmed, null, out archetype)
+                || string.Equals(trimmed, archetype.Name, StringComparison.OrdinalIgnoreCase)
+                || !trimmed.EndsWith(" " + archetype.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            var firstName = trimmed.Substring(0, trimmed.Length - archetype.Name.Length - 1).Trim();
+            return firstName.Length > 0 ? trimmed : null;
+        }
+
+        /// <summary>Map-ready hook: applies a pending spawn-name fix such as Losys to Narmys the Surgeon.</summary>
+        public static void OnCampaignMapReady()
+        {
+            try
+            {
+                if (Campaign.Current == null || !GameSessionState.IsCampaignMapReady)
+                {
+                    return;
+                }
+
+                var requestPath = Path.Combine(BasePath.Name, RenameRequestFileName);
+                if (!File.Exists(requestPath))
+                {
+                    return;
+                }
+
+                var raw = File.ReadAllText(requestPath);
+                var heroId = ReadJsonString(raw, "heroId");
+                var requestedName = ReadJsonString(raw, "name");
+                if (string.IsNullOrWhiteSpace(heroId) || string.IsNullOrWhiteSpace(requestedName))
+                {
+                    return;
+                }
+
+                if (!HeroNamingService.ValidateName(requestedName, out var normalized, out var validationError))
+                {
+                    WriteRenameResult(requestPath, heroId, null, requestedName, "Failed", "invalid name: " + validationError);
+                    return;
+                }
+
+                Hero target = null;
+                if (Hero.AllAliveHeroes != null)
+                {
+                    foreach (var hero in Hero.AllAliveHeroes)
+                    {
+                        if (hero != null && string.Equals(hero.StringId, heroId.Trim(), StringComparison.OrdinalIgnoreCase))
+                        {
+                            target = hero;
+                            break;
+                        }
+                    }
+                }
+
+                if (target == null)
+                {
+                    WriteRenameResult(requestPath, heroId, null, requestedName, "Failed", "hero not found");
+                    return;
+                }
+
+                var before = target.Name?.ToString() ?? string.Empty;
+                if (string.Equals(before, normalized, StringComparison.Ordinal))
+                {
+                    WriteRenameResult(requestPath, heroId, before, normalized, "Ok", null);
+                    return;
+                }
+
+                var applied = HeroNamingService.ApplyToHero(target, normalized, out var error);
+                WriteRenameResult(requestPath, heroId, before, normalized, applied ? "Ok" : "Failed", error);
+                if (applied)
+                {
+                    LastSummary = $"renamed dynasty hero {before} to {normalized}.";
+                    DebugLogger.Test($"[TBG DYNASTY] {LastSummary}", showInGame: false);
+                }
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test($"[TBG DYNASTY] pending name fix failed: {ex.Message}", showInGame: false);
+            }
+        }
+
+        private static string ReadJsonString(string raw, string key)
+        {
+            var match = Regex.Match(raw ?? string.Empty, "\"" + key + "\"\\s*:\\s*\"([^\"]*)\"", RegexOptions.IgnoreCase);
+            return match.Success ? match.Groups[1].Value.Trim() : null;
+        }
+
+        private static void WriteRenameResult(string requestPath, string heroId, string before, string after, string status, string error)
+        {
+            try
+            {
+                var builder = new StringBuilder();
+                builder.AppendLine("{");
+                builder.AppendLine("  \"schema\": \"tbg.dynasty-spawn.rename-result.v1\",");
+                builder.AppendLine($"  \"generatedUtc\": \"{DateTime.UtcNow:o}\",");
+                builder.AppendLine($"  \"heroId\": \"{Escape(heroId)}\",");
+                builder.AppendLine($"  \"before\": \"{Escape(before ?? string.Empty)}\",");
+                builder.AppendLine($"  \"after\": \"{Escape(after ?? string.Empty)}\",");
+                builder.AppendLine($"  \"status\": \"{Escape(status)}\",");
+                builder.AppendLine($"  \"error\": {(string.IsNullOrEmpty(error) ? "null" : "\"" + Escape(error) + "\"")}");
+                builder.AppendLine("}");
+                File.WriteAllText(Path.Combine(BasePath.Name, RenameResultFileName), builder.ToString(), new UTF8Encoding(false));
+                if (File.Exists(requestPath))
+                {
+                    File.Delete(requestPath);
+                }
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test($"[TBG DYNASTY] could not write {RenameResultFileName}: {ex.Message}", showInGame: false);
+            }
+        }
+
         private static bool Fail(string source, string reason, out string detail)
         {
             LastFailReason = reason;
@@ -264,7 +415,9 @@ namespace BlacksmithGuild.DevTools
             int age,
             bool joinedClan,
             bool joinedParty,
-            HeroArmorTargetResult armor)
+            HeroArmorTargetResult armor,
+            string requestedName = null,
+            bool nameApplied = true)
         {
             try
             {
@@ -276,6 +429,8 @@ namespace BlacksmithGuild.DevTools
                 builder.AppendLine($"  \"templateId\": \"{Escape(templateId ?? string.Empty)}\",");
                 builder.AppendLine($"  \"heroName\": \"{Escape(hero?.Name?.ToString() ?? string.Empty)}\",");
                 builder.AppendLine($"  \"heroId\": \"{Escape(hero?.StringId ?? string.Empty)}\",");
+                builder.AppendLine($"  \"requestedName\": \"{Escape(requestedName ?? string.Empty)}\",");
+                builder.AppendLine($"  \"nameApplied\": {(nameApplied ? "true" : "false")},");
                 builder.AppendLine($"  \"age\": {age},");
                 builder.AppendLine($"  \"joinedClan\": {(joinedClan ? "true" : "false")},");
                 builder.AppendLine($"  \"joinedParty\": {(joinedParty ? "true" : "false")},");

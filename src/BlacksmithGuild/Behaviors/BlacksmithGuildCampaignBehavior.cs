@@ -45,6 +45,30 @@ namespace BlacksmithGuild.Behaviors
             CampaignEvents.TickEvent.AddNonSerializedListener(this, OnCampaignTick);
             CampaignEvents.SettlementEntered.AddNonSerializedListener(this, OnSettlementEntered);
             CampaignEvents.OnSettlementOwnerChangedEvent.AddNonSerializedListener(this, OnSettlementOwnerChanged);
+            CampaignEvents.NewCompanionAdded.AddNonSerializedListener(this, OnNewCompanionAdded);
+            CampaignEvents.OnHeroJoinedPartyEvent.AddNonSerializedListener(this, OnHeroJoinedParty);
+            CampaignEvents.OnHeroChangedClanEvent.AddNonSerializedListener(this, OnHeroChangedClan);
+        }
+
+        private void OnNewCompanionAdded(Hero hero)
+        {
+            BlacksmithGuild.DevTools.AutoCharacterBuild.HeroArmorConfigurationService.OnHeroJoined(hero, "event:new-companion");
+            BlacksmithGuild.DevTools.AutoCharacterBuild.CompanionProgressionParityService.OnHeroJoined(hero, "event:new-companion");
+        }
+
+        private void OnHeroJoinedParty(Hero hero, MobileParty party)
+        {
+            if (party != null && ReferenceEquals(party, MobileParty.MainParty))
+            {
+                BlacksmithGuild.DevTools.AutoCharacterBuild.HeroArmorConfigurationService.OnHeroJoined(hero, "event:hero-joined-party");
+                BlacksmithGuild.DevTools.AutoCharacterBuild.CompanionProgressionParityService.OnHeroJoined(hero, "event:hero-joined-party");
+            }
+        }
+
+        private void OnHeroChangedClan(Hero hero, Clan clan)
+        {
+            BlacksmithGuild.DevTools.AutoCharacterBuild.HeroArmorConfigurationService.OnHeroJoined(hero, "event:hero-changed-clan");
+            BlacksmithGuild.DevTools.AutoCharacterBuild.CompanionProgressionParityService.OnHeroJoined(hero, "event:hero-changed-clan");
         }
 
         private void OnSettlementEntered(MobileParty party, Settlement settlement, Hero hero)

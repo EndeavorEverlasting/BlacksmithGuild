@@ -21,7 +21,8 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
     /// Entry points:
     ///   native console: tbg.match_companions
     ///   inbox command: ApplyCompanionProgressionParity
-    ///   automatic: campaign map-ready hook and daily tick (idempotent; no receipt when nothing changes)
+    ///   automatic: campaign map-ready hook, daily tick and companion/hero join events
+    ///   (idempotent; no receipt when nothing changes)
     /// </summary>
     public static class CompanionProgressionParityService
     {
@@ -95,6 +96,22 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
             }
 
             RunAuto("auto:daily-tick");
+        }
+
+        /// <summary>Event hook: matches a newly joined companion at once.</summary>
+        public static void OnHeroJoined(Hero hero, string source)
+        {
+            if (Campaign.Current == null || hero == null || hero.HeroDeveloper == null)
+            {
+                return;
+            }
+
+            if (!GameSessionState.IsCampaignMapReady || !GameSessionState.IsMainHeroReady)
+            {
+                return;
+            }
+
+            RunAuto(string.IsNullOrWhiteSpace(source) ? "auto:hero-joined" : source);
         }
 
         private static void RunAuto(string source)

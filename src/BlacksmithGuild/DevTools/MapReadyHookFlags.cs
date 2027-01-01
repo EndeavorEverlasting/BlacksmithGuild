@@ -19,9 +19,11 @@ namespace BlacksmithGuild.DevTools
         GoodsPriceWatch = 1 << 10,
         SettlementDefense = 1 << 11,
         CompanionProgressionParity = 1 << 12,
+        ArmorAutoApply = 1 << 13,
+        DynastySpawnNameRepair = 1 << 14,
 
         Immediate = StatusFlush | NotifySetupTracker | InGameNotices | HotkeyTrace,
-        Deferred = ForgeAdvisorSmoke | TreasuryWatch | AutoCharacterBuild | CommandSurface | AgentAutoLoop | WorkshopProfitWatch | GoodsPriceWatch | SettlementDefense | CompanionProgressionParity,
+        Deferred = ForgeAdvisorSmoke | TreasuryWatch | AutoCharacterBuild | CommandSurface | AgentAutoLoop | WorkshopProfitWatch | GoodsPriceWatch | SettlementDefense | CompanionProgressionParity | ArmorAutoApply | DynastySpawnNameRepair,
         All = Immediate | Deferred
     }
 }

@@ -19,7 +19,7 @@ try {
     Assert-True 'policy is codified' ([string]$policy.status -eq 'codified') ([string]$policy.status)
     Assert-True 'reference hero is main hero' ([string]$policy.referenceHero -eq 'main hero') ([string]$policy.referenceHero)
     Assert-True 'auto apply is enabled by default and idempotent' ($policy.autoApply.enabledByDefault -eq $true -and $policy.autoApply.idempotent -eq $true) ''
-    Assert-True 'auto hooks are map-ready and daily-tick' ((@($policy.autoApply.hooks) -join ',') -eq 'campaign-map-ready,daily-tick') (@($policy.autoApply.hooks) -join ',')
+    Assert-True 'auto hooks cover map-ready, daily-tick and companion join events' ((@($policy.autoApply.hooks) -join ',') -eq 'campaign-map-ready,daily-tick,new-companion-added,hero-joined-party,hero-changed-clan') (@($policy.autoApply.hooks) -join ',')
     Assert-True 'inbox command matches' ([string]$policy.commands.inbox -eq 'ApplyCompanionProgressionParity') ([string]$policy.commands.inbox)
     Assert-True 'console command matches' ([string]$policy.commands.console -eq 'tbg.match_companions') ([string]$policy.commands.console)
     Assert-True 'receipt result and ledger files named' ([string]$policy.receipt.resultFile -eq 'BlacksmithGuild_CompanionProgressionParity.json' -and [string]$policy.receipt.ledgerFile -eq 'BlacksmithGuild_CompanionProgressionParity.receipt.jsonl') ''
@@ -61,6 +61,8 @@ try {
     Assert-True 'map-ready hook flag added to deferred set' ($flags -match 'CompanionProgressionParity = 1 << 12' -and $flags -match 'Deferred = [^\n]*CompanionProgressionParity') ''
     Assert-True 'orchestrator calls map-ready hook' ($orchestrator -match 'CompanionProgressionParityService\.OnCampaignMapReady') ''
     Assert-True 'campaign daily tick calls parity hook' ($behavior -match 'CompanionProgressionParityService\.OnDailyTick\(\)') ''
+    Assert-True 'service exposes join event hook' ($service -match 'public static void OnHeroJoined\(Hero hero, string source\)') ''
+    Assert-True 'campaign join events call parity hook' ($behavior -match 'NewCompanionAdded[\s\S]{0,600}CompanionProgressionParityService\.OnHeroJoined' -and $behavior -match 'OnHeroJoinedPartyEvent[\s\S]{0,900}CompanionProgressionParityService\.OnHeroJoined' -and $behavior -match 'OnHeroChangedClanEvent[\s\S]{0,1200}CompanionProgressionParityService\.OnHeroJoined') ''
 
     $resultDir = Join-Path $repoRoot 'artifacts/latest/character-builds'
     New-Item -ItemType Directory -Force -Path $resultDir | Out-Null

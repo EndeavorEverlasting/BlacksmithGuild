@@ -38,7 +38,7 @@ try {
     Assert-True 'copy policy gates weapons by skill and always copies armor' ($copy.weaponsSkillGated -eq $true -and $copy.armorAlwaysCopied -eq $true) ''
     Assert-True 'copy policy includes children and companions' ($copy.includeChildren -eq $true -and $copy.includeCompanions -eq $true -and $copy.includeDead -eq $false) ''
 
-    Assert-True 'auto apply policy is off by default and uses daily tick' ($policy.autoApply.enabledByDefault -eq $false -and [string]$policy.autoApply.stateFile -eq 'BlacksmithGuild_HeroArmorAutoApply.json') ''
+    Assert-True 'auto apply policy is on by default and uses join events plus daily tick' ($policy.autoApply.enabledByDefault -eq $true -and [string]$policy.autoApply.stateFile -eq 'BlacksmithGuild_HeroArmorAutoApply.json' -and [string]$policy.autoApply.hook -match 'NewCompanionAdded' -and [string]$policy.autoApply.hook -match 'DailyTickEvent') ''
     Assert-True 'spawn policy ages are 6..60 default 20' ([int]$policy.spawnPolicy.ageMin -eq 6 -and [int]$policy.spawnPolicy.ageMax -eq 60 -and [int]$policy.spawnPolicy.defaultAge -eq 20) ''
     Assert-True 'spawn policy joins clan and applies main hero armor' ($policy.spawnPolicy.joinsPlayerClan -eq $true -and $policy.spawnPolicy.appliesMainHeroArmor -eq $true) ''
 
@@ -69,6 +69,13 @@ try {
     Assert-True 'service targets clan, companions and children and skips main hero' ($serviceText -match 'playerClan\.Heroes' -and $serviceText -match 'playerClan\.Companions' -and $serviceText -match 'ReferenceEquals\(hero, mainHero\)') ''
     Assert-True 'service writes the armor report and auto state' ($serviceText -match 'BlacksmithGuild_HeroArmorConfiguration\.json' -and $serviceText -match 'HeroArmorConfigurationRegistry\.AutoStateFileName') ''
     Assert-True 'service defines apply, auto on/off and daily tick hooks' ($serviceText -match 'ApplyMainHeroArmor' -and $serviceText -match 'EnableAutoApply' -and $serviceText -match 'DisableAutoApply' -and $serviceText -match 'OnDailyTick') ''
+    Assert-True 'auto apply is enabled by default and can be turned off only by the operator' ($serviceText -match 'public bool Enabled = true' -and $serviceText -match 'DisabledByOperator' -and $serviceText -match 'disabledByOperator') ''
+    Assert-True 'joining heroes get armor immediately and slots already equal to main hero are skipped' ($serviceText -match 'OnHeroJoined\(' -and $serviceText -match 'OnCampaignMapReady\(' -and $serviceText -match 'targetElement\.Item == copy\.Item') ''
+    $behaviorText = Get-Content -LiteralPath (Join-Path $repoRoot 'src/BlacksmithGuild/Behaviors/BlacksmithGuildCampaignBehavior.cs') -Raw
+    Assert-True 'campaign behavior listens for companion and hero join events' ($behaviorText -match 'CampaignEvents\.NewCompanionAdded\.AddNonSerializedListener' -and $behaviorText -match 'CampaignEvents\.OnHeroJoinedPartyEvent\.AddNonSerializedListener' -and $behaviorText -match 'CampaignEvents\.OnHeroChangedClanEvent\.AddNonSerializedListener' -and $behaviorText -match 'HeroArmorConfigurationService\.OnHeroJoined\(') ''
+    $flagsText = Get-Content -LiteralPath (Join-Path $repoRoot 'src/BlacksmithGuild/DevTools/MapReadyHookFlags.cs') -Raw
+    $orchestratorText = Get-Content -LiteralPath (Join-Path $repoRoot 'src/BlacksmithGuild/DevTools/CampaignMapReadyOrchestrator.cs') -Raw
+    Assert-True 'map-ready hook re-syncs armor for existing heroes' ($flagsText -match 'ArmorAutoApply = 1 << 13' -and $orchestratorText -match 'HeroArmorConfigurationService\.OnCampaignMapReady') ''
     Assert-True 'service exposes console apply and auto commands' ($serviceText -match 'CommandLineArgumentFunction\("apply_my_armor", "tbg"\)' -and $serviceText -match 'CommandLineArgumentFunction\("auto_armor", "tbg"\)' -and $serviceText -match 'ConsoleApplyCommand = "tbg\.apply_my_armor"' -and $serviceText -match 'ConsoleAutoCommand = "tbg\.auto_armor"') ''
     Assert-True 'service public ApplyToHero exists for spawn' ($serviceText -match 'public static HeroArmorTargetResult ApplyToHero\(') ''
 
@@ -78,6 +85,7 @@ try {
     Assert-True 'spawn service joins player clan and main party' ($spawnText -match 'AddCompanionAction\.Apply' -and $spawnText -match 'AddHeroToPartyAction\.Apply') ''
     Assert-True 'spawn service applies main hero armor and writes report' ($spawnText -match 'HeroArmorConfigurationService\.ApplyToHero' -and $spawnText -match 'BlacksmithGuild_DynastySpawn\.json') ''
     Assert-True 'spawn service exposes console command' ($spawnText -match 'CommandLineArgumentFunction\("spawn_dynasty_hero", "tbg"\)' -and $spawnText -match 'ConsoleSpawnCommand = "tbg\.spawn_dynasty_hero"') ''
+    Assert-True 'spawn service keeps the requested hero name and repairs a pending name' ($spawnText -match 'ResolveRequestedHeroName\(' -and $spawnText -match 'HeroNamingService\.ApplyToHero\(hero, requestedName' -and $spawnText -match 'OnCampaignMapReady\(\)' -and [string]$policy.spawnPolicy.keepsRequestedHeroName -eq 'true') ''
 
     $regCmd = Get-Content -LiteralPath (Join-Path $repoRoot 'src/BlacksmithGuild/DevTools/DevCommandRegistry.cs') -Raw
     $bus = Get-Content -LiteralPath (Join-Path $repoRoot 'src/BlacksmithGuild/DevTools/DevCommandBus.cs') -Raw

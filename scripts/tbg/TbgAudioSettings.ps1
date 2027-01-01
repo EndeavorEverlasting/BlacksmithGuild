@@ -433,42 +433,36 @@ function Test-TbgAudioEndpointKeyword {
 function Get-TbgAudioAutoPreference {
     param(
         [object[]]$Endpoints,
-        [bool]$AuxPlugged = $false,
+        [string]$PreferredOutput = 'headphones',
         [string]$HeadphonesKeyword = 'Yeti',
         [string]$BluetoothKeyword = 'SineAudio'
     )
+    $preferred = ([string]$PreferredOutput).Trim().ToLowerInvariant()
+    if ($preferred -notin @('headphones', 'bluetooth')) { $preferred = 'headphones' }
     $headphones = @($Endpoints | Where-Object { Test-TbgAudioEndpointKeyword -Endpoint $_ -Keyword $HeadphonesKeyword }) | Select-Object -First 1
     $bluetooth = @($Endpoints | Where-Object { Test-TbgAudioEndpointKeyword -Endpoint $_ -Keyword $BluetoothKeyword }) | Select-Object -First 1
-    $recommended = $null
+    $preferredDevice = if ($preferred -eq 'bluetooth') { $bluetooth } else { $headphones }
+    $fallbackDevice = if ($preferred -eq 'bluetooth') { $headphones } else { $bluetooth }
+    $recommended = if ($null -ne $preferredDevice) { $preferredDevice } else { $fallbackDevice }
+    $preferredName = if ($preferred -eq 'bluetooth') { 'Bluetooth speaker' } else { 'Yeti headphones' }
+    $fallbackName = if ($preferred -eq 'bluetooth') { 'Yeti headphones' } else { 'Bluetooth speaker' }
     $reason = ''
-    if ($AuxPlugged) {
-        if ($null -ne $headphones) {
-            $recommended = $headphones
-            $reason = "AUX is marked plugged into the Yeti; use the headphones ($($headphones.label))."
-        }
-        elseif ($null -ne $bluetooth) {
-            $recommended = $bluetooth
-            $reason = "AUX is marked plugged in, but the Yeti headphones are not an active output; use the Bluetooth speaker ($($bluetooth.label))."
+    if ($null -ne $preferredDevice) {
+        if ($preferred -eq 'bluetooth') {
+            $reason = "Default output is the Bluetooth speaker ($($bluetooth.label))."
         }
         else {
-            $reason = 'AUX is marked plugged in, but neither the Yeti headphones nor the Bluetooth speaker is active.'
+            $reason = "Default output is the headphones ($($headphones.label))."
         }
+    }
+    elseif ($null -ne $fallbackDevice) {
+        $reason = "$preferredName is not an active output; use the $fallbackName ($($fallbackDevice.label)) instead."
     }
     else {
-        if ($null -ne $bluetooth) {
-            $recommended = $bluetooth
-            $reason = "AUX is not marked plugged into the Yeti; use the Bluetooth speaker ($($bluetooth.label))."
-        }
-        elseif ($null -ne $headphones) {
-            $recommended = $headphones
-            $reason = "AUX is not marked plugged in and the Bluetooth speaker is not an active output; use the Yeti headphones ($($headphones.label)) instead."
-        }
-        else {
-            $reason = 'Neither the Yeti headphones nor the Bluetooth speaker is an active output.'
-        }
+        $reason = 'Neither the Yeti headphones nor the Bluetooth speaker is an active output.'
     }
     return [ordered]@{
-        auxPlugged        = [bool]$AuxPlugged
+        preferredOutput   = $preferred
         headphonesPresent = ($null -ne $headphones)
         bluetoothPresent  = ($null -ne $bluetooth)
         headphonesKeyword = $HeadphonesKeyword
@@ -481,18 +475,19 @@ function Get-TbgAudioAutoPreference {
     }
 }
 
-function Get-TbgAudioAuxPluggedSetting {
+function Get-TbgAudioPreferredOutputSetting {
     try {
         if (Get-Command Get-TbgHomePaths -ErrorAction SilentlyContinue) {
             $paths = Get-TbgHomePaths
             $settings = Read-TbgHomeJsonFile -Path $paths.settings
             if ($null -ne $settings) {
-                return (ConvertTo-TbgBool (Get-TbgObjectProperty $settings 'audioAuxPlugged' $false) $false)
+                $value = ([string](Get-TbgObjectProperty $settings 'audioPreferredOutput' 'headphones')).Trim().ToLowerInvariant()
+                if ($value -in @('headphones', 'bluetooth')) { return $value }
             }
         }
     }
     catch { }
-    return $false
+    return 'headphones'
 }
 
 function Get-TbgAudioGameDeviceHint {
@@ -530,7 +525,7 @@ function Set-TbgAudioGameSoundDevice {
     if (-not (Get-Command Send-TbgNativeConsoleBackend -ErrorAction SilentlyContinue)) {
         . (Join-Path $PSScriptRoot 'TbgNativeConsoleTransport.ps1')
     }
-    $backend = Send-TbgNativeConsoleBackend -Commands @($commandText) -Source 'TBG Home audio apply' -BannerlordRoot $BannerlordRoot -RepoRoot $RepoRoot -TimeoutSec 30 -ResultGraceSec 8
+    $backend = Send-TbgNativeConsoleBackend -Commands @($commandText) -Source 'TBG Home audio apply' -BannerlordRoot $BannerlordRoot -RepoRoot $RepoRoot -TimeoutSec 10 -ResultGraceSec 4
     $entry = @($backend.commands) | Select-Object -First 1
     $detail = if ($null -ne $entry -and -not [string]::IsNullOrWhiteSpace([string]$entry.output)) { [string]$entry.output } else { [string]$backend.detail }
     return [ordered]@{
@@ -547,11 +542,11 @@ function Set-TbgAudioGameSoundDevice {
 function Get-TbgAudioState {
     param(
         [switch]$NoActivity,
-        [Nullable[bool]]$AuxPlugged = $null
+        [string]$PreferredOutput = ''
     )
     $defaults = Get-TbgAudioDefaultIds
     $endpoints = @(Get-TbgAudioEndpoints)
-    if ($null -eq $AuxPlugged) { $AuxPlugged = Get-TbgAudioAuxPluggedSetting }
+    if ([string]::IsNullOrWhiteSpace($PreferredOutput)) { $PreferredOutput = Get-TbgAudioPreferredOutputSetting }
     $now = [DateTime]::UtcNow
     $activity = $null
     if (-not $NoActivity) { $activity = Get-TbgAudioActivityMap -Endpoints $endpoints }
@@ -681,7 +676,7 @@ function Get-TbgAudioState {
         aligned                  = ($null -ne $defaults.console -and $defaults.console -ieq $defaults.communications)
         playingNow               = @($playing | ForEach-Object { [string]$_.label })
         multiplePlaying          = ($playing.Count -gt 1)
-        autoPreference           = Get-TbgAudioAutoPreference -Endpoints $endpoints -AuxPlugged ([bool]$AuxPlugged)
+        autoPreference           = Get-TbgAudioAutoPreference -Endpoints $endpoints -PreferredOutput $PreferredOutput
         activityWindowMs         = if ($NoActivity) { 0 } else { 480 }
         gameAudio                = [ordered]@{
             running                   = [bool]$running

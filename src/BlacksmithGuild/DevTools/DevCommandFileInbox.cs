@@ -55,7 +55,9 @@ namespace BlacksmithGuild.DevTools
                 var nativeConsoleSurfaceAllowed = NativeConsoleTransportService.CanUseNativeConsoleSurface(out _);
                 var teleportMenuSurfaceAllowed = TeleportService.CanUseTeleportSurface(out _)
                     && NativeConsoleTransportService.HasPendingTeleportOnlyRequest();
-                if (!nativeConsoleSurfaceAllowed && !teleportMenuSurfaceAllowed && !reloadCloseRequested)
+                var soundDeviceSurfaceAllowed = NativeConsoleTransportService.CanUseSoundDeviceSurface(out _)
+                    && NativeConsoleTransportService.HasPendingSoundDeviceOnlyRequest();
+                if (!nativeConsoleSurfaceAllowed && !teleportMenuSurfaceAllowed && !soundDeviceSurfaceAllowed && !reloadCloseRequested)
                 {
                     if (GameSessionState.IsCampaignLoaded && !GameSessionState.IsMainHeroReady && !_loggedWaitingForHero)
                     {

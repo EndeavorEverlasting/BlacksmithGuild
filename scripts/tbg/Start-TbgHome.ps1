@@ -320,7 +320,7 @@ function Invoke-TbgAudioAutoSwitch {
     }
     $signature = "$desiredId|$defaultNeeds|$gameNeeds"
     $now = [DateTime]::UtcNow
-    if ($null -ne $script:TbgAudioAutoLast -and [string]$script:TbgAudioAutoLast.signature -eq $signature -and ($now - [DateTime]$script:TbgAudioAutoLast.atUtc).TotalSeconds -lt 20) {
+    if ($null -ne $script:TbgAudioAutoLast -and [string]$script:TbgAudioAutoLast.signature -eq $signature -and ($now - [DateTime]$script:TbgAudioAutoLast.atUtc).TotalSeconds -lt 3) {
         return [ordered]@{ ok = $true; enabled = $true; changed = $false; pendingRetry = $true; desiredDeviceId = $desiredId; desiredLabel = [string]$target.label; message = 'Auto switch retry cooldown is active.'; autoPreference = $pref }
     }
     $script:TbgAudioAutoLast = @{ signature = $signature; atUtc = $now }
@@ -579,10 +579,10 @@ try {
                     }
                     $result.gameSoundDevice = $gameSwitch
                     if (-not $dryRun -and $result.applied) {
-                        $auxPicked = $null
-                        if (Test-TbgAudioEndpointKeyword -Endpoint $result.device -Keyword 'Yeti') { $auxPicked = $true }
-                        elseif (Test-TbgAudioEndpointKeyword -Endpoint $result.device -Keyword 'SineAudio') { $auxPicked = $false }
-                        if ($null -ne $auxPicked) { $null = Save-TbgHomeSettings -Body @{ audioAuxPlugged = [bool]$auxPicked } }
+                        $preferredPicked = $null
+                        if (Test-TbgAudioEndpointKeyword -Endpoint $result.device -Keyword 'Yeti') { $preferredPicked = 'headphones' }
+                        elseif (Test-TbgAudioEndpointKeyword -Endpoint $result.device -Keyword 'SineAudio') { $preferredPicked = 'bluetooth' }
+                        if ($null -ne $preferredPicked) { $null = Save-TbgHomeSettings -Body @{ audioPreferredOutput = [string]$preferredPicked } }
                     }
                     if (-not $dryRun) { $result.audio = Get-TbgAudioState }
                     $check = Get-TbgHomeProperty $result.audio 'gameAudio' $null
