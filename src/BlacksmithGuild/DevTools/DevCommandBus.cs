@@ -604,6 +604,18 @@ namespace BlacksmithGuild.DevTools
                 return AssistiveLeaveTownTravelService.LastFailReason ?? "assistive leave-town travel failed";
             }
 
+            if (commandName == AutoCharacterBuild.HeroArmorConfigurationService.ApplyCommand
+                || commandName == AutoCharacterBuild.HeroArmorConfigurationService.AutoOnCommand
+                || commandName == AutoCharacterBuild.HeroArmorConfigurationService.AutoOffCommand)
+            {
+                return AutoCharacterBuild.HeroArmorConfigurationService.LastFailReason ?? "hero armor command failed";
+            }
+
+            if (commandName == DynastySpawnService.SpawnCommand)
+            {
+                return DynastySpawnService.LastFailReason ?? "dynasty spawn failed";
+            }
+
             return "command failed";
         }
 
@@ -627,6 +639,11 @@ namespace BlacksmithGuild.DevTools
                 || commandName == CharacterProgressionTestScenarios.AddEnduranceAttributeCommand
                 || commandName == CharacterProgressionTestScenarios.GrantProgressionPointsCommand
                 || commandName == AutoCharacterBuildService.ApplyAutoCharacterBuildCommand
+                || commandName == AutoCharacterBuild.HeroGeneralConfigurationService.ApplyCommand
+                || commandName == AutoCharacterBuild.HeroArmorConfigurationService.ApplyCommand
+                || commandName == AutoCharacterBuild.HeroArmorConfigurationService.AutoOnCommand
+                || commandName == AutoCharacterBuild.HeroArmorConfigurationService.AutoOffCommand
+                || commandName == DynastySpawnService.SpawnCommand
                 || commandName == DevSaveService.SaveDevStartSaveNowCommand
                 || commandName == AutoTravelService.AutoTravelToRecommendedCommand
                 || commandName == AutoTravelService.AutoTravelChoice1Command
@@ -667,6 +684,11 @@ namespace BlacksmithGuild.DevTools
                 || commandName == TroopLevelingService.LevelTroopNowCommand
                 || commandName == HeroNamingService.ApplyCommand
                 || commandName == AutoCharacterBuildService.ApplyAutoCharacterBuildCommand
+                || commandName == AutoCharacterBuild.HeroGeneralConfigurationService.ApplyCommand
+                || commandName == AutoCharacterBuild.HeroArmorConfigurationService.ApplyCommand
+                || commandName == AutoCharacterBuild.HeroArmorConfigurationService.AutoOnCommand
+                || commandName == AutoCharacterBuild.HeroArmorConfigurationService.AutoOffCommand
+                || commandName == DynastySpawnService.SpawnCommand
                 || commandName == DevSaveService.SaveDevStartSaveNowCommand
                 || commandName == SmithingSafeActionService.RunSmithingSafeActionNowCommand
                 || commandName == CompanionSmithingQueueService.SyncQueueCommand
@@ -800,6 +822,26 @@ namespace BlacksmithGuild.DevTools
                         : DevCommandResult.Failed;
                 case AutoCharacterBuildService.ApplyAutoCharacterBuildCommand:
                     return AutoCharacterBuildService.TryApplyFromCommand();
+                case AutoCharacterBuild.HeroGeneralConfigurationService.GenerateCommand:
+                    return AutoCharacterBuild.HeroGeneralConfigurationService.GenerateAll();
+                case AutoCharacterBuild.HeroGeneralConfigurationService.ApplyCommand:
+                    return AutoCharacterBuild.HeroGeneralConfigurationService.TryApplyFromCommand();
+                case AutoCharacterBuild.HeroArmorConfigurationService.ApplyCommand:
+                    return AutoCharacterBuild.HeroArmorConfigurationService.ApplyMainHeroArmor(source: commandName)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Failed;
+                case AutoCharacterBuild.HeroArmorConfigurationService.AutoOnCommand:
+                    return AutoCharacterBuild.HeroArmorConfigurationService.EnableAutoApply(source: commandName)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Failed;
+                case AutoCharacterBuild.HeroArmorConfigurationService.AutoOffCommand:
+                    return AutoCharacterBuild.HeroArmorConfigurationService.DisableAutoApply(source: commandName)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Failed;
+                case DynastySpawnService.SpawnCommand:
+                    return DynastySpawnService.TryRunInboxCommand(source: commandName, out _)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Failed;
                 case DevSaveService.SaveDevStartSaveNowCommand:
                     return DevSaveService.SaveDevStartNow(source: commandName)
                         ? DevCommandResult.Success

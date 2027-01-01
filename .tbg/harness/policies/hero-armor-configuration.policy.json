@@ -1,0 +1,98 @@
+{
+  "schema": "tbg.hero-armor-configuration.v1",
+  "policyVersion": 1,
+  "status": "codified",
+  "generatedUtc": "2027-01-01T00:00:00Z",
+  "purpose": "Armor and equipment configuration for heroes, wanderers, companions, suitors and clan children. Copies the main hero's battle and civilian loadout to other clan members, with a skill gate for weapons so lower-level heroes keep their own weapons when they cannot use the main hero's.",
+  "source": {
+    "game": "Mount & Blade II Bannerlord",
+    "precedent": "Main hero BattleEquipment and CivilianEquipment",
+    "armorSource": "main-hero",
+    "equipmentApi": "Equipment.GetEquipmentFromSlot / AddEquipmentToSlotWithoutAgent / IsItemFitsToSlot",
+    "skillGateApi": "ItemObject.RelevantSkill and ItemObject.Difficulty against Hero.GetSkillValue"
+  },
+  "slots": [
+    { "slot": "Weapon0", "index": 0, "group": "weapon", "skillGated": true },
+    { "slot": "Weapon1", "index": 1, "group": "weapon", "skillGated": true },
+    { "slot": "Weapon2", "index": 2, "group": "weapon", "skillGated": true },
+    { "slot": "Weapon3", "index": 3, "group": "weapon", "skillGated": true },
+    { "slot": "Head", "index": 5, "group": "armor", "skillGated": false },
+    { "slot": "Body", "index": 6, "group": "armor", "skillGated": false },
+    { "slot": "Leg", "index": 7, "group": "armor", "skillGated": false },
+    { "slot": "Gloves", "index": 8, "group": "armor", "skillGated": false },
+    { "slot": "Cape", "index": 9, "group": "armor", "skillGated": false },
+    { "slot": "Horse", "index": 10, "group": "mount", "skillGated": false },
+    { "slot": "HorseHarness", "index": 11, "group": "mount", "skillGated": false }
+  ],
+  "kinds": [
+    {
+      "kind": "Hero",
+      "runtimeType": "HeroArmorConfiguration",
+      "source": "main-hero",
+      "description": "General hero or clan hero. Copies the main hero battle and civilian loadout."
+    },
+    {
+      "kind": "Wanderer",
+      "runtimeType": "WandererArmorConfiguration",
+      "source": "main-hero",
+      "description": "Tavern wanderer before recruitment. Uses the same loadout rule when equipped."
+    },
+    {
+      "kind": "Companion",
+      "runtimeType": "CompanionArmorConfiguration",
+      "source": "main-hero",
+      "description": "Recruited companion in the player clan or party. Copies the main hero loadout."
+    },
+    {
+      "kind": "Suitor",
+      "runtimeType": "SuitorArmorConfiguration",
+      "source": "main-hero",
+      "description": "Marriage candidate outside the clan. Uses the same loadout rule when invited."
+    },
+    {
+      "kind": "Child",
+      "runtimeType": "ChildArmorConfiguration",
+      "source": "main-hero",
+      "description": "Child in the player clan. Copies the main hero armor and feasible weapons."
+    }
+  ],
+  "copyPolicy": {
+    "copyBattleEquipment": true,
+    "copyCivilianEquipment": true,
+    "skipMainHero": true,
+    "armorAlwaysCopied": true,
+    "mountAlwaysCopied": true,
+    "weaponsSkillGated": true,
+    "weaponGateRule": "copy the main hero weapon only when the target skill value is at or above the item difficulty",
+    "unusedSlotCleared": true,
+    "includeChildren": true,
+    "includeCompanions": true,
+    "includeDead": false
+  },
+  "autoApply": {
+    "stateFile": "BlacksmithGuild_HeroArmorAutoApply.json",
+    "enabledByDefault": false,
+    "hook": "CampaignEvents.DailyTickEvent",
+    "scope": "new alive heroes in the player clan and companions list",
+    "processedTracking": "hero string ids stored in the state file"
+  },
+  "spawnPolicy": {
+    "ageMin": 6,
+    "ageMax": 60,
+    "defaultAge": 20,
+    "partyMinimumAge": 16,
+    "templateSource": "HeroGeneralConfigurationRegistry archetype template ids (spc_wanderer_*)",
+    "joinsPlayerClan": true,
+    "joinsMainPartyWhenAdult": true,
+    "appliesMainHeroArmor": true
+  },
+  "commands": {
+    "apply": "ApplyHeroArmorToParty",
+    "autoOn": "AutoApplyHeroArmorOn",
+    "autoOff": "AutoApplyHeroArmorOff",
+    "spawn": "SpawnDynastyHero",
+    "consoleApply": "tbg.apply_my_armor",
+    "consoleAuto": "tbg.auto_armor",
+    "consoleSpawn": "tbg.spawn_dynasty_hero"
+  }
+}
