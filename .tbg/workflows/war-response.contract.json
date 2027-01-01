@@ -9,12 +9,13 @@
       },
       "detection": {
         "siege": "Settlement.IsFortification && owned && (IsUnderSiege || SiegeEvent != null)",
-        "raid": "Campaign.Current.MapEventManager.MapEvents where IsRaid && MapEventSettlement.IsVillage && owned",
+        "raid": "Campaign.Current.MapEventManager.MapEvents where IsRaid && !IsFinalized && State != WaitingRemoval && MapEventSettlement.IsVillage && owned",
+        "staleRaidRule": "ended or finalized raid map events (IsFinalized or MapEventState.WaitingRemoval) are never threats; the target is also revalidated while a settlement menu is open",
         "owned": "OwnerClan == Hero.MainHero.Clan or OwnerClan.Kingdom == Hero.MainHero.Clan.Kingdom",
         "priority": ["siege", "raid"]
       },
       "actions": {
-        "travel": "TeleportService.TryTeleportTo with AutoTravelService.TryStartTravelToSettlement gate entry/fallback, 30 s timeout",
+        "travel": "TeleportService.TryTeleportTo with AutoTravelService.TryStartTravelToSettlement gate entry/fallback, 30 s timeout; after a timeout the same settlement is suppressed for a 60 s cooldown",
         "ownedSiegeMenuOption": "TownTargetGuard.TryChooseDefenderSide (join_siege_event defender option)",
         "raidMenuOption": "BattleStartService.TryStartEncounterAttack (encounter attack option)",
         "otherSiegeArrivalMenu": "TownTargetGuard.TryDismissSiegeArrivalMenu (native leave option)"

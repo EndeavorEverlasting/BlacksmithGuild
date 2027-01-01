@@ -9,7 +9,10 @@ no model, no script loop). Both have one in-game toggle and a report file in the
 to the player faction every tick (1 s real time):
 - **Siege**: an owned town or castle with `Settlement.IsUnderSiege` or `SiegeEvent` set
   (`TownTargetGuard.IsBesieged`). Owned = player clan, or a clan of the player kingdom.
-- **Village raid**: a `MapEvent` with `IsRaid` whose `MapEventSettlement` is an owned village.
+- **Village raid**: a live `MapEvent` with `IsRaid`, not `IsFinalized`, and `State != MapEventState.WaitingRemoval`
+  (`WarResponseService.IsLiveRaid`), whose `MapEventSettlement` is an owned village. Ended raid events
+  stay in `MapEventManager.MapEvents` for a while and must never be treated as threats; this stale
+  event was the cause of the Bog Beth travel loop.
 
 When the operator is not playing (3000 ms idle gate while Bannerlord is in the foreground;
 other-app activity never blocks), the service:
@@ -20,6 +23,10 @@ other-app activity never blocks), the service:
      `TownTargetGuard.TryChooseDefenderSide`);
    - village raid -> the encounter attack option (`BattleStartService.TryStartEncounterAttack`);
    - any other `join_siege_event` (not an owned siege) -> native leave option.
+4. revalidates the current target while any settlement menu is open; if the threat ended, it
+   drops the target without touching the operator's menu.
+5. after a 30 s travel timeout, suppresses that same settlement for a 60 s cooldown so an
+   unreachable threat cannot redraw the party to the same place every tick.
 
 The operator's own menus are never touched. The life cycle is on by default and can be
 turned on or off in game with the native console: `tbg.war_response on | off | toggle | status`.
@@ -73,5 +80,6 @@ the life cycle runs in place without save/close/relaunch.
 ## 4. Contract and validator
 
 - Contract: `.tbg/workflows/war-response.contract.json`
-- Validator: `scripts/tbg/Test-TbgWarResponse.ps1`
+- Validator: `scripts/tbg/Test-TbgWarResponse.ps1` (includes stale-raid, menu-revalidation and
+  timeout-cooldown regression checks)
 - Strangler rows: `docs/conventions/strangler-decision-taxonomy.md`
