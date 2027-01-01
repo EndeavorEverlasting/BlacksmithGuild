@@ -348,7 +348,7 @@ if ($contract) {
     if ([string]$contract.orderRules.loopCompletion -match 'TryRunLoopOrderCompletion' -and @($contract.orderRules.sourceAnchors) -contains 'TryStartOrderTravel') { Add-Pass 'contract defines loop order completion' } else { Add-Failure 'contract defines loop order completion' }
     if ($contract.tradingRules -and $contract.tradingRules.profitOnly -eq $true -and [string]$contract.tradingRules.redBand -match 'HighProfit' -and [string]$contract.tradingRules.townFunds -match 'face value') { Add-Pass 'contract defines native red-price profit-only trading rules' } else { Add-Failure 'contract defines native red-price profit-only trading rules' }
     if ($contract.namedWeaponPriceLadderRules -and [int]$contract.namedWeaponPriceLadderRules.step -eq 10000 -and @($contract.namedWeaponPriceLadderRules.targets) -contains 5000 -and @($contract.namedWeaponPriceLadderRules.targets) -contains 10000 -and @($contract.namedWeaponPriceLadderRules.targets) -contains 20000 -and [string]$contract.namedWeaponPriceLadderRules.rule -match 'native sell quote fitting town gold') { Add-Pass 'contract defines named weapon price ladder' } else { Add-Failure 'contract defines named weapon price ladder' }
-    if ($contract.weaponValuationRules -and [string]$contract.weaponValuationRules.settlementQuoteApi -match 'GetItemPrice' -and $contract.weaponValuationRules.advisorUsesSettlementSellPrice -eq $true -and $contract.weaponValuationRules.ladderTitleShowsBaseAndSellPrice -eq $true -and @($contract.weaponValuationRules.sourceAnchors) -contains 'ReadSettlementSellPrice') { Add-Pass 'contract defines weapon valuation and settlement sale price rules' } else { Add-Failure 'contract defines weapon valuation and settlement sale price rules' }
+    if ($contract.weaponValuationRules -and [string]$contract.weaponValuationRules.settlementQuoteApi -match 'GetItemPrice' -and $contract.weaponValuationRules.advisorUsesSettlementSellPrice -eq $true -and $contract.weaponValuationRules.ladderTitleShowsBaseAndSellPrice -eq $true -and @($contract.weaponValuationRules.sourceAnchors) -contains 'ReadSettlementSellPrice' -and $contract.weaponValuationRules.comparisonShowsNativeWorthAndTownQuote -eq $true -and [string]$contract.weaponValuationRules.comparisonCommand -eq 'tbg.weapon_sell' -and [string]$contract.weaponValuationRules.comparisonReportFile -eq 'BlacksmithGuild_WeaponSellComparison.json') { Add-Pass 'contract defines weapon valuation and settlement sale price rules' } else { Add-Failure 'contract defines weapon valuation and settlement sale price rules' }
 }
 
 # Trading lifecycle in the town traversal loop: native red price only, profit-only, town funds at face value.
@@ -399,6 +399,19 @@ Require-Match 'forge advisor uses settlement sell price for net profit' $advisor
 Require-Match 'ladder title shows settlement sell quote' $ladder 'Sells '
 Require-Match 'ladder service records crafted settlement sell price' $ladderService 'lastCraftedSellPrice'
 Require-Match 'town trade gates ladder on actual sell quote' $townTrade 'sellPrice > townGold'
+$comparison = Get-Text 'src/BlacksmithGuild/Forge/WeaponSellComparisonService.cs'
+Require-Match 'comparison service exposes native console command' $comparison 'CommandLineArgumentFunction\("weapon_sell", "tbg"\)'
+Require-Match 'comparison service reads every town quote' $comparison 'Town\.AllTowns'
+Require-Match 'comparison service uses native settlement sell quote' $comparison 'ReadSettlementSellPrice'
+Require-Match 'comparison service uses native worth' $comparison 'ReadNativeValue'
+Require-Match 'comparison service records town gold and affordability' $comparison 'CanAfford'
+Require-Match 'comparison service reports distance and hostile state' $comparison 'Distance'
+Require-Match 'comparison service writes report file' $comparison 'BlacksmithGuild_WeaponSellComparison\.json'
+Require-Match 'native console transport routes weapon comparison' (Get-Text 'src/BlacksmithGuild/DevTools/NativeConsoleTransportService.cs') 'WeaponSellComparisonService\.TryRunConsoleCommand'
+Require-Match 'entry script maps weapon-sell action' $entry "'weapon-sell' \{ Invoke-SmithingWeaponSell \}"
+Require-Match 'entry script sends tbg.weapon_sell' $entry 'tbg\.weapon_sell'
+Require-Match 'valuation doc describes comparison command' $valuationDoc 'tbg\.weapon_sell'
+Require-Match 'valuation doc describes comparison report' $valuationDoc 'BlacksmithGuild_WeaponSellComparison\.json'
 if ($townTrade -notmatch 'ladderTarget > townGold') { Add-Pass 'town trade never gates ladder on nominal base target' } else { Add-Failure 'town trade never gates ladder on nominal base target' }
 Require-Match 'valuation doc states native value formula' $valuationDoc '2\.75\^clamp\(tierf'
 Require-Match 'valuation doc states settlement sell formula' $valuationDoc 'floor\(Value \* BasePriceFactor / \(1 \+ TradePenalty\)\)'

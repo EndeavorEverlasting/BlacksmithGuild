@@ -293,6 +293,11 @@ namespace BlacksmithGuild.DevTools
                 return BlacksmithGuild.DevTools.AutoCharacterBuild.HeroArmorConfigurationService.TryRunConsoleCommand(name, arguments, "console." + name, out detail);
             }
 
+            if (BlacksmithGuild.Forge.WeaponSellComparisonService.IsConsoleCommand(name))
+            {
+                return BlacksmithGuild.Forge.WeaponSellComparisonService.TryRunConsoleCommand(name, arguments, "console." + name, out detail);
+            }
+
             if (ClanProtectionService.IsConsoleCommand(name))
             {
                 return ClanProtectionService.TryRunConsoleCommand(name, arguments, "console." + name, out detail);

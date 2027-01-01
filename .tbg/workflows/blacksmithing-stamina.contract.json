@@ -34,7 +34,8 @@
       "complete-order": "CompleteDaggerOrderNow",
       "research": "ResearchDaggerPartsNow",
       "unlock-parts": "ResearchDaggerPartsNow",
-      "doctrine": "read .tbg/workflows/blacksmithing-design-doctrine.contract.json (Smithing.cmd doctrine)"
+      "weapon-sell": "read-only comparison of a crafted weapon native Worth and town sale quotes (tbg.weapon_sell [item]); writes BlacksmithGuild_WeaponSellComparison.json",
+    "doctrine": "read .tbg/workflows/blacksmithing-design-doctrine.contract.json (Smithing.cmd doctrine)"
     },
     "rule": "All agents, harnesses and lifecycles call Smithing.cmd for blacksmithing and blacksmith stamina management. Direct RunBlacksmithingNow, PlanBlacksmithingNow, RunBlacksmithingLoopNow, AbortBlacksmithingLoopNow or MeasureStaminaRegenNow calls outside Smithing.cmd are an error. The gate holds with HOLD_SMITHING_ENTRYPOINT_REQUIRED when the entry point is not Smithing.cmd and HOLD_OPERATOR_NOT_IDLE when the operator is not idle for 3000 ms.",
     "enforcedBy": [
@@ -426,8 +427,13 @@
     "settlementQuoteApi": "Town.GetItemPrice",
     "advisorUsesSettlementSellPrice": true,
     "ladderTitleShowsBaseAndSellPrice": true,
+    "comparisonCommand": "tbg.weapon_sell",
+    "comparisonWrapperAction": "Smithing.cmd weapon-sell [item]",
+    "comparisonReportFile": "BlacksmithGuild_WeaponSellComparison.json",
+    "comparisonShowsNativeWorthAndTownQuote": true,
     "documentation": "docs/conventions/weapon-valuation-and-settlement-prices.md",
     "source": "src/BlacksmithGuild/Forge/WeaponValuationService.cs",
+    "comparisonSource": "src/BlacksmithGuild/Forge/WeaponSellComparisonService.cs",
     "sourceAnchors": [
       "WeaponValuationService",
       "ReadNativeValue",

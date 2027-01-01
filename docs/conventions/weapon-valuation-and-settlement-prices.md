@@ -80,3 +80,18 @@ The tree of effects means the final ratio `sellPrice / Value` is usually well be
 - Named ladder weapons target native base value (the stable design point). The title now shows both: `Guild Edge 50K | Worth 44828 | Sells 20284 at Marunath | Provenance: Mod`. The report also stores `lastCraftedValue`, `lastCraftedSellPrice`, `lastCraftedSettlement` and per-item sell quotes.
 - `TownTradeService` gates ladder sales on the real town quote (`sellPrice <= Town.Gold`), not on the nominal base target. A nominal 50K weapon can sell in a town with 25K gold when the native quote is 20K.
 - The `Rule` string in `WeaponValuationService` is the source anchor for `tbg/Test-TbgBlacksmithingStamina.ps1` and the lifecycle contract.
+
+## 4. Compare one weapon across towns
+
+Use the read-only native console command `tbg.weapon_sell [item]` or the wrapper `Smithing.cmd weapon-sell [item]`. With no item argument it selects the highest-Worth crafted weapon in the main party inventory. The argument matches an item title, item id or Worth value (for example `tbg.weapon_sell 100K`).
+
+For every town the command records:
+
+- native Worth (`ItemObject.Value`) and `tierf`;
+- the native settlement sale quote (`Town.GetItemPrice(item, party, isSelling: true)`);
+- the quote-to-Worth ratio;
+- town gold and whether the town can pay the quote;
+- distance from the main party and hostile state;
+- current-town marker when the party is in that town.
+
+It writes `BlacksmithGuild_WeaponSellComparison.json` in the game root, with the weapon block, `bestAffordableTown`, `bestQuoteTown` and the full ranked `towns` list. The console output shows the top 15 towns. The command changes no game state and sends no game input.
