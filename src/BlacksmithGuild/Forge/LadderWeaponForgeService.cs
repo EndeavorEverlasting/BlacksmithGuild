@@ -225,6 +225,13 @@ namespace BlacksmithGuild.Forge
                 LastFailReason = null;
                 WriteReport(provenance, target, detail, hero, crafted);
                 DebugLogger.Test("[TBG LADDER] " + detail, showInGame: false);
+                GranularActivityService.Notify(
+                    "Named Ladder",
+                    "forged",
+                    "Forged " + NamedWeaponPriceLadder.WeaponName(target) + " (worth " + SafeValue(crafted)
+                        + ") by " + SafeHeroName(hero) + ".",
+                    "newborn",
+                    "success");
                 return true;
             }
             catch (Exception ex)

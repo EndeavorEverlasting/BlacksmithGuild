@@ -212,13 +212,18 @@ namespace BlacksmithGuild.Smithing
                 var runDetail = $"executed={executed.Count} status={status} rest={plan.ShouldRest} planned={plan.Steps.Count}"
                     + (string.IsNullOrWhiteSpace(detail) ? string.Empty : " detail=" + detail);
                 GranularActivityService.ForgeStep("run_done", runDetail, result: status);
-                if (executed.Count > 0 || !string.Equals(status, "Ok", StringComparison.Ordinal))
+                var forgedCount = executed.Count(r =>
+                    string.Equals(r.Result, "Executed", StringComparison.Ordinal)
+                    && string.Equals(r.Tab, "Forge", StringComparison.Ordinal));
+                if (forgedCount > 0 || !string.Equals(status, "Ok", StringComparison.Ordinal))
                 {
                     GranularActivityService.Notify(
                         "Blacksmithing",
-                        "run_done",
-                        "Forge run " + status + ": executed " + executed.Count + " action(s)"
-                            + (plan.ShouldRest ? ", rest is required" : string.Empty) + ".",
+                        forgedCount > 0 ? "forged" : "run_failed",
+                        forgedCount > 0
+                            ? "Forged " + forgedCount + " item(s) this run."
+                            : "Forge run " + status + ": executed " + executed.Count + " action(s)"
+                                + (plan.ShouldRest ? ", rest is required" : string.Empty) + ".",
                         "newborn",
                         status == "Ok" ? "success" : "warn");
                 }
