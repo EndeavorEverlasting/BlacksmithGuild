@@ -96,6 +96,10 @@ When the operator or an agent drives the smithy screen directly:
 
 Every live UI action still passes `Invoke-InteropGate.cmd` and the rules in [`live-game-computer-use.md`](live-game-computer-use.md).
 
+## 5.1 High-value reconciliation and codified specifications
+
+Every template, piece combination and Size slider is also sampled by the read-only high-value reconciliation lifecycle: `Smithing.cmd specs [maxEvaluations] [topCount]` (native console `tbg.high_value_specs`). It ranks specifications by native Worth (`ItemObject.Value`) and reconciles settlement quotes, material cost, design difficulty and value ratios. The most expensive observed and sampled specifications are codified in `.tbg/workflows/blacksmithing-high-value-specifications.catalog.json` (`HighValueSpecificationSeedCatalog.cs`) and reused by `CraftingOrderService.FindBestDesign` and `LadderWeaponForgeService.FindClosestDesign`. Full rules: [`blacksmithing-high-value-specifications.md`](blacksmithing-high-value-specifications.md); contract: `.tbg/workflows/blacksmithing-high-value-specifications.contract.json`.
+
 ## 6. Single entry point
 
 | Action | Command | Result |

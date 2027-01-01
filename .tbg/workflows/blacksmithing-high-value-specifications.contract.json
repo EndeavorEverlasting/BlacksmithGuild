@@ -1,0 +1,110 @@
+{
+  "id": "blacksmithing-high-value-specifications",
+  "schema": "tbg.blacksmithing-high-value-specifications.contract.v1",
+  "schemaVersion": "TbgWorkflowContract.v1",
+  "status": "implementation_active",
+  "contextBanner": "[TBG | blacksmithing-high-value-specifications | lane: blacksmithing | all lifecycles]",
+  "lane": "blacksmithing",
+  "authority": "docs/conventions/blacksmithing-high-value-specifications.md",
+  "validator": "scripts/tbg/Test-TbgHighValueSpecifications.ps1",
+  "purpose": "Reconcile every weapon template, piece combination and Size slider with native preview items to find the most expensive blacksmithing specifications, codify the winners, and reuse them in future order and named-ladder design iterations.",
+  "singleEntryPoint": {
+    "command": "Smithing.cmd",
+    "script": "scripts/tbg/Invoke-TbgSmithing.ps1",
+    "action": "specs",
+    "aliases": ["high-value-specs", "specifications"],
+    "nativeConsole": "tbg.high_value_specs [maxEvaluations] [topCount]",
+    "readOnly": true,
+    "gateLifecycle": "blacksmithing-stamina",
+    "gatePrimitive": "READ_ONLY",
+    "reportFile": "BlacksmithGuild_HighValueSpecifications.json",
+    "repoCatalogFile": ".tbg/workflows/blacksmithing-high-value-specifications.catalog.json",
+    "rule": "All agents, harnesses and lifecycles use Smithing.cmd specs (or the native console tbg.high_value_specs) for high-value specification reconciliation. The scan is read-only: it builds transient preview items and writes only the catalog report."
+  },
+  "samplingRules": {
+    "templates": "Every CraftingTemplate.All entry with BuildOrders is sampled; all valid non-hidden pieces per build-order slot are considered for the full ceiling, and the unlocked piece pool is sampled separately for the currently craftable best.",
+    "pieces": "Coordinate ascent over pieces plus top-4 Cartesian enumeration and deterministic coverage of the full piece pools; previous catalog winners and embedded observed seeds are evaluated first.",
+    "sliders": "Every slot is sampled from scale 60 to 140 in steps of 5 for two passes (coordinate ascent) on the top combinations, followed by deterministic random slider samples with remaining budget.",
+    "scaleMin": 60,
+    "scaleMax": 140,
+    "scaleStep": 5,
+    "scalePasses": 2,
+    "defaultMaxEvaluations": 30000,
+    "maxEvaluationsLimit": 500000,
+    "defaultTopCount": 20,
+    "maxTopCount": 100,
+    "deterministic": true,
+    "rankBy": "native ItemObject.Value (Worth), then observed value"
+  },
+  "formulaReconciliation": {
+    "rule": "Native Worth = ItemObject.Value from DefaultItemValueModel; settlement quote = Town.GetItemPrice(isSelling: true) or the native baseline quote; material cost = SmithingModel.GetSmithingCostsForWeaponDesign priced at crafting-material ItemObject.Value; difficulty = SmithingModel.CalculateWeaponDesignDifficulty. The sampler records all formulas side by side and compares each sampled best against the observed seed value.",
+    "nativeValue": "ItemObject.Value via WeaponValuationService.ReadNativeValue",
+    "settlementQuote": "Town.GetItemPrice(item, party, isSelling: true) or WeaponValuationService.ReadBaselineSellPrice",
+    "materialCost": "SmithingModel.GetSmithingCostsForWeaponDesign + crafting-material ItemObject.Value",
+    "difficulty": "SmithingModel.CalculateWeaponDesignDifficulty",
+    "ratios": ["valuePerMaterial", "valuePerDifficulty", "sellRatio"],
+    "sampleSource": "Crafting.GenerateItem on transient preview items; no craft, smelt, buy, travel, time change or input is performed"
+  },
+  "reuseRules": {
+    "seedCatalog": "src/BlacksmithGuild/Forge/HighValueSpecificationSeedCatalog.cs",
+    "runtimeCatalog": "BlacksmithGuild_HighValueSpecifications.json",
+    "repoCatalog": ".tbg/workflows/blacksmithing-high-value-specifications.catalog.json",
+    "repeatedRunsSeedFromPriorCatalog": true,
+    "usedBy": [
+      "CraftingOrderService.FindBestDesign",
+      "LadderWeaponForgeService.FindClosestDesign"
+    ],
+    "rule": "The most expensive specifications are codified in the embedded observed seed catalog and merged into the runtime catalog. Every future scan loads prior winners as seeds, and order crafting and the named ladder evaluate codified specs before their own bounded search."
+  },
+  "observedBaseline": {
+    "sourceLedger": "BlacksmithGuild_BlacksmithItemAuthorshipLog.jsonl",
+    "seedCount": 11,
+    "bestValue": 86059,
+    "bestTemplate": "TwoHandedSword",
+    "bestSpec": "Green Leather Grip+Cusped Southern Guard+Thamaskene Steel Kaskara Blade+Fian's Pommel",
+    "bestSize": "100/100/100/100",
+    "topObserved": [
+      { "templateId": "TwoHandedSword", "value": 86059 },
+      { "templateId": "Pike", "value": 68202 },
+      { "templateId": "TwoHandedAxe", "value": 43358 },
+      { "templateId": "TwoHandedMace", "value": 26080 },
+      { "templateId": "OneHandedSword", "value": 23939 },
+      { "templateId": "Mace", "value": 12059 },
+      { "templateId": "OneHandedAxe", "value": 9830 },
+      { "templateId": "Dagger", "value": 9184 },
+      { "templateId": "Javelin", "value": 3967 },
+      { "templateId": "ThrowingKnife", "value": 2693 },
+      { "templateId": "ThrowingAxe", "value": 2509 }
+    ]
+  },
+  "sourceAnchors": [
+    "HighValueSpecificationService",
+    "Reconcile",
+    "BuildSeedCandidates",
+    "HighValueSpecificationSeedCatalog",
+    "DefaultMaxEvaluations = 30000",
+    "MinScalePercent = 60",
+    "MaxScalePercent = 140",
+    "ScaleStep = 5",
+    "ScalePasses = 2",
+    "Crafting.GenerateItem",
+    "GetItemPrice",
+    "ReadBaselineSellPrice",
+    "GetSmithingCostsForWeaponDesign",
+    "CalculateWeaponDesignDifficulty",
+    "BuildConsoleText",
+    "CommandLineArgumentFunction(\"high_value_specs\", \"tbg\")",
+    "BlacksmithGuild_HighValueSpecifications.json"
+  ],
+  "documentation": "docs/conventions/blacksmithing-high-value-specifications.md",
+  "proofBoundary": "The catalog baseline is taken from observed live authorship ledger items. The validator proves contract, catalog schema, source wiring, read-only boundaries and reuse hooks; a full high-volume live scan still needs a live game run through Smithing.cmd specs.",
+  "validationCommands": [
+    "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgHighValueSpecifications.ps1",
+    "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/tbg/Test-TbgBlacksmithingStamina.ps1",
+    "Smithing.cmd specs"
+  ],
+  "exitCodes": {
+    "0": "all checks pass",
+    "1": "at least one check failed"
+  }
+}

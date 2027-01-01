@@ -323,6 +323,12 @@ Assert-Contains -Path 'docs/conventions/tbg-computer-use-adapters.md' -Pattern '
 Assert-Contains -Path 'docs/conventions/tbg-computer-use-adapters.md' -Pattern 'window-state'
 Assert-Contains -Path 'docs/conventions/tbg-computer-use-adapters.md' -Pattern 'run-steps'
 Assert-Contains -Path 'docs/clickable-command-surface.md' -Pattern 'ComputerUse-Tbg.cmd'
+Assert-Contains -Path 'docs/clickable-command-surface.md' -Pattern 'Smithing.cmd specs'
+Assert-Contains -Path 'docs/player-command-guide.md' -Pattern 'tbg.high_value_specs'
+Assert-Contains -Path 'scripts/tbg/Invoke-TbgSmithing.ps1' -Pattern 'Invoke-SmithingHighValueSpecs'
+Assert-Contains -Path 'scripts/tbg/Invoke-TbgSmithing.ps1' -Pattern 'blacksmithing-high-value-specifications.catalog.json'
+Assert-Contains -Path 'src/BlacksmithGuild/Forge/HighValueSpecificationService.cs' -Pattern 'tbg.high_value_specs'
+Assert-Contains -Path 'src/BlacksmithGuild/Forge/HighValueSpecificationService.cs' -Pattern 'BuildSeedCandidates'
 
 # Teleport cursor contract: any party under the cursor wins over its settlement, then a
 # settlement, then a terrain point accepted by the same native navigation check the

@@ -36,6 +36,7 @@ function Write-Usage {
         '  Smithing.cmd research  Craft daggers from the best unlocked parts and smelt them to unlock locked dagger parts (ResearchDaggerPartsNow)',
         '  Smithing.cmd ladder    Forge the next named weapon price ladder target (ForgeNamedLadderNow): 3k, 5k, 10k, 20k, 30k, +10k',
         '  Smithing.cmd weapon-sell [item]  Compare a crafted weapon native Worth and town sale quotes (read-only, tbg.weapon_sell)',
+        '  Smithing.cmd specs [maxEvaluations] [topCount]  Sample every weapon template, piece combination and Size slider for the most expensive specifications (read-only, tbg.high_value_specs; writes BlacksmithGuild_HighValueSpecifications.json and updates the repo catalog)',
         '  Smithing.cmd circuit   Buy needed village/town trade circuit goods here (RunKingdomTradeCircuitNow)',
         '  Smithing.cmd caravans  Dispatch player caravans from owned safe towns deep in the kingdom (DispatchKingdomCaravansNow)',
         '  Smithing.cmd doctrine  Read the blacksmithing design and naming doctrine (sliders, part choice, pre-Done semantic naming)',
@@ -310,6 +311,38 @@ function Invoke-SmithingWeaponSell {
     }
 }
 
+function Invoke-SmithingHighValueSpecs {
+    $null = Invoke-InteropGateForSmithing -Primitive 'READ_ONLY'
+    . (Join-Path $PSScriptRoot '..\bannerlord-paths.ps1')
+    . (Join-Path $PSScriptRoot 'TbgNativeConsoleTransport.ps1')
+    $root = Get-BannerlordRootFromRepo -RepoRoot $RepoRoot
+    $command = 'tbg.high_value_specs'
+    if (-not [string]::IsNullOrWhiteSpace($Value)) { $command += ' ' + $Value.Trim() }
+    $scanTimeout = [Math]::Max($TimeoutSec, 180)
+    try {
+        $result = Send-TbgNativeConsoleBackend -Commands @($command) -Source 'Smithing.cmd specs' -BannerlordRoot $root -RepoRoot $RepoRoot -TimeoutSec $scanTimeout -ResultGraceSec 20
+        $printed = $false
+        foreach ($entry in @($result.commands)) {
+            if ($null -ne $entry -and -not [string]::IsNullOrWhiteSpace([string]$entry.output)) {
+                Write-Output ([string]$entry.output)
+                $printed = $true
+            }
+        }
+        if (-not $printed) { Write-Output ([string]$result.detail) }
+        $reportPath = Join-Path $root 'BlacksmithGuild_HighValueSpecifications.json'
+        $repoCatalog = Join-Path $RepoRoot '.tbg/workflows/blacksmithing-high-value-specifications.catalog.json'
+        if (Test-Path -LiteralPath $reportPath -PathType Leaf) {
+            Copy-Item -LiteralPath $reportPath -Destination $repoCatalog -Force
+            Write-Output "Codified catalog updated: $repoCatalog"
+        }
+        exit 0
+    }
+    catch {
+        [Console]::Error.WriteLine("Smithing.cmd: specs failed: $($_.Exception.Message)")
+        exit 1
+    }
+}
+
 function Show-SmithingDoctrine {
     $contractPath = Join-Path $RepoRoot '.tbg/workflows/blacksmithing-design-doctrine.contract.json'
     if (-not (Test-Path -LiteralPath $contractPath -PathType Leaf)) {
@@ -395,6 +428,9 @@ switch ($key) {
     'ladder' { Send-SmithingCommand -CommandName 'ForgeNamedLadderNow' -Primitive 'BLACKSMITHING_LOOP' }
     'weapon-sell' { Invoke-SmithingWeaponSell }
     'weaponsell' { Invoke-SmithingWeaponSell }
+    'specs' { Invoke-SmithingHighValueSpecs }
+    'high-value-specs' { Invoke-SmithingHighValueSpecs }
+    'specifications' { Invoke-SmithingHighValueSpecs }
     'circuit' { Send-SmithingCommand -CommandName 'RunKingdomTradeCircuitNow' -Primitive 'BLACKSMITHING_LOOP' }
     'caravans' { Send-SmithingCommand -CommandName 'DispatchKingdomCaravansNow' -Primitive 'BLACKSMITHING_LOOP' }
     'doctrine' { Show-SmithingDoctrine }

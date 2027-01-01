@@ -435,6 +435,47 @@ namespace BlacksmithGuild.Forge
                     continue;
                 }
 
+                // High-value reconciliation reuse: codified most-expensive specifications
+                // seed the ladder search before the bounded local combinations.
+                var seedCandidates = HighValueSpecificationService.BuildSeedCandidates(
+                    template,
+                    behavior,
+                    requireOpened: true,
+                    maxCandidates: 3);
+                foreach (var seed in seedCandidates)
+                {
+                    if (evals >= MaxPreviewEvals || seed?.Elements == null)
+                    {
+                        break;
+                    }
+
+                    evals++;
+                    var seedPreview = PreviewValue(template, culture, seed.Elements, out var seedPreviewItem);
+                    if (seedPreview <= 0)
+                    {
+                        continue;
+                    }
+
+                    long seedScore = Math.Abs((long)seedPreview - target);
+                    if (seedPreview < target)
+                    {
+                        seedScore += 1000;
+                    }
+
+                    if (seedScore < bestScore)
+                    {
+                        bestScore = seedScore;
+                        bestPreview = seedPreviewItem;
+                        best = new LadderDesign
+                        {
+                            Template = template,
+                            Elements = HighValueSpecificationService.CloneElements(seed.Elements),
+                            Target = target,
+                            Appraised = seedPreview
+                        };
+                    }
+                }
+
                 var indexes = new int[slotCandidates.Count];
                 var combos = 0;
                 while (combos < MaxTemplateCombos && evals < MaxPreviewEvals)

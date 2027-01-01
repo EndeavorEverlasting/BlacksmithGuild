@@ -38,6 +38,7 @@
       "research": "ResearchDaggerPartsNow",
       "unlock-parts": "ResearchDaggerPartsNow",
       "weapon-sell": "read-only comparison of a crafted weapon native Worth and town sale quotes (tbg.weapon_sell [item]); writes BlacksmithGuild_WeaponSellComparison.json",
+      "specs": "read-only high-volume sampling of all weapon templates, piece combinations and Size sliders for the most expensive specifications (tbg.high_value_specs [maxEvaluations] [topCount]); writes BlacksmithGuild_HighValueSpecifications.json and updates the repository catalog",
     "doctrine": "read .tbg/workflows/blacksmithing-design-doctrine.contract.json (Smithing.cmd doctrine)"
     },
     "rule": "All agents, harnesses and lifecycles call Smithing.cmd for blacksmithing and blacksmith stamina management. Direct RunBlacksmithingNow, PlanBlacksmithingNow, RunBlacksmithingLoopNow, AbortBlacksmithingLoopNow or MeasureStaminaRegenNow calls outside Smithing.cmd are an error. The gate holds with HOLD_SMITHING_ENTRYPOINT_REQUIRED when the entry point is not Smithing.cmd and HOLD_OPERATOR_NOT_IDLE when the operator is not idle for 3000 ms.",
@@ -491,6 +492,22 @@
       "SelectTargetForTownFunds",
       "SelectRedTarget",
       "WeaponName"
+    ]
+  },
+  "highValueSpecificationRules": {
+    "contract": ".tbg/workflows/blacksmithing-high-value-specifications.contract.json",
+    "doc": "docs/conventions/blacksmithing-high-value-specifications.md",
+    "entryPointAction": "specs",
+    "nativeConsole": "tbg.high_value_specs [maxEvaluations] [topCount]",
+    "reportFile": "BlacksmithGuild_HighValueSpecifications.json",
+    "repoCatalogFile": ".tbg/workflows/blacksmithing-high-value-specifications.catalog.json",
+    "rule": "High-value weapon specification reconciliation samples every crafting template, piece combination and Size slider with native preview items, ranks by native Worth, reconciles town quotes/material cost/difficulty, codifies the winners and reuses them in future order and named-ladder design searches. Read-only; no craft, smelt, buy, travel, time change or input.",
+    "sourceAnchors": [
+      "HighValueSpecificationService",
+      "HighValueSpecificationSeedCatalog",
+      "BuildSeedCandidates",
+      "tbg.high_value_specs",
+      "BlacksmithGuild_HighValueSpecifications.json"
     ]
   },
   "weaponValuationRules": {

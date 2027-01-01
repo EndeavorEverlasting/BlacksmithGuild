@@ -298,6 +298,11 @@ namespace BlacksmithGuild.DevTools
                 return BlacksmithGuild.Forge.WeaponSellComparisonService.TryRunConsoleCommand(name, arguments, "console." + name, out detail);
             }
 
+            if (BlacksmithGuild.Forge.HighValueSpecificationService.IsConsoleCommand(name))
+            {
+                return BlacksmithGuild.Forge.HighValueSpecificationService.TryRunConsoleCommand(name, arguments, "console." + name, out detail);
+            }
+
             if (ClanProtectionService.IsConsoleCommand(name))
             {
                 return ClanProtectionService.TryRunConsoleCommand(name, arguments, "console." + name, out detail);

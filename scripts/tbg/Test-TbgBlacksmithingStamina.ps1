@@ -446,6 +446,13 @@ Require-Match 'comparison service writes report file' $comparison 'BlacksmithGui
 Require-Match 'native console transport routes weapon comparison' (Get-Text 'src/BlacksmithGuild/DevTools/NativeConsoleTransportService.cs') 'WeaponSellComparisonService\.TryRunConsoleCommand'
 Require-Match 'entry script maps weapon-sell action' $entry "'weapon-sell' \{ Invoke-SmithingWeaponSell \}"
 Require-Match 'entry script sends tbg.weapon_sell' $entry 'tbg\.weapon_sell'
+$highValueContract = Get-Text '.tbg/workflows/blacksmithing-high-value-specifications.contract.json'
+Require-Match 'high value contract schema' $highValueContract 'tbg\.blacksmithing-high-value-specifications\.contract\.v1'
+Require-Match 'entry script maps specs action' $entry "'specs' \{ Invoke-SmithingHighValueSpecs \}"
+Require-Match 'entry script sends tbg.high_value_specs' $entry 'tbg\.high_value_specs'
+Require-Match 'native console transport routes high value specs' (Get-Text 'src/BlacksmithGuild/DevTools/NativeConsoleTransportService.cs') 'HighValueSpecificationService\.TryRunConsoleCommand'
+Require-Match 'order search reuses codified high value specs' (Get-Text 'src/BlacksmithGuild/Forge/CraftingOrderService.cs') 'HighValueSpecificationService\.BuildSeedCandidates'
+Require-Match 'ladder search reuses codified high value specs' $ladderService 'HighValueSpecificationService\.BuildSeedCandidates'
 Require-Match 'valuation doc describes comparison command' $valuationDoc 'tbg\.weapon_sell'
 Require-Match 'valuation doc describes comparison report' $valuationDoc 'BlacksmithGuild_WeaponSellComparison\.json'
 if ($townTrade -notmatch 'ladderTarget > townGold') { Add-Pass 'town trade never gates ladder on nominal base target' } else { Add-Failure 'town trade never gates ladder on nominal base target' }

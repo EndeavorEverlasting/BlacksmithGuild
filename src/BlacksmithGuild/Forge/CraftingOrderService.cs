@@ -2283,6 +2283,33 @@ namespace BlacksmithGuild.Forge
             var combosTried = 0;
             var indexes = new int[slotCandidates.Count];
 
+            // High-value reconciliation reuse: evaluate codified most-expensive specs for
+            // this template first; the normal stat search still runs and can beat them.
+            var seededCandidates = HighValueSpecificationService.BuildSeedCandidates(
+                template,
+                behavior,
+                requireOpened: true,
+                maxCandidates: 3);
+            foreach (var seeded in seededCandidates)
+            {
+                if (seeded?.Elements == null
+                    || seeded.Pieces == null
+                    || seeded.Pieces.Length != slotCandidates.Count
+                    || seeded.Pieces.Any(piece => piece == null))
+                {
+                    continue;
+                }
+
+                combosTried++;
+                var seedEval = EvaluateDesign(order, template, culture, seeded.Elements, out _);
+                if (bestEval == null || Score(seedEval) > Score(bestEval))
+                {
+                    bestEval = seedEval;
+                    bestElements = seeded.Elements;
+                    bestPieceList = seeded.Pieces;
+                }
+            }
+
             while (combosTried < MaxCombos)
             {
                 var elements = new WeaponDesignElement[4];
@@ -2337,7 +2364,9 @@ namespace BlacksmithGuild.Forge
             var scales = new int[4];
             for (var s = 0; s < 4; s++)
             {
-                scales[s] = bestElements[s] != null && bestElements[s].IsValid ? 100 : 0;
+                scales[s] = bestElements[s] != null && bestElements[s].IsValid
+                    ? (bestElements[s].ScalePercentage > 0 ? bestElements[s].ScalePercentage : 100)
+                    : 0;
             }
 
             var scaleValues = new List<int>();

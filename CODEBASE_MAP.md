@@ -111,6 +111,7 @@ Load only the smallest surface required by the active `.tbg` skill and workflow 
 - `src/BlacksmithGuild/Smithing/` — game-free planner (`BlacksmithingAlgorithm.cs`), policy/model (`BlacksmithingModels.cs`), targets config reader (`BlacksmithingConfig.cs`), campaign snapshot (`BlacksmithingStateBuilder.cs`), commands/runner/report (`BlacksmithingService.cs`).
 - `src/BlacksmithGuild/Forge/SmithingForgeApi.cs` — Forge-tab read-only reflection for quest orders, templates, smelt yields and stamina perks.
 - `docs/conventions/blacksmithing-design-doctrine.md` and `.tbg/workflows/blacksmithing-design-doctrine.contract.json` — sliders, newest-parts research, stat-based part choice and pre-Done semantic naming; read through `Smithing.cmd doctrine`. Implemented by `ForgeDesignDoctrine.cs` and `CraftingOrderService.cs`.
+- `docs/conventions/blacksmithing-high-value-specifications.md`, `.tbg/workflows/blacksmithing-high-value-specifications.contract.json`, and `.tbg/workflows/blacksmithing-high-value-specifications.catalog.json` — high-volume template/piece/slider reconciliation for the most expensive specifications; read-only scan through `Smithing.cmd specs` (native `tbg.high_value_specs`). Implemented by `HighValueSpecificationService.cs` and `HighValueSpecificationSeedCatalog.cs`, reused by order and ladder design search.
 - `PlanBlacksmithingNow` / `RunBlacksmithingNow` — read-only plan and bounded runner; report `BlacksmithGuild_BlacksmithingPlan.json`.
 
 ## Existing harness and state systems
