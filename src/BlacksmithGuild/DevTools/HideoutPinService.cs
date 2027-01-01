@@ -233,6 +233,7 @@ namespace BlacksmithGuild.DevTools
             receipt.TargetName = settlement.Name?.ToString() ?? "Hideout";
             receipt.TargetType = "hideout";
             receipt.Discovered = settlement.IsVisible;
+            var timeControlBefore = CaptureTimeControlMode();
 
             try
             {
@@ -287,6 +288,48 @@ namespace BlacksmithGuild.DevTools
             catch (Exception ex)
             {
                 return Fail(receipt, $"native tracker pin failed: {ex.Message}", "Failed", out detail);
+            }
+            finally
+            {
+                RestoreTimeControlModeIfChanged(timeControlBefore);
+            }
+        }
+
+        private static CampaignTimeControlMode? CaptureTimeControlMode()
+        {
+            try
+            {
+                return Campaign.Current != null ? Campaign.Current.TimeControlMode : (CampaignTimeControlMode?)null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static void RestoreTimeControlModeIfChanged(CampaignTimeControlMode? before)
+        {
+            if (!before.HasValue || Campaign.Current == null)
+            {
+                return;
+            }
+
+            try
+            {
+                var duringPin = Campaign.Current.TimeControlMode;
+                if (duringPin == before.Value)
+                {
+                    return;
+                }
+
+                Campaign.Current.TimeControlMode = before.Value;
+                DebugLogger.Test(
+                    $"[TBG HIDEOUT PIN] preserved time control mode {before.Value} after pin (was {duringPin})",
+                    showInGame: false);
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test($"[TBG HIDEOUT PIN] time control preserve failed: {ex.Message}", showInGame: false);
             }
         }
 

@@ -215,6 +215,7 @@ if ($contract) {
     $completeOrderAction = $contract.singleEntryPoint.actions.PSObject.Properties['complete-order']
     if ($contract.gruntRules -and $contract.orderRules -and $null -ne $completeOrderAction) { Add-Pass 'contract defines grunt, order and complete-order rules' } else { Add-Failure 'contract defines grunt, order and complete-order rules' }
     if ($contract.operatorYieldRules -and $contract.operatorYieldRules.neverReenterWaitOnOperatorAction -eq $true -and $contract.operatorYieldRules.neverForceTownMenu -eq $true -and $contract.operatorYieldRules.abortAlwaysStopsWait -eq $true -and $contract.operatorYieldRules.pauseOnOperatorInput -eq $true) { Add-Pass 'contract defines operator yield rules' } else { Add-Failure 'contract defines operator yield rules' }
+    if ($contract.operatorYieldRules -and $contract.operatorYieldRules.pauseAutomationClockOnOperatorInput -eq $true -and @($contract.operatorYieldRules.sourceAnchors) -contains 'PauseAutomationClockForOperator') { Add-Pass 'contract defines operator pause clock stop' } else { Add-Failure 'contract defines operator pause clock stop' }
     if ($contract.smithyHeroParityRule -and $contract.smithyHeroParityRule.helper -eq 'CompanionSmithingQueueService.GetSmithyAvailableHeroes') { Add-Pass 'contract defines smithy hero parity rule' } else { Add-Failure 'contract defines smithy hero parity rule' }
 }
 $loopSource = Get-Text 'src/BlacksmithGuild/Smithing/BlacksmithingStaminaLoopService.cs'
@@ -229,6 +230,10 @@ if ($ensureWaitBody -and $ensureWaitBody -notmatch 'SwitchToMenu') { Add-Pass 'l
 Require-Match 'wait interrupted by operator pauses instead of fighting' $loopSource 'wait interrupted: " \+ \(waitDetail \?\? "operator input"\)'
 Require-Match 'loop pauses on operator input' $loopSource 'PauseLoopForOperator\("operator input active; paused and waiting for idle"\)'
 Require-Match 'loop resumes after operator idle' $loopSource 'ResumeLoopAfterOperator'
+$clockHelperSource = Get-Text 'src/BlacksmithGuild/DevTools/ClockResumeHelper.cs'
+Require-Match 'clock helper skips resume during operator input' $clockHelperSource 'reason=operator_input_active'
+Require-Match 'clock helper pauses automation fast-forward for operator' $clockHelperSource 'PauseAutomationClockForOperator'
+Require-Match 'loop stops automation fast-forward when operator pauses' $loopSource 'CampaignClockResumeHelper\.PauseAutomationClockForOperator'
 Require-Match 'operator mode service has tandem mode' $operatorMode 'LifecycleMode\.Tandem'
 Require-Match 'operator mode service defaults to tandem' $operatorMode '_mode = LifecycleMode\.Tandem'
 Require-Match 'operator mode service exposes auto traverse gate' $operatorMode 'AutoTraverseAllowed => Mode == LifecycleMode\.AutoTraverse && !GameForeground'
@@ -284,6 +289,10 @@ if ($blacksmithing -notmatch 'GranularActivityService\.Notify') { Add-Pass 'forg
 Require-Match 'war response asks auto-travel consent even in tandem' (Get-Text 'src/BlacksmithGuild/DevTools/WarResponseService.cs') 'AutoTravelConsentService\.RequestAutoTravel'
 Require-Match 'map trade uses auto traverse gate' (Get-Text 'src/BlacksmithGuild/MapTrade/MapTradeAutonomousService.cs') 'OperatorModeService\.IsAutoTraverseAllowed\(\)'
 Require-Match 'auto travel pauses autonomous routes for operator' (Get-Text 'src/BlacksmithGuild/DevTools/AutoTravelService.cs') 'IsRoutePausedForOperator\(\)'
+$autoTravelClockSource = Get-Text 'src/BlacksmithGuild/DevTools/AutoTravelService.cs'
+Require-Match 'auto travel holds party and pauses clock on operator input' $autoTravelClockSource 'PauseAutomationClockForOperator\("AutoTravelService.OnRealtimeTick"'
+Require-Match 'auto travel stops fast-forward on campaign tick hold' $autoTravelClockSource 'PauseAutomationClockForOperator\("AutoTravelService.OnCampaignTick"'
+Require-Match 'auto travel realtime tick checks operator input before clock resume' $autoTravelClockSource 'if \(OperatorModeService\.IsOperatorInputActive\(\) \|\| IsRoutePausedForOperator\(\)\)'
 Require-Match 'auto travel cancels route for operator' (Get-Text 'src/BlacksmithGuild/DevTools/AutoTravelService.cs') 'CancelRouteForOperator'
 Require-Match 'clear-all notification hotkey is wired' $hotkeys 'TryClearNotificationsHotkey\(InputKey\.U'
 Require-Match 'clear-all notification hotkey label is Ctrl+Alt+U' $hotkeys 'Ctrl\+Alt\+U'

@@ -62,7 +62,9 @@
     "idempotentPinOnly": true,
     "neverUnpins": true,
     "receipt": "BlacksmithGuild_HideoutPin.json",
-    "uiFix": "HideoutPinUiPatch prefixes SettlementNameplateVM.ExecuteSetCameraPosition: an untracked hideout nameplate click pins and skips the camera move; a tracked hideout keeps the native camera move and is never unpinned"
+    "uiFix": "HideoutPinUiPatch prefixes SettlementNameplateVM.ExecuteSetCameraPosition: an untracked hideout nameplate click pins and skips the camera move; a tracked hideout keeps the native camera move and is never unpinned",
+    "timeControlPreserved": true,
+    "mapClickTimeChangeGuarded": true
   },
   "villageOpportunityDiscovery": {
     "status": "planned",

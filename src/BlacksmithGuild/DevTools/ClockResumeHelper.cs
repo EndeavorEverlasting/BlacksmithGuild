@@ -25,10 +25,19 @@ namespace BlacksmithGuild.DevTools
                     return IsClockRunning();
                 }
 
-                if (Campaign.Current.TimeControlMode == CampaignTimeControlMode.Stop)
+                if (OperatorModeService.IsOperatorInputActive())
                 {
                     DebugLogger.Test(
-                        $"[TBG CLOCK] resume caller={who} before=Stop after=StoppablePlay",
+                        $"[TBG CLOCK] resume skipped caller={who} reason=operator_input_active running={IsClockRunning().ToString().ToLowerInvariant()}",
+                        showInGame: false);
+                    return IsClockRunning();
+                }
+
+                if (Campaign.Current.TimeControlMode == CampaignTimeControlMode.Stop
+                    || Campaign.Current.TimeControlMode == CampaignTimeControlMode.FastForwardStop)
+                {
+                    DebugLogger.Test(
+                        $"[TBG CLOCK] resume caller={who} before={Campaign.Current.TimeControlMode} after=StoppablePlay",
                         showInGame: false);
                     Campaign.Current.TimeControlMode = CampaignTimeControlMode.StoppablePlay;
                     return true;
@@ -43,12 +52,51 @@ namespace BlacksmithGuild.DevTools
             }
         }
 
+        // Operator-first hardening: when automation owns the clock and the operator clicks
+        // around (for example to pin a hideout), holding the party is not enough: fast-forward
+        // must stop too so campaign time cannot keep advancing at triple speed while the party
+        // stands still. Natural operator Play is left alone unless includePlay is requested.
+        public static bool PauseAutomationClockForOperator(string caller, bool includePlay)
+        {
+            var who = string.IsNullOrWhiteSpace(caller) ? "unknown" : caller;
+            try
+            {
+                if (Campaign.Current == null)
+                {
+                    return false;
+                }
+
+                var mode = Campaign.Current.TimeControlMode;
+                var isFastForward = mode == CampaignTimeControlMode.UnstoppableFastForward
+                    || mode == CampaignTimeControlMode.StoppableFastForward
+                    || mode == CampaignTimeControlMode.UnstoppableFastForwardForPartyWaitTime;
+                var isPlay = includePlay
+                    && (mode == CampaignTimeControlMode.StoppablePlay || mode == CampaignTimeControlMode.UnstoppablePlay);
+                if (!isFastForward && !isPlay)
+                {
+                    return false;
+                }
+
+                Campaign.Current.TimeControlMode = CampaignTimeControlMode.Stop;
+                DebugLogger.Test(
+                    $"[TBG CLOCK] operator pause caller={who} before={mode} after=Stop",
+                    showInGame: false);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test($"[TBG CLOCK] operator pause failed caller={who}: {ex.Message}", showInGame: false);
+                return false;
+            }
+        }
+
         public static bool IsClockRunning()
         {
             try
             {
                 return Campaign.Current != null
-                    && Campaign.Current.TimeControlMode != CampaignTimeControlMode.Stop;
+                    && Campaign.Current.TimeControlMode != CampaignTimeControlMode.Stop
+                    && Campaign.Current.TimeControlMode != CampaignTimeControlMode.FastForwardStop;
             }
             catch
             {

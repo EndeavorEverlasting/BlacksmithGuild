@@ -698,11 +698,24 @@ namespace BlacksmithGuild.Smithing
             _detail = reason;
             try
             {
-                if (Campaign.Current != null
-                    && Campaign.Current.TimeControlMode == CampaignTimeControlMode.UnstoppableFastForward
-                    && string.Equals(GetCurrentMenuId(), TownWaitMenuId, StringComparison.Ordinal))
+                if (Campaign.Current != null)
                 {
-                    Campaign.Current.TimeControlMode = CampaignTimeControlMode.Stop;
+                    var ownsAutomationClock = _travelOperatorApproved
+                        || _waitActive
+                        || _resupplyActive
+                        || _orderTravelActive
+                        || _circuitTravelActive
+                        || AutoTravelService.HasActiveRoute
+                        || _phase == LoopPhase.Travel
+                        || _phase == LoopPhase.Wait
+                        || string.Equals(GetCurrentMenuId(), TownWaitMenuId, StringComparison.Ordinal)
+                        || (OperatorModeService.Mode == LifecycleMode.AutoTraverse && OperatorModeService.IsOperatorInputActive());
+                    if (ownsAutomationClock)
+                    {
+                        CampaignClockResumeHelper.PauseAutomationClockForOperator(
+                            "BlacksmithingStaminaLoopService.PauseLoopForOperator",
+                            includePlay: true);
+                    }
                 }
             }
             catch

@@ -66,6 +66,7 @@ namespace BlacksmithGuild.DevTools
                 if ((_activeDestination != null || _activeParty != null) && MobileParty.MainParty != null)
                 {
                     TryInvokeHold(MobileParty.MainParty);
+                    CampaignClockResumeHelper.PauseAutomationClockForOperator("AutoTravelService.OnCampaignTick", includePlay: true);
                 }
 
                 return;
@@ -460,9 +461,17 @@ namespace BlacksmithGuild.DevTools
                 }
             }
 
-            if (!result.Arrived && (_activeDestination != null || _activeParty != null) && !IsRoutePausedForOperator())
+            if (!result.Arrived && (_activeDestination != null || _activeParty != null))
             {
-                ReassertRunningClock();
+                if (OperatorModeService.IsOperatorInputActive() || IsRoutePausedForOperator())
+                {
+                    TryInvokeHold(MobileParty.MainParty);
+                    CampaignClockResumeHelper.PauseAutomationClockForOperator("AutoTravelService.OnRealtimeTick", includePlay: true);
+                }
+                else
+                {
+                    ReassertRunningClock();
+                }
             }
 
             changed |= RefreshMovementProof(result, fairWindowElapsed: false, forceWrite: false);

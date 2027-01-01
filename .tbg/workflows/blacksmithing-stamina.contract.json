@@ -280,11 +280,12 @@
     ]
   },
   "operatorYieldRules": {
-    "rule": "Operator-first: the operator can stop the wait and leave town whenever they want. If the operator clicks around (foreground Bannerlord with input idle below 3000 ms), closes the town wait, opens any other screen (smithy, tavern, arena, character sheet, inventory), opens a map menu, or leaves the town, the loop pauses (status Paused) and leaves the game exactly where the operator put it. It never re-enters the wait menu while the operator is active, never forces the town menu over the operator's screen, and never travels while the operator is active. After 3000 ms of input idle on a legal surface it resumes; a phase interrupted in Wait re-evaluates in Decide. AbortBlacksmithingLoopNow always stops any town wait and fast-forward, even while paused.",
+    "rule": "Operator-first: the operator can stop the wait and leave town whenever they want. If the operator clicks around (foreground Bannerlord with input idle below 3000 ms), closes the town wait, opens any other screen (smithy, tavern, arena, character sheet, inventory), opens a map menu, or leaves the town, the loop pauses (status Paused) and leaves the game exactly where the operator put it. When the operator takes over while automation owns the clock (auto-travel route active, loop travel or wait, or operator input active in auto mode), the party is held and fast-forward/play stops through PauseAutomationClockForOperator so party movement and campaign time stop together; natural operator travel in tandem mode is not touched. It never re-enters the wait menu while the operator is active, never forces the town menu over the operator's screen, and never travels while the operator is active. After 3000 ms of input idle on a legal surface it resumes; a phase interrupted in Wait re-evaluates in Decide. AbortBlacksmithingLoopNow always stops any town wait and fast-forward, even while paused.",
     "stopOnWaitMenuClosed": true,
     "stopOnOtherScreen": true,
     "stopOnOperatorLeavesTown": true,
     "pauseOnOperatorInput": true,
+    "pauseAutomationClockOnOperatorInput": true,
     "pauseOnOtherScreen": true,
     "resumeOnIdleMs": 3000,
     "neverReenterWaitOnOperatorAction": true,
@@ -294,6 +295,7 @@
     "sourceAnchors": [
       "operator input active; paused and waiting for idle",
       "PauseLoopForOperator",
+      "PauseAutomationClockForOperator",
       "ResumeLoopAfterOperator",
       "wait interrupted: " ,
       "no loop active; town wait and fast-forward stopped",

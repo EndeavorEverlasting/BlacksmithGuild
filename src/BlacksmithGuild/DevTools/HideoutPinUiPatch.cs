@@ -17,15 +17,18 @@ namespace BlacksmithGuild.DevTools
     public static class HideoutPinUiPatch
     {
         private const string HarmonyId = "com.endeavoreverlasting.blacksmithguild.hideoutpinui";
+        private const int MapTimeChangeSuppressMs = 300;
         private static bool _patchInstalled;
+        private static bool _timeGuardInstalled;
         private static bool _missingLogged;
         private static DateTime _nextAttemptUtc = DateTime.MinValue;
+        private static DateTime _suppressMapTimeChangeUntilUtc = DateTime.MinValue;
 
-        public static bool Installed => _patchInstalled;
+        public static bool Installed => _patchInstalled && _timeGuardInstalled;
 
         public static bool TryInstall()
         {
-            if (_patchInstalled)
+            if (Installed)
             {
                 return true;
             }
@@ -44,28 +47,53 @@ namespace BlacksmithGuild.DevTools
                 var targetType = AccessTools.TypeByName("SandBox.ViewModelCollection.Nameplate.SettlementNameplateVM");
                 var target = targetType == null ? null : AccessTools.Method(targetType, "ExecuteSetCameraPosition");
                 var prefix = AccessTools.Method(typeof(HideoutPinUiPatch), nameof(ExecuteSetCameraPositionPrefix));
-                if (target == null || prefix == null)
+                if (!_patchInstalled)
                 {
-                    if (!_missingLogged)
+                    if (target == null || prefix == null)
                     {
-                        ForgeStatus.Log("[TBG HIDEOUT PIN] nameplate pin patch target missing: ExecuteSetCameraPosition; will retry");
-                        _missingLogged = true;
+                        if (!_missingLogged)
+                        {
+                            ForgeStatus.Log("[TBG HIDEOUT PIN] nameplate pin patch target missing: ExecuteSetCameraPosition; will retry");
+                            _missingLogged = true;
+                        }
                     }
-
-                    return false;
+                    else
+                    {
+                        var harmony = new Harmony(HarmonyId);
+                        harmony.Patch(target, prefix: new HarmonyMethod(prefix));
+                        _patchInstalled = true;
+                        ForgeStatus.Log("[TBG HIDEOUT PIN] nameplate pin patch installed");
+                    }
                 }
 
-                var harmony = new Harmony(HarmonyId);
-                harmony.Patch(target, prefix: new HarmonyMethod(prefix));
-                _patchInstalled = true;
-                ForgeStatus.Log("[TBG HIDEOUT PIN] nameplate pin patch installed");
+                if (!_timeGuardInstalled)
+                {
+                    var mapScreenType = AccessTools.TypeByName("SandBox.View.Map.MapScreen");
+                    var timeChangeTarget = mapScreenType == null ? null : AccessTools.Method(mapScreenType, "HandleClickTimeChange");
+                    var timeChangePrefix = AccessTools.Method(typeof(HideoutPinUiPatch), nameof(MapScreenHandleClickTimeChangePrefix));
+                    if (timeChangeTarget == null || timeChangePrefix == null)
+                    {
+                        if (!_missingLogged)
+                        {
+                            ForgeStatus.Log("[TBG HIDEOUT PIN] map time-change guard target missing: MapScreen.HandleClickTimeChange; will retry");
+                            _missingLogged = true;
+                        }
+                    }
+                    else
+                    {
+                        var harmony = new Harmony(HarmonyId);
+                        harmony.Patch(timeChangeTarget, prefix: new HarmonyMethod(timeChangePrefix));
+                        _timeGuardInstalled = true;
+                        ForgeStatus.Log("[TBG HIDEOUT PIN] map time-change guard installed");
+                    }
+                }
             }
             catch (Exception ex)
             {
                 ForgeStatus.Log($"[TBG HIDEOUT PIN] nameplate pin patch install failed: {ex.Message}");
             }
 
-            return _patchInstalled;
+            return Installed;
         }
 
         private static bool ExecuteSetCameraPositionPrefix(object __instance)
@@ -90,6 +118,11 @@ namespace BlacksmithGuild.DevTools
                     return true;
                 }
 
+                // A hideout nameplate click must never reach the native map-click time change
+                // (double-click can start triple-speed fast-forward). Suppress time change
+                // for this click window; the map time-control buttons still work.
+                _suppressMapTimeChangeUntilUtc = DateTime.UtcNow.AddMilliseconds(MapTimeChangeSuppressMs);
+
                 if (tracker.CheckTracked(settlement))
                 {
                     // Already pinned: keep native camera centering, never unpin here.
@@ -110,6 +143,11 @@ namespace BlacksmithGuild.DevTools
             {
                 return true;
             }
+        }
+
+        private static bool MapScreenHandleClickTimeChangePrefix()
+        {
+            return DateTime.UtcNow >= _suppressMapTimeChangeUntilUtc;
         }
     }
 }
