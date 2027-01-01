@@ -298,9 +298,24 @@ namespace BlacksmithGuild.DevTools
                 return ClanProtectionService.TryRunConsoleCommand(name, arguments, "console." + name, out detail);
             }
 
+            if (GranularActivityService.IsConsoleCommand(name))
+            {
+                return GranularActivityService.TryRunConsoleCommand(name, arguments, "console." + name, out detail);
+            }
+
             if (PartyRescueService.IsConsoleCommand(name))
             {
                 return PartyRescueService.TryRunConsoleCommand(name, arguments, "console." + name, out detail);
+            }
+
+            if (ThreatReportService.IsConsoleCommand(name))
+            {
+                return ThreatReportService.TryRunConsoleCommand(name, arguments, "console." + name, out detail);
+            }
+
+            if (LiveVerificationService.IsConsoleCommand(name))
+            {
+                return LiveVerificationService.TryRunConsoleCommand(name, arguments, "console." + name, out detail);
             }
 
             if (DynastySpawnService.IsConsoleCommand(name))

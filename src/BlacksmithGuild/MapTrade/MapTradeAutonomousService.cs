@@ -8,6 +8,7 @@ using BlacksmithGuild.Cohesion;
 using BlacksmithGuild.DevTools;
 using BlacksmithGuild.DevTools.Automation;
 using BlacksmithGuild.DevTools.Diagnostics;
+using BlacksmithGuild.DevTools.Reporting;
 using BlacksmithGuild.Market;
 using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.CampaignSystem.Settlements;
@@ -731,6 +732,24 @@ namespace BlacksmithGuild.MapTrade
             ResetSettlementTradeRetry();
             _activeReport.Steps.Add("RouteLifeCert:travelCommandIssued=true");
             _activeReport.Steps.Add($"TravelToTarget:{_activeReport.Mission.TargetSettlementName}");
+            var nextStop = _activeReport.Mission.TargetSettlementName ?? "unknown";
+            var missionReason = _activeReport.Mission.MissionType.ToString()
+                + (_activeReport.Mission.ItemName != null ? " item=" + _activeReport.Mission.ItemName : string.Empty)
+                + (_activeReport.Mission.BuyPrice > 0 ? " price=" + _activeReport.Mission.BuyPrice : string.Empty);
+            GranularActivityService.RouteStep(
+                "next_settlement",
+                "next stop: " + nextStop + " (" + missionReason + ")",
+                nextStop,
+                _activeReport.Mission.TargetSettlement?.IsVillage == true ? "village" : "town",
+                missionReason);
+            GranularActivityService.Notify(
+                "Trade Route",
+                "next_stop",
+                "Next stop: " + nextStop + " for " + _activeReport.Mission.MissionType.ToString()
+                    + (_activeReport.Mission.ItemName != null ? " (item " + _activeReport.Mission.ItemName + ")" : string.Empty) + ".",
+                "newborn",
+                "info",
+                _activeReport.Mission.TargetSettlement?.Position);
             InGameNotice.Info($"TBG MAP TRADE MOVE: riding toward {_activeReport.Mission.TargetSettlementName}.");
             MapTradeEvidenceWriter.WriteCert(_activeReport);
             AutomationRuntimeEventEmitter.CompleteSpan(span, "travel_command_issued", RuntimeStateSnapshot.Capture(source, destination: _activeReport.Mission.TargetSettlementName));
@@ -851,6 +870,30 @@ namespace BlacksmithGuild.MapTrade
                 _activeReport.TradeExecution = MapTradeVanillaTradeDriver.LastExecutionResult;
                 _activeReport.MutationApplied = _activeReport.TradeExecution != null;
                 _activeReport.RuntimeProofClaim = "vanilla_trade_inventory_gold_delta_observed";
+                GranularActivityService.TradeStep(
+                    "mission_done",
+                    "trade mission complete in " + (_activeReport.DestinationSettlement ?? _activeReport.Mission.TargetSettlementName)
+                        + ": " + (_activeReport.TradeExecution?.ItemName ?? _activeReport.Mission.ItemName)
+                        + " gold delta " + (_activeReport.TradeExecution?.GoldDelta ?? 0)
+                        + ", margin " + (_activeReport.TradeExecution?.MarginPercent ?? 0f).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%",
+                    _activeReport.TradeExecution?.ItemName ?? _activeReport.Mission.ItemName,
+                    Math.Abs(_activeReport.TradeExecution?.InventoryAfter - _activeReport.TradeExecution?.InventoryBefore ?? 0),
+                    _activeReport.TradeExecution?.UnitPrice ?? 0,
+                    _activeReport.TradeExecution?.AveragePrice ?? 0,
+                    _activeReport.TradeExecution?.MarginPercent ?? 0f,
+                    _activeReport.DestinationSettlement ?? _activeReport.Mission.TargetSettlementName,
+                    _activeReport.Mission.MissionType.ToString(),
+                    _activeReport.TradeExecution?.ProfitType);
+                GranularActivityService.Notify(
+                    "Trade Route",
+                    "mission_done",
+                    "Trade complete in " + (_activeReport.DestinationSettlement ?? _activeReport.Mission.TargetSettlementName)
+                        + ": " + (_activeReport.TradeExecution?.ItemName ?? _activeReport.Mission.ItemName)
+                        + ", gold delta " + (_activeReport.TradeExecution?.GoldDelta ?? 0)
+                        + ", margin " + (_activeReport.TradeExecution?.MarginPercent ?? 0f).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%.",
+                    "newborn",
+                    "success",
+                    _activeReport.Mission.TargetSettlement?.Position);
                 RunForgeHandoffIfConfigured();
                 Finish(MapTradeRouteState.Complete, "Complete", null);
                 return;

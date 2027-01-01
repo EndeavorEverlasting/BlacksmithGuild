@@ -776,6 +776,13 @@ namespace BlacksmithGuild.Smithing
 
             _travelTarget = target;
             _targetSettlementName = SafeSettlementName(target);
+            GranularActivityService.RouteStep(
+                "next_destination",
+                "next destination: " + (target.IsVillage ? "village " : target.IsTown ? "town " : "settlement ")
+                    + _targetSettlementName + " source=" + (_source ?? "loop"),
+                _targetSettlementName,
+                target.IsVillage ? "village" : (target.IsTown ? "town" : "settlement"),
+                _source);
             _travelStartedUtc = now;
             _lastTravelAttemptUtc = now;
             _travelAttempts++;
@@ -1550,6 +1557,18 @@ namespace BlacksmithGuild.Smithing
             WriteLoopReport();
             InGameNotice.Info(ModDisplay.CompactLine("Blacksmith Loop", "waiting in town for full stamina (" + hours + "h predicted)."));
             DebugLogger.Test("[TBG LOOP] wait start predictedHours=" + hours + " campaignHours=" + _waitStartCampaignHours.ToString("0.###", CultureInfo.InvariantCulture), showInGame: false);
+            GranularActivityService.RestStep(
+                "rest_start",
+                "resting in " + (GameSessionState.CurrentSettlementName ?? "town") + " for " + hours + " predicted hour(s)",
+                GameSessionState.CurrentSettlementName ?? "town",
+                hours);
+            GranularActivityService.Notify(
+                "Rest",
+                "rest_start",
+                "Resting in " + (GameSessionState.CurrentSettlementName ?? "town") + " for up to " + hours
+                    + " in-game hour(s) to recover smithing stamina.",
+                "newborn",
+                "info");
         }
 
         private static void TickLoopWait(DateTime now)
@@ -1630,6 +1649,19 @@ namespace BlacksmithGuild.Smithing
             _phase = LoopPhase.Decide;
             WriteLoopReport();
             DebugLogger.Test("[TBG LOOP] wait stop reason=" + reason + " detail=" + _detail, showInGame: false);
+            GranularActivityService.RestStep(
+                "rest_stop",
+                _detail,
+                GameSessionState.CurrentSettlementName ?? "town",
+                _waitTargetHours,
+                hoursElapsed,
+                reason);
+            GranularActivityService.Notify(
+                "Rest",
+                "rest_stop",
+                _detail,
+                "newborn",
+                reason == "reached_full" ? "success" : "info");
         }
 
         private static int ComputeHoursToFull(List<HeroSample> heroes, BlacksmithingPolicy policy)

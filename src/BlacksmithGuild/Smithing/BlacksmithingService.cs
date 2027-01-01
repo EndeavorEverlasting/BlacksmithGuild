@@ -73,6 +73,7 @@ namespace BlacksmithGuild.Smithing
                 DebugLogger.Test(
                     $"[TBG FORGE] plan steps={plan.Steps.Count} shouldRest={plan.ShouldRest} detail={detail}",
                     showInGame: false);
+                GranularActivityService.ForgeStep("plan", $"plan steps={plan.Steps.Count} shouldRest={plan.ShouldRest} detail={detail}");
                 InGameNotice.Info(
                     ModDisplay.CompactLine(
                         "Blacksmithing Plan",
@@ -208,6 +209,16 @@ namespace BlacksmithGuild.Smithing
                     ModDisplay.CompactLine(
                         "Blacksmithing Run",
                         $"executed={executed.Count} status={status} json={ReportFileName}"));
+                var runDetail = $"executed={executed.Count} status={status} rest={plan.ShouldRest} planned={plan.Steps.Count}"
+                    + (string.IsNullOrWhiteSpace(detail) ? string.Empty : " detail=" + detail);
+                GranularActivityService.ForgeStep("run_done", runDetail, result: status);
+                GranularActivityService.Notify(
+                    "Blacksmithing",
+                    "run_done",
+                    "Forge run " + status + ": executed " + executed.Count + " action(s)"
+                        + (plan.ShouldRest ? ", rest is required" : string.Empty) + ".",
+                    "newborn",
+                    status == "Ok" ? "success" : "warn");
 
                 ForgeStatus.SetTest(RunCommand, status == "Ok" ? "PASS" : "BLOCKED", LastFailReason ?? detail);
                 return status == "Ok";
@@ -239,11 +250,18 @@ namespace BlacksmithGuild.Smithing
                 StaminaAfter = -1
             };
 
+            GranularActivityService.ForgeStep(
+                "action_start",
+                $"start {step.Tab} {step.Action} for {step.Target} by {step.HeroName}",
+                hero: step.HeroName,
+                action: step.Action,
+                target: step.Target);
             var hero = FindHero(step.HeroName);
             if (hero == null)
             {
                 record.Result = "Failed";
                 record.Detail = $"hero {step.HeroName} not found";
+                GranularActivityService.ForgeStep("action_done", record.Detail, hero: step.HeroName, action: step.Action, target: step.Target, result: record.Result);
                 return record;
             }
 
@@ -253,6 +271,7 @@ namespace BlacksmithGuild.Smithing
             {
                 record.Result = "Failed";
                 record.Detail = $"stamina lock reached for {step.HeroName}";
+                GranularActivityService.ForgeStep("action_done", record.Detail, hero: step.HeroName, action: step.Action, target: step.Target, result: record.Result);
                 return record;
             }
 
@@ -263,6 +282,7 @@ namespace BlacksmithGuild.Smithing
             {
                 record.Result = "Failed";
                 record.Detail = setDetail ?? "SetActiveCraftingHero failed";
+                GranularActivityService.ForgeStep("action_done", record.Detail, hero: step.HeroName, action: step.Action, target: step.Target, result: record.Result, staminaBefore: staminaBefore);
                 return record;
             }
 
@@ -288,6 +308,7 @@ namespace BlacksmithGuild.Smithing
             {
                 record.Result = "Skipped";
                 record.Detail = "forge steps require the smithy forge surface";
+                GranularActivityService.ForgeStep("action_done", record.Detail, hero: step.HeroName, action: step.Action, target: step.Target, result: record.Result, staminaBefore: staminaBefore);
                 return record;
             }
 
@@ -309,6 +330,22 @@ namespace BlacksmithGuild.Smithing
 
             record.Result = ok ? "Executed" : "Failed";
             record.Detail = execDetail;
+            var deltaSummary = record.Deltas.Count > 0
+                ? " deltas=" + string.Join(",", record.Deltas.Select(p => p.Key + ":" + p.Value))
+                : string.Empty;
+            GranularActivityService.ForgeStep(
+                "action_done",
+                $"{record.Tab} {record.Action} {record.Target} result={record.Result} "
+                    + $"stamina {record.StaminaBefore}->{record.StaminaAfter}"
+                    + (string.IsNullOrWhiteSpace(record.Detail) ? string.Empty : " detail=" + record.Detail)
+                    + deltaSummary,
+                hero: step.HeroName,
+                action: step.Action,
+                target: step.Target,
+                result: record.Result,
+                staminaBefore: record.StaminaBefore,
+                staminaAfter: record.StaminaAfter);
+            GranularActivityService.ShowConsoleLine("Forge", record.Action, $"{record.Hero} {record.Target}: {record.Result}" + (string.IsNullOrWhiteSpace(record.Detail) ? string.Empty : " (" + record.Detail + ")"));
             return record;
         }
 

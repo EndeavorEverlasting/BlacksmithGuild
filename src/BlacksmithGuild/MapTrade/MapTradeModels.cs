@@ -79,6 +79,11 @@ namespace BlacksmithGuild.MapTrade
         public int InventoryAfter { get; set; }
         public string ExecutionMethod { get; set; }
         public string ItemClassification { get; set; }
+        public string SettlementName { get; set; }
+        public int UnitPrice { get; set; }
+        public int AveragePrice { get; set; }
+        public float MarginPercent { get; set; }
+        public string ProfitType { get; set; }
     }
 
     public sealed class MapTradeCertReport

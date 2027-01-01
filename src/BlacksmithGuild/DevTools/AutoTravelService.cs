@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using BlacksmithGuild.DevTools.Assistive;
 using BlacksmithGuild.DevTools.Automation;
+using BlacksmithGuild.DevTools.Reporting;
 using BlacksmithGuild.Forge;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Party;
@@ -222,6 +223,7 @@ namespace BlacksmithGuild.DevTools
                 return false;
             }
 
+            TeleportService.ClearPostTeleportHold();
             if (!TryInvokeMoveToParty(MobileParty.MainParty, destinationParty))
             {
                 detail = "travel_api_unavailable";
@@ -241,6 +243,7 @@ namespace BlacksmithGuild.DevTools
                 reason: selector,
                 payloadJson: "{\"destination\":\"" + EscapeJson(name) + "\"}");
             DebugLogger.Test($"[TBG TRAVEL] party route started to {name} via {selector}.", showInGame: false);
+            GranularActivityService.RouteStep("party_route", "party route started to " + name + " via " + selector, name, "party", selector);
             return true;
         }
 
@@ -313,6 +316,7 @@ namespace BlacksmithGuild.DevTools
                 reason: selector,
                 payloadJson: "{\"destination\":\"" + EscapeJson(name) + "\"}");
             DebugLogger.Test($"[TBG TRAVEL] assist execute started to {name} via {selector}; cautious route monitor active.", showInGame: false);
+            GranularActivityService.RouteStep("settlement_route", "route started to " + name + " via " + selector, name, "settlement", selector);
             return true;
         }
 

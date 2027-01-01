@@ -40,6 +40,7 @@ namespace BlacksmithGuild
             DisplayCoexistenceService.OnModuleLoad();
             TeleportClickGuard.TryInstall();
             HideoutPinUiPatch.TryInstall();
+            TbgMapNotificationService.TryInstall();
             AutoDeployFormationClasses.TryInstall(force: true);
             ForgeStatus.SetStep("module_load", "PASS");
             HotkeyTraceService.LogVersionAtStartup();
@@ -90,6 +91,7 @@ namespace BlacksmithGuild
             base.OnApplicationTick(dt);
 
             HideoutPinUiPatch.TryInstall();
+            TbgMapNotificationService.TryInstall();
             AutoDeployFormationClasses.TryInstall();
             AutoDeployFormationClasses.Poll();
             PendingReloadWatcher.Poll(dt);

@@ -31,6 +31,7 @@ namespace BlacksmithGuild.DevTools
 
         public static bool Enabled => DevToolsConfig.ProtectClanFromExecution;
         public static bool IsApplied => _applied;
+        public static int BlockedCount => _blocked.Count;
 
         [CommandLineFunctionality.CommandLineArgumentFunction("protect_clan", "tbg")]
         public static string ProtectClanNativeConsoleCommand(List<string> arguments)

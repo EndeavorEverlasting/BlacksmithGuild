@@ -125,6 +125,13 @@ namespace BlacksmithGuild.MapTrade
                 _needCursor = (pick + 1) % needs.Count;
                 stop = needs[pick].Key;
                 reason = needs[pick].Value;
+                GranularActivityService.RouteStep(
+                    "next_stop",
+                    "next stop: " + (stop.IsVillage ? "village " : "town ") + (stop.Name?.ToString() ?? stop.StringId)
+                        + " for " + reason,
+                    stop.Name?.ToString() ?? stop.StringId,
+                    stop.IsVillage ? "village" : "town",
+                    reason);
                 return true;
             }
 
@@ -225,6 +232,19 @@ namespace BlacksmithGuild.MapTrade
             _stops.Add(record);
             _visitedStops.Add(settlement.StringId ?? record.Settlement);
             detail = record.Kind + " " + record.Settlement + ": " + record.Detail;
+            var boughtList = record.Bought.Count > 0 ? " [" + string.Join(", ", record.Bought) + "]" : string.Empty;
+            GranularActivityService.TradeStep(
+                "circuit_stop",
+                detail + boughtList,
+                settlement: record.Settlement,
+                classification: record.Kind);
+            GranularActivityService.Notify(
+                "Trade Circuit",
+                "stop",
+                "Visited " + record.Kind + " " + record.Settlement + ": " + record.Detail + boughtList + ".",
+                "newborn",
+                bought > 0 ? "success" : "info",
+                settlement.Position);
             WriteReport("handle-stop", detail);
             DebugLogger.Test("[TBG CIRCUIT] " + detail, showInGame: false);
             return bought > 0;

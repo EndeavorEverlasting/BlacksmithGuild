@@ -144,6 +144,9 @@ namespace BlacksmithGuild.MapTrade
                 }
 
                 var type = TradeProfitColorPolicy.GetNativeProfitType(element, sellPrice, out var averagePrice);
+                var marginPercent = averagePrice > 0
+                    ? (sellPrice - averagePrice) / (float)averagePrice * 100f
+                    : 0f;
                 var evaluation = new TownTradeEvaluation
                 {
                     ItemId = item.StringId,
@@ -156,6 +159,17 @@ namespace BlacksmithGuild.MapTrade
                     RedPrice = TradeProfitColorPolicy.IsRedPrice(type)
                 };
                 result.Evaluated.Add(evaluation);
+                GranularActivityService.TradeStep(
+                    "margin_check",
+                    $"{evaluation.ItemName} x{owned} in {result.Settlement}: sell={sellPrice}, avg={averagePrice}, color={evaluation.NativeProfitType}, margin={marginPercent.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%, red={evaluation.RedPrice}",
+                    evaluation.ItemName,
+                    owned,
+                    sellPrice,
+                    averagePrice,
+                    marginPercent,
+                    result.Settlement,
+                    "TownTradeRedPrice",
+                    evaluation.NativeProfitType);
                 if (!evaluation.RedPrice)
                 {
                     continue;
@@ -286,6 +300,21 @@ namespace BlacksmithGuild.MapTrade
                 "; sold " + result.SoldUnits + " unit(s); town gold " + result.TownGoldBefore + " -> " + result.TownGoldAfter +
                 "; hero gold " + result.HeroGoldBefore + " -> " + result.HeroGoldAfter;
             result.Detail = detail;
+            GranularActivityService.TradeStep(
+                "town_pass_done",
+                detail + (result.Sold.Count > 0 ? " sold=[" + string.Join(", ", result.Sold) + "]" : string.Empty),
+                settlement: result.Settlement,
+                classification: "TownTradeRedPrice");
+            GranularActivityService.Notify(
+                "Town Trade",
+                result.SoldUnits > 0 ? "sold" : "scan",
+                result.SoldUnits > 0
+                    ? "Sold " + result.SoldUnits + " unit(s) in " + result.Settlement + ": " + string.Join(", ", result.Sold)
+                        + ". Hero gold " + result.HeroGoldBefore + " -> " + result.HeroGoldAfter + "."
+                    : "No red-price sale in " + result.Settlement + ". Evaluated " + result.Evaluated.Count + " stack(s).",
+                "newborn",
+                result.SoldUnits > 0 ? "success" : "info",
+                settlement.Position);
             return result.SoldUnits > 0;
         }
 

@@ -4,7 +4,9 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Threading;
+using BlacksmithGuild.DevTools;
 using BlacksmithGuild.DevTools.Automation;
+using BlacksmithGuild.DevTools.Reporting;
 using BlacksmithGuild.SaveSafety;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Party;
@@ -53,6 +55,30 @@ namespace BlacksmithGuild.MapTrade
                 AutomationRuntimeEventEmitter.TradeCompleted,
                 reason: direction,
                 payloadJson: payload);
+
+            var margin = execution.MarginPercent;
+            if (margin == 0f && execution.AveragePrice > 0 && execution.UnitPrice > 0)
+            {
+                margin = (execution.UnitPrice - execution.AveragePrice) / (float)execution.AveragePrice * 100f;
+            }
+
+            var quantity = Math.Abs(execution.InventoryAfter - execution.InventoryBefore);
+            var traceDetail = $"{direction} {execution.ItemName} x{quantity} in {execution.SettlementName ?? "settlement"} "
+                + $"gold {execution.GoldBefore}->{execution.GoldAfter} delta {execution.GoldDelta} "
+                + $"unit={execution.UnitPrice} avg={execution.AveragePrice} margin={margin.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}% "
+                + $"color={execution.ProfitType ?? "n/a"}";
+            GranularActivityService.TradeStep(
+                direction + "_done",
+                traceDetail,
+                execution.ItemName,
+                quantity,
+                execution.UnitPrice,
+                execution.AveragePrice,
+                margin,
+                execution.SettlementName,
+                execution.ItemClassification,
+                execution.ProfitType);
+            GranularActivityService.ShowConsoleLine("Trade", direction, traceDetail);
         }
 
         private static string EscapeJson(string value) =>
@@ -123,6 +149,45 @@ namespace BlacksmithGuild.MapTrade
 
             var goldBefore = hero.Gold;
             var inventoryBefore = GetItemCount(mainParty, item);
+            var settlementName = settlement.Name?.ToString() ?? settlement.StringId;
+            var buyPrice = 0;
+            try
+            {
+                buyPrice = settlement.Town != null
+                    ? settlement.Town.GetItemPrice(item, mainParty, isSelling: false)
+                    : 0;
+            }
+            catch
+            {
+            }
+
+            var buyAverage = 0;
+            try
+            {
+                TradeProfitColorPolicy.TryReadAveragePrice(
+                    new ItemRosterElement(new EquipmentElement(item), Math.Max(1, quantity)),
+                    buyPrice,
+                    out buyAverage);
+            }
+            catch
+            {
+            }
+
+            var buyMargin = buyAverage > 0 && buyPrice > 0
+                ? (buyAverage - buyPrice) / (float)buyAverage * 100f
+                : 0f;
+            var buyName = item.Name?.ToString() ?? item.StringId;
+            GranularActivityService.TradeStep(
+                "buy_start",
+                $"buying {buyName} x{quantity} in {settlementName} at {buyPrice} each (avg {buyAverage}, margin {buyMargin.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%)",
+                buyName,
+                quantity,
+                buyPrice,
+                buyAverage,
+                buyMargin,
+                settlementName,
+                itemClassification,
+                "Buy");
 
             AutomationRuntimeEventEmitter.Emit(
                 AutomationRuntimeEventEmitter.TradeStarted,
@@ -148,7 +213,12 @@ namespace BlacksmithGuild.MapTrade
                     InventoryBefore = inventoryBefore,
                     InventoryAfter = inventoryAfter,
                     ExecutionMethod = methodUsed,
-                    ItemClassification = string.IsNullOrWhiteSpace(itemClassification) ? "Ordinary" : itemClassification
+                    ItemClassification = string.IsNullOrWhiteSpace(itemClassification) ? "Ordinary" : itemClassification,
+                    SettlementName = settlementName,
+                    UnitPrice = buyPrice,
+                    AveragePrice = buyAverage,
+                    MarginPercent = buyMargin,
+                    ProfitType = "Buy"
                 };
 
                 if (inventoryDelta > 0 && goldDelta < 0)
@@ -241,12 +311,28 @@ namespace BlacksmithGuild.MapTrade
             // (the target is never above the town's gold). Every other item keeps the red gate.
             var element = new ItemRosterElement(item, quantity);
             var profitType = TradeProfitColorPolicy.GetNativeProfitType(element, sellPrice, out var averagePrice);
+            var sellName = item.Name?.ToString() ?? item.StringId;
+            var settlementName = settlement.Name?.ToString() ?? settlement.StringId;
+            var sellMargin = averagePrice > 0
+                ? (sellPrice - averagePrice) / (float)averagePrice * 100f
+                : 0f;
             var isLadderWeapon = string.Equals(itemClassification, "LadderWeapon", StringComparison.OrdinalIgnoreCase)
                 && NamedWeaponPriceLadder.IsLadderWeaponTitle(item.Name?.ToString());
             if (!isLadderWeapon && !TradeProfitColorPolicy.IsRedPrice(profitType))
             {
                 detail = "blocked: native price color is not red (profitType=" + profitType +
                     ", averagePrice=" + averagePrice + ", sellPrice=" + sellPrice + ")";
+                GranularActivityService.TradeStep(
+                    "sell_blocked",
+                    $"not selling {sellName} x{quantity} in {settlementName}: " + detail,
+                    sellName,
+                    quantity,
+                    sellPrice,
+                    averagePrice,
+                    sellMargin,
+                    settlementName,
+                    itemClassification,
+                    profitType.ToString());
                 AutomationRuntimeEventEmitter.Emit(AutomationRuntimeEventEmitter.TradeBlocked, reason: detail);
                 return false;
             }
@@ -306,7 +392,12 @@ namespace BlacksmithGuild.MapTrade
                     InventoryBefore = inventoryBefore,
                     InventoryAfter = inventoryAfter,
                     ExecutionMethod = methodUsed,
-                    ItemClassification = string.IsNullOrWhiteSpace(itemClassification) ? "Ordinary" : itemClassification
+                    ItemClassification = string.IsNullOrWhiteSpace(itemClassification) ? "Ordinary" : itemClassification,
+                    SettlementName = settlementName,
+                    UnitPrice = sellPrice,
+                    AveragePrice = averagePrice,
+                    MarginPercent = sellMargin,
+                    ProfitType = profitType.ToString()
                 };
 
                 if (soldDelta > 0 && goldDelta > 0)

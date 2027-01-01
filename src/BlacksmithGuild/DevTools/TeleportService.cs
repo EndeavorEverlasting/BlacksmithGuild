@@ -926,6 +926,11 @@ namespace BlacksmithGuild.DevTools
             }
         }
 
+        public static void ClearPostTeleportHold()
+        {
+            _postTeleportHoldUntilUtc = DateTime.MinValue;
+        }
+
         public static bool TryTeleportBack(out string detail)
         {
             _lastFailReason = null;

@@ -11,14 +11,28 @@ Blocked victims: main hero, player clan members, player companions, spouse, dire
 - Toggle: `tbg.protect_clan on | off | toggle | status`
 - Report: `BlacksmithGuild_ClanProtection.json` (`enabled`, `patchApplied`, `blocked`, `events`)
 
-## 2. Auto-travel to attacked parties and caravans
+## 2. Rescue by idle clan parties
 
 `PartyRescueService` (`src/BlacksmithGuild/DevTools/PartyRescueService.cs`) scans player-owned parties and caravans every real-time tick. A party is a threat when its live `MapEvent` has a hostile opposing side (different map faction). Family, companions and trade caravans are prioritized first.
 
-The service sends the main party directly to the fight with `TeleportService.TryTeleportToParty` when the target is more than 3 map units away. `AutoTravelService.TryStartTravelToParty` then keeps a live auto-travel route on the moving target (`SetMoveGoToPoint`, with `SetMoveEscortParty` fallback) and tracks arrival or joining the same `MapEvent`. War response pauses while a rescue is active.
+The rescue does **not** teleport or pull the main party. It picks an idle player-clan party led by a companion, family member or clan member (an army is represented by its leader party) that is not in a battle, not in a settlement, and not a caravan/villager. It teleports that helper (and all parties in its army) to the target position, then attaches the helper side to the live target `MapEvent`. If direct positioning fails, the helper gets a move-to-point order instead.
+
+Before dispatch, the service computes and reports two 90% confidence intervals from current live party strengths: severity of the attack (0-100%) and win chance of the dispatched helper plus the target's defenders (0-100%). The same numbers are written to the report, the activity trace, the in-game message feed and the right-side map notification.
 
 - Toggle: `tbg.party_rescue on | off | toggle | status`
-- Report: `BlacksmithGuild_PartyRescue.json` (`enabled`, `phase`, `targetType`, `targetName`, `threats`, `events`)
+- Report: `BlacksmithGuild_PartyRescue.json` (`schema` v2: `dispatchMode=idle_clan_party`, `mainPartyMoved=false`, `helperName`, `severity`/`severityCiLow`/`severityCiHigh`, `winProbability`/`winCiLow`/`winCiHigh`, `threats`, `events`)
+- Notifications: right-side map icon (`battle` style) plus in-game message feed on alert, dispatch/join, timeout and resolution
+
+## 2a. Granular activity log and right-side notifications
+
+`GranularActivityService` (`src/BlacksmithGuild/DevTools/Reporting/GranularActivityService.cs`) records each trade, forge, rest and route step to the debug log, `BlacksmithGuild_ActivityTrace.jsonl` (append-only JSON lines) and `BlacksmithGuild_ActivityTrace.json` (recent events snapshot). Each event has a domain, step, severity, detail and named fields.
+
+Trade hooks at `MapTradeTradeActionReflection` and `TownTradeService` record item name, quantity, unit price, native average price, price color, profitability margin percent, settlement and gold before/after. Route hooks record the next town, next village or smithy destination and the reason. Forge hooks record every action with hero, tab, target, result, stamina before/after and currency deltas. Rest hooks record predicted hours, elapsed hours and stop reason.
+
+`TbgMapNotificationService` registers a custom `TbgMapNotification` with the native `MapNotificationVM` and sends it directly to `MBInformationManager.AddNotice` (so it is never saved into the campaign). It uses the game's existing right-side notification styles (`newborn` for trade/forge/rest milestones, `battle` for rescue) and clicking the icon moves the camera to the event position.
+
+- Native console: `tbg.activity_log [tail [count] | status | help]`
+- Files: `BlacksmithGuild_ActivityTrace.jsonl`, `BlacksmithGuild_ActivityTrace.json`
 
 ## 3. Batch dynasty family spawn
 
