@@ -241,6 +241,36 @@ if ($contract) {
     $modeAction = $contract.singleEntryPoint.actions.PSObject.Properties['mode']
     if ($null -ne $modeAction -and [string]$contract.singleEntryPoint.nativeConsoleLifecycleMode -match 'tbg\.lifecycle_mode') { Add-Pass 'contract exposes lifecycle mode toggle' } else { Add-Failure 'contract exposes lifecycle mode toggle' }
 }
+$mapNotifications = Get-Text 'src/BlacksmithGuild/DevTools/TbgMapNotificationService.cs'
+$granularActivity = Get-Text 'src/BlacksmithGuild/DevTools/Reporting/GranularActivityService.cs'
+$hotkeys = Get-Text 'src/BlacksmithGuild/DevTools/DevHotkeyHandler.cs'
+Require-Match 'map notifications expose native clear-all console command' $mapNotifications 'CommandLineArgumentFunction\("notifications", "tbg"\)'
+Require-Match 'map notifications call native RemoveAllNotifications' $mapNotifications 'RemoveAllNotifications'
+Require-Match 'map notifications support TBG-only clear' $mapNotifications 'ClearMapNotifications\(bool tbgOnly\)'
+Require-Match 'map notifications cap visible TBG notices' $mapNotifications 'MaxVisibleTbgNotifications = 6'
+Require-Match 'map notifications suppress duplicates' $mapNotifications 'DuplicateWindowSeconds'
+Require-Match 'granular activity filters significant in-game notices' $granularActivity 'ShouldShowInGameNotice'
+Require-Match 'granular activity keeps Party Rescue notices' $granularActivity '"Party Rescue"'
+Require-Match 'granular activity keeps Named Ladder forged notices' $granularActivity '"Named Ladder"'
+Require-Match 'granular activity keeps trace granularity' $granularActivity 'GuildLog\.EnqueueFileLine\(path, SerializeEvent\(item\)'
+Require-Match 'clear-all notification hotkey is wired' $hotkeys 'TryClearNotificationsHotkey\(InputKey\.U'
+Require-Match 'clear-all notification hotkey label is Ctrl+Alt+U' $hotkeys 'Ctrl\+Alt\+U'
+if ($contract) {
+    if ($contract.notificationGovernance -and $contract.notificationGovernance.rightSideOnlySignificant -eq $true -and [int]$contract.notificationGovernance.maxVisibleTbgNotifications -eq 6 -and [string]$contract.notificationGovernance.clearAllCommand -match 'tbg\.notifications clear' -and [string]$contract.notificationGovernance.clearAllHotkey -eq 'Ctrl+Alt+U' -and [string]$contract.notificationGovernance.nativeClearMethod -match 'RemoveAllNotifications') { Add-Pass 'contract defines notification governance and clear-all' } else { Add-Failure 'contract defines notification governance and clear-all' }
+}
+$rescueSource = Get-Text 'src/BlacksmithGuild/DevTools/PartyRescueService.cs'
+Require-Match 'rescue high-risk prompt uses native center inquiry' $rescueSource 'MultiSelectionInquiryData'
+Require-Match 'rescue high-risk prompt calls ShowMultiSelectionInquiry' $rescueSource 'MBInformationManager\.ShowMultiSelectionInquiry'
+Require-Match 'rescue high-risk loss threshold is defined' $rescueSource 'HighRiskLossChanceThreshold = 0.60f'
+Require-Match 'rescue inquiry offers send [Y] and decline [N] choices' $rescueSource 'Send .* \[Y\]'
+Require-Match 'rescue inquiry decline choice has [N] hotkey' $rescueSource 'Leave them to their fate  \[N\]'
+Require-Match 'rescue inquiry answers can come from hotkeys' $rescueSource 'AnswerPendingInquiry\(bool approve, string source\)'
+Require-Match 'rescue hotkey Y approves inquiry' $hotkeys 'TryPartyRescueAnswerHotkey\(InputKey\.Y, approve: true'
+Require-Match 'rescue hotkey N declines inquiry' $hotkeys 'TryPartyRescueAnswerHotkey\(InputKey\.N, approve: false'
+Require-Match 'rescue report records center prompt and hotkeys' $rescueSource 'promptHotkeys'
+if ($contract) {
+    if ($contract.highRiskRescueChoiceRule -and [double]$contract.highRiskRescueChoiceRule.lossChanceThreshold -ge 0.6 -and [string]$contract.highRiskRescueChoiceRule.promptSurface -eq 'center_screen_multi_selection_inquiry' -and [string]$contract.highRiskRescueChoiceRule.hotkeys -match 'Y=send,N=decline') { Add-Pass 'contract defines high-risk rescue center inquiry and hotkeys' } else { Add-Failure 'contract defines high-risk rescue center inquiry and hotkeys' }
+}
 
 # Hostile settlement exclusion (governance, all lifecycles).
 $hostileGuard = Get-Text 'src/BlacksmithGuild/DevTools/HostileSettlementGuard.cs'

@@ -17,11 +17,20 @@ Blocked victims: main hero, player clan members, player companions, spouse, dire
 
 The rescue does **not** teleport or pull the main party. It picks an idle player-clan party led by a companion, family member or clan member (an army is represented by its leader party) that is not in a battle, not in a settlement, and not a caravan/villager. It teleports that helper (and all parties in its army) to the target position, then attaches the helper side to the live target `MapEvent`. If direct positioning fails, the helper gets a move-to-point order instead.
 
-Before dispatch, the service computes and reports two 90% confidence intervals from current live party strengths: severity of the attack (0-100%) and win chance of the dispatched helper plus the target's defenders (0-100%). The same numbers are written to the report, the activity trace, the in-game message feed and the right-side map notification.
+Before dispatch, the service computes and reports two 90% confidence intervals from current live party strengths: severity of the attack (0-100%) and win chance of the dispatched helper plus the target's defenders (0-100%). The same numbers are written to the report and the activity trace. Routine and high-risk warnings do not pile into the right-side map notifications.
+
+### High-risk fray choice (center-screen inquiry and hotkeys)
+
+When the target's loss risk reaches **60%** (`HighRiskLossChanceThreshold`, target loss chance = attacker strength / (attacker + target strength)), the service does **not** auto-dispatch. It shows a native center-screen character-choice style prompt (the same medium used for trait choices), titled `A Cry for Help`. The prompt states the attacked party or caravan, attacker, loss risk, attack severity with 90% CI, ready helper and win chance with the helper. The operator chooses:
+
+- **Send `<helper>` into the fray [Y]** — dispatches the idle clan party or army through the existing teleport/join path. The main party is not moved.
+- **Leave them to their fate [N]** — declines; the target is suppressed for the 60-second retry cooldown.
+
+If no idle clan party or army is available, the center prompt has one acknowledgement choice `[Y]`. Answer by clicking or with hotkeys **Y** (send/acknowledge) or **N** (decline). The inquiry result, prompt type, loss chance and decision source are recorded in `BlacksmithGuild_PartyRescue.json` (`targetLossChance`, `highRisk`, `promptType`, `promptHotkeys`, `awaitingOperator`, `pendingChoice`, `decisionSource`). Contract: `.tbg/workflows/blacksmithing-stamina.contract.json` (`highRiskRescueChoiceRule`).
 
 - Toggle: `tbg.party_rescue on | off | toggle | status`
 - Report: `BlacksmithGuild_PartyRescue.json` (`schema` v2: `dispatchMode=idle_clan_party`, `mainPartyMoved=false`, `helperName`, `severity`/`severityCiLow`/`severityCiHigh`, `winProbability`/`winCiLow`/`winCiHigh`, `threats`, `events`)
-- Notifications: right-side map icon (`battle` style) plus in-game message feed on alert, dispatch/join, timeout and resolution
+- Notifications: high-risk warning uses the center-screen choice, not a right-side icon; auto-dispatch alerts, join, timeout and resolution use significant-event notices under the notification cap and clear-all (`tbg.notifications clear` / Ctrl+Alt+U)
 
 ## 2a. Granular activity log and right-side notifications
 

@@ -9,6 +9,7 @@ using BlacksmithGuild.DevTools.Reporting;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.MapEvents;
 using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.Core;
 using TaleWorlds.Library;
 
 namespace BlacksmithGuild.DevTools
@@ -31,6 +32,7 @@ namespace BlacksmithGuild.DevTools
         private const int AttemptIntervalMs = 1000;
         private const int TravelTimeoutMs = 90000;
         private const int RetryCooldownMs = 60000;
+        private const float HighRiskLossChanceThreshold = 0.60f;
 
         private static DateTime _lastTickUtc = DateTime.MinValue;
         private static MobileParty _targetParty;
@@ -47,6 +49,12 @@ namespace BlacksmithGuild.DevTools
         private static string _detail = "idle";
         private static string _attackerName;
         private static RescueAssessment _assessment;
+        private static bool _inquiryActive;
+        private static bool _suppressInquiryCallback;
+        private static string _pendingChoice;
+        private static string _inquiryAnswerSource;
+        private static DateTime _inquiryShownUtc = DateTime.MinValue;
+        private static string _inquiryTargetId;
         private static readonly List<string> _events = new List<string>();
         private static readonly List<string> _lastThreats = new List<string>();
 
@@ -64,6 +72,8 @@ namespace BlacksmithGuild.DevTools
             public float WinChance;
             public float WinLow;
             public float WinHigh;
+            public float TargetLossChance;
+            public bool HighRisk;
             public float HelperDistance;
             public string AttackerName;
             public float TargetDistanceToMain;
@@ -71,7 +81,26 @@ namespace BlacksmithGuild.DevTools
 
         public static bool Enabled => DevToolsConfig.PartyRescueEnabled;
         public static bool HasActiveRescue => _targetParty != null && !string.Equals(_phase, "idle", StringComparison.OrdinalIgnoreCase);
+        public static bool HasPendingInquiry => _inquiryActive;
         public static string Phase => _phase;
+
+        public static bool AnswerPendingInquiry(bool approve, string source)
+        {
+            if (!_inquiryActive)
+            {
+                return false;
+            }
+
+            _pendingChoice = approve
+                ? (_assessment?.HelperId != null ? "send" : "ack")
+                : "decline";
+            _inquiryAnswerSource = string.IsNullOrWhiteSpace(source) ? "hotkey" : source;
+            DismissInquirySafe();
+            DebugLogger.Test(
+                "[TBG RESCUE] operator answered inquiry choice=" + _pendingChoice + " source=" + _inquiryAnswerSource,
+                showInGame: false);
+            return true;
+        }
 
         [CommandLineFunctionality.CommandLineArgumentFunction("party_rescue", "tbg")]
         public static string PartyRescueNativeConsoleCommand(List<string> arguments)
@@ -150,11 +179,22 @@ namespace BlacksmithGuild.DevTools
             {
                 if (!DevToolsConfig.PartyRescueEnabled)
                 {
+                    if (_inquiryActive || _pendingChoice != null)
+                    {
+                        ResetTarget("off");
+                    }
+
                     return;
                 }
 
                 if (Campaign.Current == null || Hero.MainHero == null || MobileParty.MainParty == null)
                 {
+                    return;
+                }
+
+                if (_inquiryActive || _pendingChoice != null)
+                {
+                    TickPendingInquiry(now);
                     return;
                 }
 
@@ -221,6 +261,12 @@ namespace BlacksmithGuild.DevTools
 
                 if (_assessment.HelperId == null)
                 {
+                    if (_assessment.HighRisk)
+                    {
+                        ShowHighRiskInquiry(now);
+                        return;
+                    }
+
                     _detail = "no idle clan party available for " + SafeName(_targetParty);
                     SuppressParty(SafeId(_targetParty), now);
                     GranularActivityService.RescueStep("no_helper", _detail, BuildAssessmentFields(), "warn");
@@ -236,6 +282,12 @@ namespace BlacksmithGuild.DevTools
                 }
 
                 _helperParty = FindHelperPartyById(_assessment.HelperId);
+                if (_assessment.HighRisk)
+                {
+                    ShowHighRiskInquiry(now);
+                    return;
+                }
+
                 _detail = "dispatching " + _assessment.HelperKind + " " + _assessment.HelperName
                     + " to attacked " + _targetType + " " + SafeName(_targetParty);
                 GranularActivityService.RescueStep("detected", BuildDispatchMessage(), BuildAssessmentFields(), "warn");
@@ -416,6 +468,8 @@ namespace BlacksmithGuild.DevTools
                 var typeBonus = string.Equals(targetType, "family", StringComparison.OrdinalIgnoreCase)
                     ? 0.15f
                     : (string.Equals(targetType, "caravan", StringComparison.OrdinalIgnoreCase) ? 0.05f : 0.10f);
+                result.TargetLossChance = Clamp01(lossChance);
+                result.HighRisk = result.TargetLossChance >= HighRiskLossChanceThreshold;
                 var severity = Clamp01(0.25f + 0.60f * lossChance + typeBonus);
                 var targetCount = Math.Max(1f, result.TargetStrength / 4f + result.AttackerStrength / 4f);
                 var severitySe = 0.07f + 0.12f / (float)Math.Sqrt(Math.Min(400f, Math.Max(8f, targetCount)));
@@ -831,6 +885,11 @@ namespace BlacksmithGuild.DevTools
 
         private static void ResetTarget(string detail)
         {
+            if (_inquiryActive || _pendingChoice != null)
+            {
+                DismissInquirySafe();
+            }
+
             _targetParty = null;
             _helperParty = null;
             _attackerParty = null;
@@ -840,6 +899,11 @@ namespace BlacksmithGuild.DevTools
             _phase = "idle";
             _helperTeleported = false;
             _helperJoined = false;
+            _inquiryActive = false;
+            _pendingChoice = null;
+            _inquiryAnswerSource = null;
+            _inquiryShownUtc = DateTime.MinValue;
+            _inquiryTargetId = null;
             _detail = detail ?? "idle";
             WriteReport();
         }
@@ -854,6 +918,230 @@ namespace BlacksmithGuild.DevTools
 
             _detail = text;
             WriteReport();
+        }
+
+        private static void ShowHighRiskInquiry(DateTime now)
+        {
+            try
+            {
+                _inquiryActive = true;
+                _pendingChoice = null;
+                _inquiryAnswerSource = null;
+                _inquiryShownUtc = now;
+                _inquiryTargetId = SafeId(_targetParty);
+                _phase = "awaiting_operator";
+                var hasHelper = _assessment?.HelperId != null;
+                _detail = hasHelper
+                    ? "awaiting operator rescue choice for " + _targetType + " " + SafeName(_targetParty)
+                    : "awaiting operator acknowledgement: no idle clan party for " + SafeName(_targetParty);
+
+                var elements = new List<InquiryElement>();
+                if (hasHelper)
+                {
+                    elements.Add(new InquiryElement(
+                        "send",
+                        "Send " + _assessment.HelperKind + " " + _assessment.HelperName + " into the fray  [Y]",
+                        null,
+                        true,
+                        "Send the idle clan party to help. The main party stays on its workflow."));
+                    elements.Add(new InquiryElement(
+                        "decline",
+                        "Leave them to their fate  [N]",
+                        null,
+                        true,
+                        "Do not send a helper for this attack."));
+                }
+                else
+                {
+                    elements.Add(new InquiryElement(
+                        "ack",
+                        "Understood - no idle clan party is available  [Y]",
+                        null,
+                        true,
+                        "Close this warning. The main party was not moved."));
+                }
+
+                var data = new MultiSelectionInquiryData(
+                    "A Cry for Help",
+                    BuildInquiryBody(),
+                    elements,
+                    true,
+                    1,
+                    1,
+                    hasHelper ? "Send rescue (Y)" : "Understood (Y)",
+                    hasHelper ? "Decline (N)" : null,
+                    selected => OnInquiryAffirmative(selected),
+                    selected => OnInquiryNegative(selected),
+                    "event:/ui/notification/quest_update",
+                    false);
+                MBInformationManager.ShowMultiSelectionInquiry(data, false, true);
+                RecordEvent("operator_prompt:" + _targetType + ":" + SafeName(_targetParty)
+                    + ":loss=" + Percent(_assessment.TargetLossChance) + "%");
+                GranularActivityService.RescueStep(
+                    "operator_prompt",
+                    "High-risk attack on " + _targetType + " " + SafeName(_targetParty) + " by " + _attackerName
+                        + "; center-screen choice shown (Y send, N decline)",
+                    BuildAssessmentFields(),
+                    "warn");
+                DebugLogger.Test("[TBG RESCUE] center-screen high-risk inquiry shown for " + SafeName(_targetParty), showInGame: false);
+            }
+            catch (Exception ex)
+            {
+                _inquiryActive = false;
+                DebugLogger.Test("[TBG RESCUE] center inquiry failed: " + ex.Message, showInGame: false);
+                if (_assessment?.HelperId != null)
+                {
+                    _phase = "dispatching";
+                    _detail = "dispatching " + _assessment.HelperKind + " " + _assessment.HelperName
+                        + " to attacked " + _targetType + " " + SafeName(_targetParty);
+                }
+                else
+                {
+                    SuppressParty(SafeId(_targetParty), now);
+                    ResetTarget("no idle clan party available for " + SafeName(_targetParty));
+                }
+            }
+        }
+
+        private static void TickPendingInquiry(DateTime now)
+        {
+            try
+            {
+                if (!_inquiryActive && string.IsNullOrEmpty(_pendingChoice))
+                {
+                    return;
+                }
+
+                if (!_inquiryActive)
+                {
+                    _pendingChoice = null;
+                    return;
+                }
+
+                if (string.IsNullOrEmpty(_pendingChoice))
+                {
+                    if (_targetParty == null || !StillUnderAttack(_targetParty, out _, out _, out _))
+                    {
+                        var name = SafeName(_targetParty);
+                        DismissInquirySafe();
+                        _inquiryActive = false;
+                        RecordEvent("resolved_while_prompt:" + name);
+                        GranularActivityService.RescueStep(
+                            "resolved",
+                            "Attack ended while waiting for operator choice for " + name,
+                            BuildAssessmentFields(),
+                            "success");
+                        ResetTarget("attack ended while waiting for operator choice for " + name);
+                    }
+
+                    return;
+                }
+
+                var choice = _pendingChoice;
+                var source = _inquiryAnswerSource ?? "inquiry";
+                _pendingChoice = null;
+                _inquiryActive = false;
+                DismissInquirySafe();
+                var helper = _assessment?.HelperId == null ? null : FindHelperPartyById(_assessment.HelperId);
+                var targetName = SafeName(_targetParty);
+                if (string.Equals(choice, "send", StringComparison.OrdinalIgnoreCase) && helper != null)
+                {
+                    _helperParty = helper;
+                    _phase = "dispatching";
+                    _travelStartedUtc = now;
+                    _lastAttemptUtc = DateTime.MinValue;
+                    _helperTeleported = false;
+                    _helperJoined = false;
+                    var choiceDetail = "operator chose to send " + _assessment.HelperKind + " " + _assessment.HelperName
+                        + " to " + _targetType + " " + targetName + " (" + source + ")";
+                    RecordEvent("operator_choice:send:" + targetName);
+                    GranularActivityService.RescueStep("operator_choice", choiceDetail, BuildAssessmentFields(), "info");
+                    DebugLogger.Test("[TBG RESCUE] " + choiceDetail, showInGame: false);
+                    InGameNotice.Info(ModDisplay.CompactLine("Party Rescue", choiceDetail + "."));
+                    Tick(now);
+                    return;
+                }
+
+                var declinedDetail = "operator declined rescue for " + _targetType + " " + targetName + " (" + source + ")";
+                SuppressParty(SafeId(_targetParty), now);
+                RecordEvent("operator_choice:decline:" + targetName);
+                GranularActivityService.RescueStep("declined", declinedDetail, BuildAssessmentFields(), "info");
+                DebugLogger.Test("[TBG RESCUE] " + declinedDetail, showInGame: false);
+                InGameNotice.Info(ModDisplay.CompactLine("Party Rescue", declinedDetail + "."));
+                ResetTarget(declinedDetail);
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test("[TBG RESCUE] pending inquiry tick failed: " + ex.Message, showInGame: false);
+            }
+        }
+
+        private static string BuildInquiryBody()
+        {
+            if (_assessment == null)
+            {
+                return _detail;
+            }
+
+            var target = _targetType + " " + SafeName(_targetParty);
+            var sb = new StringBuilder();
+            sb.Append(target + " is under attack by " + _attackerName + ".");
+            sb.Append("\nRisk of losing the party: " + Percent(_assessment.TargetLossChance) + "%.");
+            sb.Append(" Attack severity: " + Percent(_assessment.Severity) + "% (90% CI "
+                + Percent(_assessment.SeverityLow) + "-" + Percent(_assessment.SeverityHigh) + "%).");
+            if (_assessment.HelperId != null)
+            {
+                sb.Append("\nReady to answer: " + _assessment.HelperKind + " " + _assessment.HelperName
+                    + " (strength " + _assessment.HelperStrength.ToString("0", CultureInfo.InvariantCulture) + ").");
+                sb.Append(" Win chance with the helper: " + Percent(_assessment.WinChance) + "% (90% CI "
+                    + Percent(_assessment.WinLow) + "-" + Percent(_assessment.WinHigh) + "%).");
+                sb.Append("\nY = send rescue   N = decline.");
+            }
+            else
+            {
+                sb.Append("\nNo idle clan party or army is available to send. The main party stays on its workflow.");
+                sb.Append("\nY = acknowledge.");
+            }
+
+            return sb.ToString();
+        }
+
+        private static void OnInquiryAffirmative(List<InquiryElement> selected)
+        {
+            if (!_inquiryActive || _suppressInquiryCallback)
+            {
+                return;
+            }
+
+            _pendingChoice = _assessment?.HelperId != null ? "send" : "ack";
+            _inquiryAnswerSource = "inquiry";
+        }
+
+        private static void OnInquiryNegative(List<InquiryElement> selected)
+        {
+            if (!_inquiryActive || _suppressInquiryCallback)
+            {
+                return;
+            }
+
+            _pendingChoice = "decline";
+            _inquiryAnswerSource = "inquiry";
+        }
+
+        private static void DismissInquirySafe()
+        {
+            try
+            {
+                _suppressInquiryCallback = true;
+                InformationManager.HideInquiry();
+            }
+            catch
+            {
+            }
+            finally
+            {
+                _suppressInquiryCallback = false;
+            }
         }
 
         private static string BuildDispatchMessage()
@@ -906,6 +1194,8 @@ namespace BlacksmithGuild.DevTools
             fields["helperStrength"] = _assessment.HelperStrength.ToString("0", CultureInfo.InvariantCulture);
             fields["targetStrength"] = _assessment.TargetStrength.ToString("0", CultureInfo.InvariantCulture);
             fields["attackerStrength"] = _assessment.AttackerStrength.ToString("0", CultureInfo.InvariantCulture);
+            fields["lossChance"] = Percent(_assessment.TargetLossChance) + "%";
+            fields["highRisk"] = _assessment.HighRisk ? "true" : "false";
             fields["targetType"] = _targetType;
             fields["target"] = _targetParty == null ? null : SafeName(_targetParty);
             fields["attacker"] = _attackerName;
@@ -1258,6 +1548,13 @@ namespace BlacksmithGuild.DevTools
                 builder.AppendLine("  \"winProbability\": " + Float(a == null ? 0f : a.WinChance) + ",");
                 builder.AppendLine("  \"winCiLow\": " + Float(a == null ? 0f : a.WinLow) + ",");
                 builder.AppendLine("  \"winCiHigh\": " + Float(a == null ? 0f : a.WinHigh) + ",");
+                builder.AppendLine("  \"targetLossChance\": " + Float(a == null ? 0f : a.TargetLossChance) + ",");
+                builder.AppendLine("  \"highRisk\": " + (a != null && a.HighRisk ? "true" : "false") + ",");
+                builder.AppendLine("  \"promptType\": \"center_screen_multi_selection_inquiry\",");
+                builder.AppendLine("  \"promptHotkeys\": \"Y=send,N=decline\",");
+                builder.AppendLine("  \"awaitingOperator\": " + (_inquiryActive ? "true" : "false") + ",");
+                builder.AppendLine("  \"pendingChoice\": " + FormatNullable(_pendingChoice) + ",");
+                builder.AppendLine("  \"decisionSource\": " + FormatNullable(_inquiryAnswerSource) + ",");
                 builder.AppendLine("  \"helperStrength\": " + Float(a == null ? 0f : a.HelperStrength) + ",");
                 builder.AppendLine("  \"targetStrength\": " + Float(a == null ? 0f : a.TargetStrength) + ",");
                 builder.AppendLine("  \"attackerStrength\": " + Float(a == null ? 0f : a.AttackerStrength) + ",");

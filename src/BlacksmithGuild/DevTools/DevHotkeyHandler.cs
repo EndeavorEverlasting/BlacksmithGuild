@@ -39,6 +39,9 @@ namespace BlacksmithGuild.DevTools
         private static bool _legacyNWasDown;
         private static bool _legacyJWasDown;
         private static bool _legacyKWasDown;
+        private static bool _legacyUWasDown;
+        private static bool _rescueYWasDown;
+        private static bool _rescueNWasDown;
         private static bool _ctrlAltAWasDown;
         private static bool _ctrlAltEWasDown;
         private static bool _leftMouseWasDown;
@@ -79,6 +82,24 @@ namespace BlacksmithGuild.DevTools
 
         private static void PollHotkeys()
         {
+            if (PartyRescueService.HasPendingInquiry)
+            {
+                if (TryPartyRescueAnswerHotkey(InputKey.Y, approve: true, "Y", ref _rescueYWasDown))
+                {
+                    return;
+                }
+
+                if (TryPartyRescueAnswerHotkey(InputKey.N, approve: false, "N", ref _rescueNWasDown))
+                {
+                    return;
+                }
+            }
+            else
+            {
+                _rescueYWasDown = Input.IsKeyDown(InputKey.Y);
+                _rescueNWasDown = Input.IsKeyDown(InputKey.N);
+            }
+
             bool leftMouseDown = Input.IsKeyDown(InputKey.LeftMouseButton);
             bool leftClickFired = leftMouseDown && !_leftMouseWasDown;
             _leftMouseWasDown = leftMouseDown;
@@ -248,6 +269,11 @@ namespace BlacksmithGuild.DevTools
                     return;
                 }
 
+                if (TryClearNotificationsHotkey(InputKey.U, ref _legacyUWasDown))
+                {
+                    return;
+                }
+
                 if (TryFireEdge(InputKey.D, ref _legacyDWasDown))
                 {
                     RunCommand("Ctrl+Alt+D", DevCommandRegistry.AdvanceOneDayCommand, "Ctrl+Alt+D");
@@ -312,6 +338,7 @@ namespace BlacksmithGuild.DevTools
             _legacyNWasDown = Input.IsKeyDown(InputKey.N);
             _legacyJWasDown = Input.IsKeyDown(InputKey.J);
             _legacyKWasDown = Input.IsKeyDown(InputKey.K);
+            _legacyUWasDown = Input.IsKeyDown(InputKey.U);
             _ctrlAltAWasDown = Input.IsKeyDown(InputKey.A);
             _ctrlAltEWasDown = Input.IsKeyDown(InputKey.E);
         }
@@ -351,6 +378,61 @@ namespace BlacksmithGuild.DevTools
             }
 
             RunCommand(label, commandName, label);
+            return true;
+        }
+
+        private static bool TryPartyRescueAnswerHotkey(InputKey key, bool approve, string label, ref bool wasDown)
+        {
+            if (!PartyRescueService.HasPendingInquiry)
+            {
+                wasDown = Input.IsKeyDown(key);
+                return false;
+            }
+
+            if (!OperatorModeService.GetSnapshot().GameForeground)
+            {
+                wasDown = Input.IsKeyDown(key);
+                return false;
+            }
+
+            bool isDown = Input.IsKeyDown(key);
+            bool fired = isDown && !wasDown;
+            wasDown = isDown;
+            if (!fired)
+            {
+                return false;
+            }
+
+            HotkeyTraceService.OnKeyDetected(label);
+            var ok = PartyRescueService.AnswerPendingInquiry(approve, "hotkey:" + label);
+            if (ok)
+            {
+                InGameNotice.Info(ModDisplay.CompactLine("Rescue choice", approve ? "Sending rescue." : "Declining rescue."));
+            }
+
+            return ok;
+        }
+
+        private static bool TryClearNotificationsHotkey(InputKey key, ref bool wasDown)
+        {
+            if (!GameSessionState.CanPollHelpHotkeys)
+            {
+                wasDown = Input.IsKeyDown(key);
+                return false;
+            }
+
+            bool isDown = Input.IsKeyDown(key);
+            bool fired = isDown && !wasDown;
+            wasDown = isDown;
+            if (!fired)
+            {
+                return false;
+            }
+
+            HotkeyTraceService.OnKeyDetected("Ctrl+Alt+U");
+            var result = TbgMapNotificationService.ClearMapNotifications(tbgOnly: false);
+            InGameNotice.Info(ModDisplay.CompactLine("Ctrl+Alt+U", result));
+            DebugLogger.Test("[TBG NOTIF] hotkey clear: " + result, showInGame: false);
             return true;
         }
 

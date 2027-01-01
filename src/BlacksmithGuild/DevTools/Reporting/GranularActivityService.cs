@@ -152,6 +152,11 @@ namespace BlacksmithGuild.DevTools
         {
             detail = Shorten(detail, MaxNoticeChars);
             Trace(domain, step, detail, null, severity);
+            if (!ShouldShowInGameNotice(domain, step, severity))
+            {
+                return;
+            }
+
             var line = ModDisplay.CompactLine("TBG " + domain, detail);
             try
             {
@@ -182,6 +187,42 @@ namespace BlacksmithGuild.DevTools
                 detail ?? string.Empty,
                 string.IsNullOrWhiteSpace(iconStyle) ? "newborn" : iconStyle,
                 position);
+        }
+
+        private static bool ShouldShowInGameNotice(string domain, string step, string severity)
+        {
+            var level = (severity ?? "info").Trim().ToLowerInvariant();
+            if (level == "warn" || level == "warning" || level == "critical" || level == "fail")
+            {
+                return true;
+            }
+
+            var area = (domain ?? string.Empty).Trim();
+            var action = (step ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.Equals(area, "Party Rescue", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (string.Equals(area, "Named Ladder", StringComparison.OrdinalIgnoreCase)
+                && action == "forged")
+            {
+                return true;
+            }
+
+            if (string.Equals(area, "Blacksmithing", StringComparison.OrdinalIgnoreCase)
+                && (action == "forged" || action == "run_failed"))
+            {
+                return true;
+            }
+
+            if (string.Equals(area, "Trade Route", StringComparison.OrdinalIgnoreCase)
+                && action == "mission_done")
+            {
+                return true;
+            }
+
+            return false;
         }
 
         public static void TradeStep(

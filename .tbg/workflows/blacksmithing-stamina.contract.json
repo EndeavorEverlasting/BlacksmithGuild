@@ -310,6 +310,49 @@
       "wrapper": "Smithing.cmd start|abort"
     }
   },
+  "highRiskRescueChoiceRule": {
+    "rule": "When a player party or caravan under attack is at high risk of losing (target loss chance >= 60%), PartyRescueService does not auto-dispatch and does not post a right-side notification for the warning. It shows a center-screen native multi-selection inquiry like a trait choice: title 'A Cry for Help', target/attacker, loss risk, attack severity CI, helper and win chance, with choices to send the idle clan party into the fray or leave them to their fate. Answer by click or hotkey: Y = send rescue (or acknowledge when no helper is available), N = decline. The inquiry does not move the main party. After send, dispatch and join continue through the existing idle-clan-party rescue path; decline suppresses the target for the retry cooldown.",
+    "lossChanceThreshold": 0.6,
+    "promptSurface": "center_screen_multi_selection_inquiry",
+    "title": "A Cry for Help",
+    "hotkeys": "Y=send,N=decline",
+    "sourceAnchors": [
+      "PartyRescueService",
+      "MultiSelectionInquiryData",
+      "ShowMultiSelectionInquiry",
+      "AnswerPendingInquiry",
+      "TryPartyRescueAnswerHotkey",
+      "HighRiskLossChanceThreshold"
+    ]
+  },
+  "notificationGovernance": {
+    "rule": "Right-side map notifications are reserved for the most significant events only. Routine rest, town trade, trade-circuit stops, route next-stop and other granular steps go to the activity trace, JSONL receipts and the native console (tbg.activity_log) without adding right-side icons or message-feed spam. Significant events are: Party Rescue, Named Ladder forged, Blacksmithing forged or failed run, Trade Route mission_done, and any warn/critical/fail notification. Duplicate right-side notifications within 10 seconds are suppressed and at most 6 TBG right-side notifications stay visible. The operator can clear all right-side map notifications in one action: native console tbg.notifications clear (all) or tbg.notifications clear tbg (mod only), or hotkey Ctrl+Alt+U (all).",
+    "rightSideOnlySignificant": true,
+    "granularitySurface": "tbg.activity_log [tail [count] | status | help], BlacksmithGuild_ActivityTrace.jsonl, BlacksmithGuild_ActivityTrace.json and lifecycle receipt JSON files",
+    "significantDomains": [
+      "Party Rescue",
+      "Named Ladder:forged",
+      "Blacksmithing:forged",
+      "Blacksmithing:run_failed",
+      "Trade Route:mission_done",
+      "severity:warn/critical/fail"
+    ],
+    "maxVisibleTbgNotifications": 6,
+    "duplicateWindowSeconds": 10,
+    "clearAllCommand": "tbg.notifications clear",
+    "clearTbgCommand": "tbg.notifications clear tbg",
+    "statusCommand": "tbg.notifications status",
+    "clearAllHotkey": "Ctrl+Alt+U",
+    "nativeClearMethod": "MapNotificationVM.RemoveAllNotifications",
+    "sourceAnchors": [
+      "TbgMapNotificationService",
+      "ClearMapNotifications",
+      "RemoveAllNotifications",
+      "ShouldShowInGameNotice",
+      "tbg.notifications",
+      "Ctrl+Alt+U"
+    ]
+  },
   "tradingRules": {
     "rule": "Trading lifecycle in the town traversal loop. On every town visit the loop runs TownTradeService.TryRunTownTradePass: it evaluates the party's trade goods against the town and sells a stack only when the item's native price color is red (HighProfit), the game's grossly-above-average band from SPItemVM.GetProfitTypeFromDiff: average purchase price < sell price * 0.8, where average purchase price = -IPlayerTradeBehavior.GetProjectedProfit(element, sellPrice) + sellPrice (the game's own TradeSkillCampaignBehavior average). Non-red items (Default, Profit, Loss, HighLoss) are never sold; an item with no native average purchase price has color Default and is never sold. Profit-only: the sell price must be grossly above the average. The rule is enforced at the single trade chokepoint MapTradeTradeActionReflection.TryExecuteSell, not only in the loop.",
     "nativeRule": "SPItemVM.GetProfitTypeFromDiff (TaleWorlds.CampaignSystem.ViewModelCollection.dll): HighProfit when averageValue < currentValue * 0.8; Profit < currentValue * 0.95; Loss > currentValue * 1.05; HighLoss > currentValue * 1.2; Default otherwise (ProfitTypes HighLoss=-2, Loss=-1, Default=0, Profit=1, HighProfit=2)",
