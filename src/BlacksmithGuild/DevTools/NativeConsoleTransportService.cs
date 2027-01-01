@@ -255,6 +255,16 @@ namespace BlacksmithGuild.DevTools
                 return DynastySpawnService.TryRunConsoleCommand(name, arguments, "console." + name, out detail);
             }
 
+            if (ClanPatrol.ClanPatrolService.IsConsoleCommand(name))
+            {
+                return ClanPatrol.ClanPatrolService.TryRunConsoleCommand(name, arguments, "console." + name, out detail);
+            }
+
+            if (ClanPatrol.FriendlyClanService.IsConsoleCommand(name))
+            {
+                return ClanPatrol.FriendlyClanService.TryRunConsoleCommand(name, arguments, "console." + name, out detail);
+            }
+
             if (SoundDeviceService.IsConsoleCommand(name))
             {
                 return SoundDeviceService.TryRunFromArguments(arguments, "console." + name, out detail);

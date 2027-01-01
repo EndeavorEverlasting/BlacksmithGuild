@@ -1,4 +1,5 @@
 using BlacksmithGuild.CampaignRuntime;
+using BlacksmithGuild.ClanPatrol;
 using BlacksmithGuild.Cohesion;
 using BlacksmithGuild.DevTools;
 using BlacksmithGuild.DevTools.QuickStart;
@@ -25,6 +26,7 @@ namespace BlacksmithGuild.Behaviors
         public BlacksmithGuildCampaignBehavior()
         {
             GoldDeficitGuardService.ResetForCampaign();
+            ClanPatrolService.ResetForCampaign();
         }
 
         public void PollGoldDeficitGuard()
@@ -76,6 +78,7 @@ namespace BlacksmithGuild.Behaviors
             WorkshopProfitWatchService.OnDailyTick();
             GoodsPriceWatchService.OnDailyTick();
             SettlementDefenseService.OnDailyTick();
+            ClanPatrolService.OnDailyTick();
             BlacksmithGuild.DevTools.AutoCharacterBuild.HeroArmorConfigurationService.OnDailyTick();
             BlacksmithGuild.DevTools.AutoCharacterBuild.CompanionProgressionParityService.OnDailyTick();
 
@@ -155,6 +158,10 @@ namespace BlacksmithGuild.Behaviors
             TickCostProfiler.Stop("SettlementDefenseService.OnCampaignTick", tickCostStartedAt);
 
             tickCostStartedAt = TickCostProfiler.Start();
+            ClanPatrolService.OnCampaignTick();
+            TickCostProfiler.Stop("ClanPatrolService.OnCampaignTick", tickCostStartedAt);
+
+            tickCostStartedAt = TickCostProfiler.Start();
             var autonomousDriversBlocked = LaunchPathInference.AreAutonomousDriversBlocked(
                 CampaignMapReadyOrchestrator.ImmediateHooksCompleted,
                 CampaignMapReadyOrchestrator.IsPostMapReadyStabilizationWindow);
@@ -217,6 +224,7 @@ namespace BlacksmithGuild.Behaviors
             }
 
             dataStore.SyncData("BlacksmithGuild_GoldDeficitGuardAnchor", ref _goldDeficitGuardAnchor);
+            ClanPatrolService.SyncData(dataStore);
         }
     }
 }

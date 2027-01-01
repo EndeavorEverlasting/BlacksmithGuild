@@ -64,6 +64,8 @@ function Get-DevCommandNames {
         'AutoApplyHeroArmorOn',
         'AutoApplyHeroArmorOff',
         'SpawnDynastyHero',
+        'SpawnClanPatrol',
+        'CreateFriendlyClan',
         'SaveDevStartSaveNow',
         'ReportSaveIdentityNow',
         'PrepareReloadCloseNow',

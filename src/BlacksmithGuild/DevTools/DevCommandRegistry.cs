@@ -91,6 +91,8 @@ namespace BlacksmithGuild.DevTools
                 HeroArmorConfigurationService.AutoOnCommand,
                 HeroArmorConfigurationService.AutoOffCommand,
                 DynastySpawnService.SpawnCommand,
+                ClanPatrol.ClanPatrolService.SpawnCommand,
+                ClanPatrol.FriendlyClanService.CreateCommand,
                 DevSaveService.SaveDevStartSaveNowCommand,
                 SaveIdentityReportService.ReportSaveIdentityNowCommand,
                 ReloadSaveService.PrepareReloadCloseNowCommand,

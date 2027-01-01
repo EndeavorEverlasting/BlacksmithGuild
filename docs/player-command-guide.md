@@ -371,6 +371,28 @@ Full context matrix: [automation-playbook.md](automation-playbook.md).
 
 ---
 
+## Clan Patrol and Friendly Clans
+
+**Clan Patrol** — spawn several auto-leveled clan heroes at once, each leading a party that patrols your fiefs:
+
+```text
+tbg.clan_patrol [count] [troopsPerParty]
+```
+
+Example: `tbg.clan_patrol 4 25` spawns 4 patrol parties of 25 troops each. Defaults: 3 parties, 20 troops each. Inbox: `.\forge.ps1 -Command SpawnClanPatrol -Wait`. Patrol orders are re-issued hourly and saved with the campaign.
+
+**Friendly Clans** — create new NPC clans with good traits, high goodwill (relation 100), a lord party, and a trade caravan:
+
+```text
+tbg.friendly_clan [count] [player|auto|none]
+```
+
+Example: `tbg.friendly_clan 3 auto`. The clans join your kingdom when you have one; otherwise `auto` joins the largest kingdom of your culture. Vanilla war AI then handles their wars and castle captures. Inbox: `.\forge.ps1 -Command CreateFriendlyClan -Wait`.
+
+Results: `BlacksmithGuild_ClanPatrol.json` and `BlacksmithGuild_FriendlyClan.json`. Full contract: [conventions/clan-patrol.md](conventions/clan-patrol.md).
+
+---
+
 ## Related docs
 
 - [functionality-status.md](functionality-status.md) — what is certified

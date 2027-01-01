@@ -45,6 +45,8 @@ namespace BlacksmithGuild.DevTools
             AutoCharacterBuild.HeroArmorConfigurationService.AutoOnCommand,
             AutoCharacterBuild.HeroArmorConfigurationService.AutoOffCommand,
             DynastySpawnService.SpawnCommand,
+            ClanPatrol.ClanPatrolService.SpawnCommand,
+            ClanPatrol.FriendlyClanService.CreateCommand,
             SmithingSafeActionService.RunSmithingSafeActionNowCommand,
             BlacksmithAutomationService.RunBlacksmithAutomationNowCommand,
             BlacksmithingService.RunCommand,

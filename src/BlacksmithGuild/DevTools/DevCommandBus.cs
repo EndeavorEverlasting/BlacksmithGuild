@@ -621,6 +621,16 @@ namespace BlacksmithGuild.DevTools
                 return DynastySpawnService.LastFailReason ?? "dynasty spawn failed";
             }
 
+            if (commandName == ClanPatrol.ClanPatrolService.SpawnCommand)
+            {
+                return ClanPatrol.ClanPatrolService.LastFailReason ?? "clan patrol failed";
+            }
+
+            if (commandName == ClanPatrol.FriendlyClanService.CreateCommand)
+            {
+                return ClanPatrol.FriendlyClanService.LastFailReason ?? "friendly clan failed";
+            }
+
             return "command failed";
         }
 
@@ -650,6 +660,8 @@ namespace BlacksmithGuild.DevTools
                 || commandName == AutoCharacterBuild.HeroArmorConfigurationService.AutoOnCommand
                 || commandName == AutoCharacterBuild.HeroArmorConfigurationService.AutoOffCommand
                 || commandName == DynastySpawnService.SpawnCommand
+                || commandName == ClanPatrol.ClanPatrolService.SpawnCommand
+                || commandName == ClanPatrol.FriendlyClanService.CreateCommand
                 || commandName == DevSaveService.SaveDevStartSaveNowCommand
                 || commandName == AutoTravelService.AutoTravelToRecommendedCommand
                 || commandName == AutoTravelService.AutoTravelChoice1Command
@@ -696,6 +708,8 @@ namespace BlacksmithGuild.DevTools
                 || commandName == AutoCharacterBuild.HeroArmorConfigurationService.AutoOnCommand
                 || commandName == AutoCharacterBuild.HeroArmorConfigurationService.AutoOffCommand
                 || commandName == DynastySpawnService.SpawnCommand
+                || commandName == ClanPatrol.ClanPatrolService.SpawnCommand
+                || commandName == ClanPatrol.FriendlyClanService.CreateCommand
                 || commandName == DevSaveService.SaveDevStartSaveNowCommand
                 || commandName == SmithingSafeActionService.RunSmithingSafeActionNowCommand
                 || commandName == CompanionSmithingQueueService.SyncQueueCommand
@@ -849,6 +863,14 @@ namespace BlacksmithGuild.DevTools
                         : DevCommandResult.Failed;
                 case DynastySpawnService.SpawnCommand:
                     return DynastySpawnService.TryRunInboxCommand(source: commandName, out _)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Failed;
+                case ClanPatrol.ClanPatrolService.SpawnCommand:
+                    return ClanPatrol.ClanPatrolService.TryRunInboxCommand(source: commandName, out _)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Failed;
+                case ClanPatrol.FriendlyClanService.CreateCommand:
+                    return ClanPatrol.FriendlyClanService.TryRunInboxCommand(source: commandName, out _)
                         ? DevCommandResult.Success
                         : DevCommandResult.Failed;
                 case DevSaveService.SaveDevStartSaveNowCommand:
