@@ -142,7 +142,25 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
             }
         }
 
-        private static bool TryApply(string source, bool auto)
+        /// <summary>Applies parity to one hero. Used by the automatic hero provision hook.</summary>
+        public static bool ApplyToHero(Hero hero, string source)
+        {
+            if (hero == null || hero.HeroDeveloper == null)
+            {
+                return false;
+            }
+
+            var mainHero = Hero.MainHero;
+            if (Campaign.Current == null || mainHero == null || mainHero.HeroDeveloper == null)
+            {
+                return false;
+            }
+
+            var effectiveSource = string.IsNullOrWhiteSpace(source) ? "auto:hero-provision" : source;
+            return TryApply(effectiveSource, auto: true, new List<Hero> { hero });
+        }
+
+        private static bool TryApply(string source, bool auto, List<Hero> targetOverride = null)
         {
             LastFailReason = null;
             LastSummary = null;
@@ -157,7 +175,7 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
 
             try
             {
-                var targets = HeroProgressionDevTools.GetPartyProgressionTargets();
+                var targets = targetOverride ?? HeroProgressionDevTools.GetPartyProgressionTargets();
                 if (targets == null || targets.Count == 0)
                 {
                     return Fail("no eligible heroes were found.");
@@ -178,6 +196,7 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
                 var results = new List<HeroParityResult>();
                 var receiptLines = new List<string>();
                 var totalAttributesRaised = 0;
+                var totalSkillsRaised = 0;
                 var totalFocusRaised = 0;
                 var totalPerksPicked = 0;
 
@@ -201,25 +220,27 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
                     if (!isMainHero)
                     {
                         ApplyAttributeParity(mainHero, hero, attributes, result);
+                        ApplySkillParity(mainHero, hero, skills, result);
                         ApplyFocusParity(mainHero, hero, skills, result);
                     }
 
                     ApplyPreferredPerks(hero, skills, archetypeId, result);
 
                     totalAttributesRaised += result.AttributesChanged.Count;
+                    totalSkillsRaised += result.SkillsChanged.Count;
                     totalFocusRaised += result.FocusChanged.Count;
                     totalPerksPicked += result.PerksPicked.Count;
                     results.Add(result);
 
-                    if (result.AttributesChanged.Count > 0 || result.FocusChanged.Count > 0 || result.PerksPicked.Count > 0)
+                    if (result.AttributesChanged.Count > 0 || result.SkillsChanged.Count > 0 || result.FocusChanged.Count > 0 || result.PerksPicked.Count > 0)
                     {
                         receiptLines.Add(
-                            $"{result.Name}: attributes raised {result.AttributesChanged.Count}, focus raised {result.FocusChanged.Count}, perks picked {result.PerksPicked.Count}"
+                            $"{result.Name}: attributes raised {result.AttributesChanged.Count}, skills raised {result.SkillsChanged.Count}, focus raised {result.FocusChanged.Count}, perks picked {result.PerksPicked.Count}"
                             + (result.InMainParty ? string.Empty : " (away from main party)"));
                     }
                 }
 
-                var changed = totalAttributesRaised > 0 || totalFocusRaised > 0 || totalPerksPicked > 0;
+                var changed = totalAttributesRaised > 0 || totalSkillsRaised > 0 || totalFocusRaised > 0 || totalPerksPicked > 0;
                 LastRunChanged = changed;
 
                 if (!changed && auto)
@@ -227,12 +248,12 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
                     return true;
                 }
 
-                WriteResult(effectiveSource, results, totalAttributesRaised, totalFocusRaised, totalPerksPicked);
-                AppendReceipt(effectiveSource, results, totalAttributesRaised, totalFocusRaised, totalPerksPicked);
+                WriteResult(effectiveSource, results, totalAttributesRaised, totalSkillsRaised, totalFocusRaised, totalPerksPicked);
+                AppendReceipt(effectiveSource, results, totalAttributesRaised, totalSkillsRaised, totalFocusRaised, totalPerksPicked);
 
                 LastSummary =
                     $"Companion progression parity: matched {results.Count(entry => !entry.IsMainHero)} companion(s) to main hero, " +
-                    $"attributes raised {totalAttributesRaised}, focus raised {totalFocusRaised}, perks picked {totalPerksPicked}.";
+                    $"attributes raised {totalAttributesRaised}, skills raised {totalSkillsRaised}, focus raised {totalFocusRaised}, perks picked {totalPerksPicked}.";
 
                 DebugLogger.Test($"[TBG COMPANION PARITY] {LastSummary} source={effectiveSource}", showInGame: false);
                 foreach (var line in receiptLines)
@@ -297,6 +318,48 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
                 catch (Exception ex)
                 {
                     result.Warnings.Add($"attribute {attribute?.StringId}: {ex.Message}");
+                }
+            }
+        }
+
+        private static void ApplySkillParity(
+            Hero mainHero,
+            Hero hero,
+            IEnumerable<SkillObject> skills,
+            HeroParityResult result)
+        {
+            foreach (var skill in skills)
+            {
+                if (skill == null)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var before = hero.GetSkillValue(skill);
+                    var reference = mainHero.GetSkillValue(skill);
+                    if (reference <= before)
+                    {
+                        continue;
+                    }
+
+                    if (!HeroProgressionDevTools.SetSkillLevel(hero, skill, reference) || hero.GetSkillValue(skill) < reference)
+                    {
+                        result.Errors.Add($"skill {skill.StringId}: could not reach {reference}");
+                        continue;
+                    }
+
+                    result.SkillsChanged.Add(new SkillChange
+                    {
+                        Skill = skill.StringId,
+                        Before = before,
+                        After = hero.GetSkillValue(skill)
+                    });
+                }
+                catch (Exception ex)
+                {
+                    result.Warnings.Add($"skill {skill?.StringId}: {ex.Message}");
                 }
             }
         }
@@ -439,6 +502,7 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
             string source,
             List<HeroParityResult> results,
             int attributesRaised,
+            int skillsRaised,
             int focusRaised,
             int perksPicked)
         {
@@ -454,6 +518,7 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
                 builder.AppendLine($"  \"heroCount\": {results.Count},");
                 builder.AppendLine($"  \"companionCount\": {results.Count(entry => !entry.IsMainHero)},");
                 builder.AppendLine($"  \"attributesRaised\": {attributesRaised},");
+                builder.AppendLine($"  \"skillsRaised\": {skillsRaised},");
                 builder.AppendLine($"  \"focusRaised\": {focusRaised},");
                 builder.AppendLine($"  \"perksPicked\": {perksPicked},");
                 builder.AppendLine("  \"heroes\": [");
@@ -472,6 +537,16 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
                         builder.AppendLine(
                             $"        {{ \"attribute\": \"{Escape(change.Attribute)}\", \"before\": {change.Before}, \"after\": {change.After} }}"
                             + (i < entry.AttributesChanged.Count - 1 ? "," : string.Empty));
+                    }
+
+                    builder.AppendLine("      ],");
+                    builder.AppendLine("      \"skillsChanged\": [");
+                    for (var i = 0; i < entry.SkillsChanged.Count; i++)
+                    {
+                        var change = entry.SkillsChanged[i];
+                        builder.AppendLine(
+                            $"        {{ \"skill\": \"{Escape(change.Skill)}\", \"before\": {change.Before}, \"after\": {change.After} }}"
+                            + (i < entry.SkillsChanged.Count - 1 ? "," : string.Empty));
                     }
 
                     builder.AppendLine("      ],");
@@ -515,6 +590,7 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
             string source,
             List<HeroParityResult> results,
             int attributesRaised,
+            int skillsRaised,
             int focusRaised,
             int perksPicked)
         {
@@ -528,6 +604,7 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
                 builder.Append($"\"heroCount\":{results.Count},");
                 builder.Append($"\"companionCount\":{results.Count(entry => !entry.IsMainHero)},");
                 builder.Append($"\"attributesRaised\":{attributesRaised},");
+                builder.Append($"\"skillsRaised\":{skillsRaised},");
                 builder.Append($"\"focusRaised\":{focusRaised},");
                 builder.Append($"\"perksPicked\":{perksPicked},");
                 builder.Append("\"pickedPerks\":[");
@@ -616,6 +693,7 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
             public bool IsMainHero;
             public bool InMainParty;
             public List<AttributeChange> AttributesChanged = new List<AttributeChange>();
+            public List<SkillChange> SkillsChanged = new List<SkillChange>();
             public List<FocusChange> FocusChanged = new List<FocusChange>();
             public List<PerkPick> PerksPicked = new List<PerkPick>();
             public List<string> Conflicts = new List<string>();
@@ -626,6 +704,13 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
         private sealed class AttributeChange
         {
             public string Attribute;
+            public int Before;
+            public int After;
+        }
+
+        private sealed class SkillChange
+        {
+            public string Skill;
             public int Before;
             public int After;
         }

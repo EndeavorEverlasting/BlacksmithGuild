@@ -55,6 +55,7 @@ namespace BlacksmithGuild
             ModuleMismatchAutoConfirmService.TryApply();
             CompanionSmithingQueuePatches.TryApply();
             BlacksmithItemAuthorshipPatches.TryApply();
+            ClanProtectionService.TryApply();
             GuildLog.Info("module loaded.", showInGame: false);
         }
 
@@ -131,6 +132,7 @@ namespace BlacksmithGuild
                 MapTradeAutonomousService.OnRealtimeTick();
                 BlacksmithingStaminaLoopService.OnRealtimeTick();
                 BlacksmithingAutopilotService.OnRealtimeTick();
+                PartyRescueService.OnRealtimeTick();
                 WarResponseService.OnRealtimeTick();
                 CraftingOrderService.OnRealtimeTick();
 

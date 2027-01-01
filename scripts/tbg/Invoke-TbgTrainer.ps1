@@ -29,6 +29,7 @@ param(
     [double]$LearningRateMultiplier = 0,
     [double]$FoodConsumptionMultiplier = -1,
     [double]$PregnancyChance = -1,
+    [string]$PregnancyTargetName = '',
     [int]$BirthCount = 0,
     [switch]$BirthNow,
     [switch]$AutoBirth,
@@ -197,7 +198,7 @@ if ($PSBoundParameters.ContainsKey('BirthCount')) { Assert-Range $BirthCount 0 1
 
 $modelParamNames = @(
     'UnlockAllPerks', 'MaxSkillLevel', 'LearningRateMultiplier', 'FoodConsumptionMultiplier',
-    'PregnancyChance', 'BirthCount', 'BirthNow', 'AutoBirth',
+    'PregnancyChance', 'PregnancyTargetName', 'BirthCount', 'BirthNow', 'AutoBirth',
     'PartySizeBonus', 'InventoryCapacityBonus', 'MaxAttribute', 'MaxFocusPerSkill', 'Attributes', 'DisableTrainer', 'IncludeCompanions'
 )
 $hasModelParams = $false
@@ -303,7 +304,7 @@ $leverBound = $false
 foreach ($name in @(
     'Gold', 'Influence', 'Renown', 'RenownTarget', 'ClanTier', 'AttributePoints', 'FocusPoints', 'AllSkills', 'SkillLevels',
     'Attributes', 'SettlementFood', 'AddItem', 'AddTroops', 'AddPrisoners', 'SpawnTroops', 'AutoGarrison', 'ReplenishCavalry', 'ReplenishAll', 'HealParty', 'CraftingMaterials', 'UnlockCraftingPieces',
-    'MakePregnant', 'PregnancyChance', 'BirthCount', 'BirthNow', 'AutoBirth',
+    'MakePregnant', 'PregnancyChance', 'PregnancyTargetName', 'BirthCount', 'BirthNow', 'AutoBirth',
     'UnlockAllPerks', 'MaxSkillLevel', 'LearningRateMultiplier', 'FoodConsumptionMultiplier',
     'PartySizeBonus', 'InventoryCapacityBonus', 'MaxAttribute', 'MaxFocusPerSkill', 'DisableTrainer', 'IncludeCompanions'
 )) {
@@ -415,7 +416,7 @@ if ($DisableTrainer) {
     foreach ($name in @(
         'Gold', 'Influence', 'Renown', 'RenownTarget', 'ClanTier', 'AttributePoints', 'FocusPoints', 'AllSkills', 'SkillLevels',
         'Attributes', 'SettlementFood', 'AddItem', 'AddTroops', 'AddPrisoners', 'AutoGarrison', 'ReplenishCavalry', 'ReplenishAll', 'HealParty', 'CraftingMaterials', 'UnlockCraftingPieces',
-        'MakePregnant', 'PregnancyChance', 'BirthCount', 'BirthNow', 'AutoBirth',
+        'MakePregnant', 'PregnancyChance', 'PregnancyTargetName', 'BirthCount', 'BirthNow', 'AutoBirth',
         'UnlockAllPerks', 'MaxSkillLevel', 'LearningRateMultiplier', 'FoodConsumptionMultiplier',
         'PartySizeBonus', 'InventoryCapacityBonus', 'MaxAttribute', 'MaxFocusPerSkill', 'IncludeCompanions'
     )) {
@@ -433,6 +434,7 @@ $config = [ordered]@{
     learningRateMultiplier = 1.0
     foodConsumptionMultiplier = 1.0
     pregnancyChanceMultiplier = 1.0
+    pregnancyTargetName = ''
     multipleBirthCount = 0
     deliverBirthNow = $false
     autoBirth = $false
@@ -476,6 +478,7 @@ if ($DisableTrainer) {
     $config.learningRateMultiplier = 1.0
     $config.foodConsumptionMultiplier = 1.0
     $config.pregnancyChanceMultiplier = 1.0
+    $config.pregnancyTargetName = ''
     $config.multipleBirthCount = 0
     $config.deliverBirthNow = $false
     $config.autoBirth = $false
@@ -499,6 +502,7 @@ else {
     if ($PSBoundParameters.ContainsKey('LearningRateMultiplier')) { $config.learningRateMultiplier = $LearningRateMultiplier }
     if ($PSBoundParameters.ContainsKey('FoodConsumptionMultiplier')) { $config.foodConsumptionMultiplier = $FoodConsumptionMultiplier }
     if ($PSBoundParameters.ContainsKey('PregnancyChance')) { $config.pregnancyChanceMultiplier = $PregnancyChance }
+    if ($PSBoundParameters.ContainsKey('PregnancyTargetName')) { $config.pregnancyTargetName = $PregnancyTargetName } else { $config.pregnancyTargetName = '' }
     if ($PSBoundParameters.ContainsKey('BirthCount')) { $config.multipleBirthCount = $BirthCount }
     if ($PSBoundParameters.ContainsKey('BirthNow')) { $config.deliverBirthNow = [bool]$BirthNow } else { $config.deliverBirthNow = $false }
     if ($PSBoundParameters.ContainsKey('AutoBirth')) { $config.autoBirth = [bool]$AutoBirth } else { $config.autoBirth = $false }

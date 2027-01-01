@@ -32,6 +32,7 @@ namespace BlacksmithGuild.DevTools
             new HashSet<string>
             {
                 EconomyTestScenarios.RichPlayerEconomyTestName,
+                EconomyTestScenarios.RestoreHeroGoldCommand,
                 ListScenariosCommand,
                 AdvanceOneDayCommand,
                 ToggleFastForwardCommand,
@@ -81,6 +82,9 @@ namespace BlacksmithGuild.DevTools
                 CraftingOrderService.InspectCommand,
                 CraftingOrderService.CompleteDaggerOrderCommand,
                 CraftingOrderService.ResearchDaggerCommand,
+                LadderWeaponForgeService.RunCommand,
+                KingdomTradeCircuitService.RunCommand,
+                KingdomTradeCircuitService.DispatchCaravansCommand,
                 GuildLoopService.RunGuildLoopNowCommand,
                 CharacterDoctrineService.ShowCharacterDoctrineCommand,
                 AutoCharacterBuildService.ApplyAutoCharacterBuildCommand,
@@ -91,6 +95,7 @@ namespace BlacksmithGuild.DevTools
                 HeroArmorConfigurationService.AutoOnCommand,
                 HeroArmorConfigurationService.AutoOffCommand,
                 DynastySpawnService.SpawnCommand,
+                DynastySpawnService.SpawnFamilyCommand,
                 ClanPatrol.ClanPatrolService.SpawnCommand,
                 ClanPatrol.FriendlyClanService.CreateCommand,
                 DevSaveService.SaveDevStartSaveNowCommand,

@@ -36,7 +36,8 @@ function Test-ForgeCleanPass {
     }
 
     foreach ($procName in @('Bannerlord', 'TaleWorlds.MountAndBlade.Launcher')) {
-        if (Get-Process -Name $procName -ErrorAction SilentlyContinue) {
+        $live = @(Get-Process -Name $procName -ErrorAction SilentlyContinue | Where-Object { try { -not $_.HasExited } catch { $false } })
+        if ($live.Count -gt 0) {
             Write-Host "Bannerlord is already running ($procName). Launcher will not be opened." -ForegroundColor Yellow
             return $false
         }
@@ -54,9 +55,15 @@ function Test-ForgeCleanPass {
         try {
             $pending = Get-Content -LiteralPath $pendingPath -Raw | ConvertFrom-Json
             if ($pending.blockedByRunningGame -eq $true) {
-                Write-Host 'Pending reload: blockedByRunningGame. Close Bannerlord and run Forge.cmd again.' -ForegroundColor Yellow
-                Write-Host 'Launcher will not be opened.' -ForegroundColor Yellow
-                return $false
+                $liveGame = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+                    if ($_.ProcessName -notin @('Bannerlord', 'TaleWorlds.MountAndBlade', 'TaleWorlds.MountAndBlade.Launcher')) { return $false }
+                    try { return -not $_.HasExited } catch { return $false }
+                })
+                if ($liveGame.Count -gt 0) {
+                    Write-Host 'Pending reload: blockedByRunningGame. Close Bannerlord and run Forge.cmd again.' -ForegroundColor Yellow
+                    Write-Host 'Launcher will not be opened.' -ForegroundColor Yellow
+                    return $false
+                }
             }
         } catch { }
     }

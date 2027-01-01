@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BlacksmithGuild.DevTools;
+using BlacksmithGuild.MapTrade;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.Core;
@@ -40,6 +41,12 @@ namespace BlacksmithGuild.Forge
                 }
 
                 if (!IsWeaponItem(item))
+                {
+                    continue;
+                }
+
+                // Named ladder weapons are the trade set, not smelt loot: never smelt them.
+                if (NamedWeaponPriceLadder.IsLadderWeaponTitle(item.Name?.ToString()))
                 {
                     continue;
                 }

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace BlacksmithGuild.MapTrade
@@ -7,21 +8,23 @@ namespace BlacksmithGuild.MapTrade
     /// face value (never injects or edits town funds); the ladder gives a named weapon for
     /// every fund level so any town can be traded with:
     ///
-    ///   5k, 10k, 20k, 30k, 40k, 50k ... (+10k steps) up to MaxTarget.
+    ///   3k, 5k, 10k, 20k, 30k, 40k, 50k ... (+10k steps) up to MaxTarget.
     ///
     /// Every ladder entry has a fixed target price and a deterministic weapon name
-    /// ("Guild Edge 5K", "Guild Edge 10K", "Guild Edge 20K", ...). The ladder is the money
-    /// side of the trading lifecycle: a town with G gold can buy the highest ladder target
-    /// that does not exceed G. For an item with a native average value A the smallest red
-    /// (HighProfit) ladder target is the smallest target T with A &lt; T * 0.8, the same
-    /// native rule as TradeProfitColorPolicy.
+    /// ("Guild Edge 3K", "Guild Edge 5K", "Guild Edge 10K", "Guild Edge 20K", ...). The ladder
+    /// is the money side of the trading lifecycle: a town with G gold can buy the highest
+    /// ladder target that does not exceed G. For an item with a native average value A the
+    /// smallest red (HighProfit) ladder target is the smallest target T with A &lt; T * 0.8,
+    /// the same native rule as TradeProfitColorPolicy.
     ///
-    /// The crafted designs that reach each target value are built from the design doctrine
-    /// (ForgeDesignDoctrine) when the high-value weapon formulas are pinned; this class is
-    /// the game-free ladder contract those designs and the trade pass name their items with.
+    /// Semantic naming: every ladder weapon title embeds what the weapon is worth and which
+    /// authority made it (Human, Agent or Mod). The item authorship postfix then appends
+    /// " forged by &lt;Hero Name&gt; (Smithing &lt;level&gt;)" so the final title carries all four
+    /// facts at a glance: worth, maker hero, smithing level and provenance.
     /// </summary>
     public static class NamedWeaponPriceLadder
     {
+        public const int LowestTarget = 3000;
         public const int FloorTarget = 5000;
         public const int SecondTarget = 10000;
         public const int SteppedBaseTarget = 20000;
@@ -29,9 +32,13 @@ namespace BlacksmithGuild.MapTrade
         public const int MaxTarget = 1000000;
         public const string NamePrefix = "Guild Edge";
 
+        public const string ProvenanceHuman = "Human";
+        public const string ProvenanceAgent = "Agent";
+        public const string ProvenanceMod = "Mod";
+
         public static IReadOnlyList<int> Targets(int maxTarget = MaxTarget)
         {
-            var targets = new List<int> { FloorTarget, SecondTarget };
+            var targets = new List<int> { LowestTarget, FloorTarget, SecondTarget };
             for (var value = SteppedBaseTarget; value <= maxTarget; value += Step)
             {
                 targets.Add(value);
@@ -42,7 +49,8 @@ namespace BlacksmithGuild.MapTrade
 
         public static bool IsLadderTarget(int value)
         {
-            return value == FloorTarget
+            return value == LowestTarget
+                || value == FloorTarget
                 || value == SecondTarget
                 || (value >= SteppedBaseTarget && value % Step == 0);
         }
@@ -54,9 +62,95 @@ namespace BlacksmithGuild.MapTrade
         }
 
         /// <summary>
+        /// Normalizes a provenance label to one of Human, Agent or Mod. Anything unknown is
+        /// treated as Mod (the coded automation that forged the item).
+        /// </summary>
+        public static string NormalizeProvenance(string provenance)
+        {
+            if (string.Equals(provenance, ProvenanceHuman, StringComparison.OrdinalIgnoreCase))
+            {
+                return ProvenanceHuman;
+            }
+
+            if (string.Equals(provenance, ProvenanceAgent, StringComparison.OrdinalIgnoreCase))
+            {
+                return ProvenanceAgent;
+            }
+
+            return ProvenanceMod;
+        }
+
+        /// <summary>
+        /// Semantic base title for a ladder weapon before the authorship postfix runs:
+        /// "Guild Edge 5K | Worth 5120 | Provenance: Mod". The worth is the appraised value
+        /// read from the design preview (the target when the appraised value is unknown).
+        /// </summary>
+        public static string BuildSemanticTitle(int target, int appraisedValue, string provenance, string heroName = null, int heroSmithingLevel = 0)
+        {
+            var worth = appraisedValue > 0 ? appraisedValue : target;
+            var title = WeaponName(target) + " | Worth " + worth + " | Provenance: " + NormalizeProvenance(provenance);
+            if (!string.IsNullOrWhiteSpace(heroName))
+            {
+                title += " | forged by " + heroName + " (Smithing " + heroSmithingLevel + ")";
+            }
+
+            return title;
+        }
+
+        /// <summary>
+        /// Parses the ladder target encoded in a ladder item title ("Guild Edge 5K ...").
+        /// Returns 0 when the title is not a ladder weapon title.
+        /// </summary>
+        public static int ParseTargetFromTitle(string title)
+        {
+            if (string.IsNullOrWhiteSpace(title))
+            {
+                return 0;
+            }
+
+            var prefix = NamePrefix + " ";
+            var index = title.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
+            if (index < 0)
+            {
+                return 0;
+            }
+
+            var start = index + prefix.Length;
+            var digits = 0;
+            while (start + digits < title.Length && char.IsDigit(title[start + digits]))
+            {
+                digits++;
+            }
+
+            if (digits == 0 || start + digits >= title.Length)
+            {
+                return 0;
+            }
+
+            var suffix = char.ToUpperInvariant(title[start + digits]);
+            if (suffix != 'K')
+            {
+                return 0;
+            }
+
+            int number;
+            if (!int.TryParse(title.Substring(start, digits), out number) || number <= 0)
+            {
+                return 0;
+            }
+
+            return number * 1000;
+        }
+
+        public static bool IsLadderWeaponTitle(string title)
+        {
+            return ParseTargetFromTitle(title) > 0;
+        }
+
+        /// <summary>
         /// Highest ladder target the town can pay at face value: the town's gold G is never
         /// modified to fit the item, the item is chosen to fit the town. Returns 0 when the
-        /// town has less than the 5k floor.
+        /// town has less than the 3k floor.
         /// </summary>
         public static int SelectTargetForTownFunds(int townGold, int maxTarget = MaxTarget)
         {

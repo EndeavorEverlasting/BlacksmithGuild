@@ -93,7 +93,10 @@ namespace BlacksmithGuild.DevTools
                     || commandName == BlacksmithingStaminaLoopService.MeasureCommand
                     || commandName == CraftingOrderService.InspectCommand
                     || commandName == CraftingOrderService.CompleteDaggerOrderCommand
-                    || commandName == CraftingOrderService.ResearchDaggerCommand)
+                    || commandName == CraftingOrderService.ResearchDaggerCommand
+                    || commandName == LadderWeaponForgeService.RunCommand
+                    || commandName == KingdomTradeCircuitService.RunCommand
+                    || commandName == KingdomTradeCircuitService.DispatchCaravansCommand)
                 {
                     canRun = GameReadinessService.CanRunBlacksmithingLoop(out riskyBlockReason);
                 }
@@ -364,6 +367,9 @@ namespace BlacksmithGuild.DevTools
                         $"Gold test PASS, +{EconomyTestScenarios.RichPlayerGoldDelta}."
                     );
                     break;
+                case EconomyTestScenarios.RestoreHeroGoldCommand:
+                    InGameNotice.Success(ModDisplay.CompactLine("Gold", "restored to 20,000,000."));
+                    break;
                 case PlayerKingdomService.FoundPlayerKingdomCommand:
                     InGameNotice.Success(ModDisplay.CompactLine("Kingdom", PlayerKingdomService.LastSummary ?? "Kingdom ready."));
                     break;
@@ -488,6 +494,11 @@ namespace BlacksmithGuild.DevTools
                 return EconomyTestScenarios.LastFailReason ?? "command failed";
             }
 
+            if (commandName == EconomyTestScenarios.RestoreHeroGoldCommand)
+            {
+                return EconomyTestScenarios.LastFailReason ?? "hero gold restore failed";
+            }
+
             if (commandName == PlayerKingdomService.FoundPlayerKingdomCommand ||
                 commandName == PlayerKingdomService.OperateAsKingdomCommand)
             {
@@ -592,6 +603,17 @@ namespace BlacksmithGuild.DevTools
                 return CraftingOrderService.LastFailReason ?? "crafting order command failed";
             }
 
+            if (commandName == LadderWeaponForgeService.RunCommand)
+            {
+                return LadderWeaponForgeService.LastFailReason ?? "named ladder forge failed";
+            }
+
+            if (commandName == KingdomTradeCircuitService.RunCommand
+                || commandName == KingdomTradeCircuitService.DispatchCaravansCommand)
+            {
+                return KingdomTradeCircuitService.LastFailReason ?? "kingdom trade circuit failed";
+            }
+
             if (commandName == CampaignRuntimeGovernor.RunCampaignGovernorCycleNowCommand ||
                 commandName == CampaignRuntimeGovernor.ShowCampaignGovernorDecisionCommand ||
                 commandName == CampaignRuntimeGovernor.PauseCampaignGovernorAutomationCommand ||
@@ -616,7 +638,7 @@ namespace BlacksmithGuild.DevTools
                 return AutoCharacterBuild.CompanionProgressionParityService.LastFailReason ?? "companion progression parity failed";
             }
 
-            if (commandName == DynastySpawnService.SpawnCommand)
+            if (commandName == DynastySpawnService.SpawnCommand || commandName == DynastySpawnService.SpawnFamilyCommand)
             {
                 return DynastySpawnService.LastFailReason ?? "dynasty spawn failed";
             }
@@ -660,6 +682,7 @@ namespace BlacksmithGuild.DevTools
                 || commandName == AutoCharacterBuild.HeroArmorConfigurationService.AutoOnCommand
                 || commandName == AutoCharacterBuild.HeroArmorConfigurationService.AutoOffCommand
                 || commandName == DynastySpawnService.SpawnCommand
+                || commandName == DynastySpawnService.SpawnFamilyCommand
                 || commandName == ClanPatrol.ClanPatrolService.SpawnCommand
                 || commandName == ClanPatrol.FriendlyClanService.CreateCommand
                 || commandName == DevSaveService.SaveDevStartSaveNowCommand
@@ -682,6 +705,9 @@ namespace BlacksmithGuild.DevTools
                 || commandName == BlacksmithingStaminaLoopService.MeasureCommand
                 || commandName == CraftingOrderService.CompleteDaggerOrderCommand
                 || commandName == CraftingOrderService.ResearchDaggerCommand
+                || commandName == LadderWeaponForgeService.RunCommand
+                || commandName == KingdomTradeCircuitService.RunCommand
+                || commandName == KingdomTradeCircuitService.DispatchCaravansCommand
                 || commandName == AutonomousGuildLoopService.RunAutonomousGuildLoopNowCommand;
         }
 
@@ -708,6 +734,7 @@ namespace BlacksmithGuild.DevTools
                 || commandName == AutoCharacterBuild.HeroArmorConfigurationService.AutoOnCommand
                 || commandName == AutoCharacterBuild.HeroArmorConfigurationService.AutoOffCommand
                 || commandName == DynastySpawnService.SpawnCommand
+                || commandName == DynastySpawnService.SpawnFamilyCommand
                 || commandName == ClanPatrol.ClanPatrolService.SpawnCommand
                 || commandName == ClanPatrol.FriendlyClanService.CreateCommand
                 || commandName == DevSaveService.SaveDevStartSaveNowCommand
@@ -732,6 +759,9 @@ namespace BlacksmithGuild.DevTools
                 || commandName == BlacksmithingStaminaLoopService.MeasureCommand
                 || commandName == CraftingOrderService.CompleteDaggerOrderCommand
                 || commandName == CraftingOrderService.ResearchDaggerCommand
+                || commandName == LadderWeaponForgeService.RunCommand
+                || commandName == KingdomTradeCircuitService.RunCommand
+                || commandName == KingdomTradeCircuitService.DispatchCaravansCommand
                 || commandName == AutonomousGuildLoopService.RunAutonomousGuildLoopNowCommand;
         }
 
@@ -753,6 +783,8 @@ namespace BlacksmithGuild.DevTools
                     return TimeDevTools.ResumeCampaignClock() ? DevCommandResult.Success : DevCommandResult.Failed;
                 case EconomyTestScenarios.RichPlayerEconomyTestName:
                     return EconomyTestScenarios.RunRichPlayerEconomyTest();
+                case EconomyTestScenarios.RestoreHeroGoldCommand:
+                    return EconomyTestScenarios.RunRestoreHeroGold();
                 case PlayerKingdomService.FoundPlayerKingdomCommand:
                     return PlayerKingdomService.FoundPlayerKingdom();
                 case PlayerKingdomService.OperateAsKingdomCommand:
@@ -863,6 +895,10 @@ namespace BlacksmithGuild.DevTools
                         : DevCommandResult.Failed;
                 case DynastySpawnService.SpawnCommand:
                     return DynastySpawnService.TryRunInboxCommand(source: commandName, out _)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Failed;
+                case DynastySpawnService.SpawnFamilyCommand:
+                    return DynastySpawnService.TryRunInboxFamilyCommand(source: commandName, out _)
                         ? DevCommandResult.Success
                         : DevCommandResult.Failed;
                 case ClanPatrol.ClanPatrolService.SpawnCommand:
@@ -980,6 +1016,18 @@ namespace BlacksmithGuild.DevTools
                         : DevCommandResult.Blocked;
                 case CraftingOrderService.ResearchDaggerCommand:
                     return CraftingOrderService.ResearchDaggerPartsNow(source: commandName)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Blocked;
+                case LadderWeaponForgeService.RunCommand:
+                    return LadderWeaponForgeService.RunNow(source: commandName)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Blocked;
+                case KingdomTradeCircuitService.RunCommand:
+                    return KingdomTradeCircuitService.RunNow(source: commandName)
+                        ? DevCommandResult.Success
+                        : DevCommandResult.Blocked;
+                case KingdomTradeCircuitService.DispatchCaravansCommand:
+                    return KingdomTradeCircuitService.DispatchCaravansCommandRun(source: commandName)
                         ? DevCommandResult.Success
                         : DevCommandResult.Blocked;
                 case CharacterDoctrineService.ShowCharacterDoctrineCommand:

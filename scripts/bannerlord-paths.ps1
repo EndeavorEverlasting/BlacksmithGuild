@@ -415,6 +415,8 @@ function Get-BannerlordProcessCandidates {
             [bool]$IsLauncherHosted = $false
         )
         if (-not $Proc -or $seenPids.ContainsKey($Proc.Id)) { return }
+        # An exited process that is still tearing down (HasExited) is not a running instance.
+        try { if ($Proc.HasExited) { return } } catch { }
         $seenPids[$Proc.Id] = $true
         $exePath = Get-ProcessExecutablePathSafe -Process $Proc
         $windowTitle = ''
@@ -446,14 +448,14 @@ function Get-BannerlordProcessCandidates {
         }
     }
 
-    foreach ($p in @(Get-Process -Name 'TaleWorlds.MountAndBlade.Launcher' -ErrorAction SilentlyContinue)) {
+    foreach ($p in @(Get-Process -Name 'TaleWorlds.MountAndBlade.Launcher' -ErrorAction SilentlyContinue | Where-Object { try { -not $_.HasExited } catch { $false } })) {
         if (Test-LauncherSingleplayerHostedTitle -Title $p.MainWindowTitle) {
             Add-Candidate -Proc $p -Method 'launcher_hosted_window' -IsLauncherHosted $true
         }
     }
 
     $launcherPids = @(
-        @(Get-Process -Name 'TaleWorlds.MountAndBlade.Launcher' -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+        @(Get-Process -Name 'TaleWorlds.MountAndBlade.Launcher' -ErrorAction SilentlyContinue | Where-Object { try { -not $_.HasExited } catch { $false } } | ForEach-Object { $_.Id })
     )
     if ($LauncherPidHint -gt 0) { $launcherPids += $LauncherPidHint }
     foreach ($parentPid in @($launcherPids | Select-Object -Unique)) {

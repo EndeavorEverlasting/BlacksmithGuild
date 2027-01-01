@@ -145,12 +145,13 @@ function Test-FrozenHwndValid {
 }
 
 function Test-GameSpawned {
-    if (Get-Process -Name 'Bannerlord' -ErrorAction SilentlyContinue) {
+    if (@(Get-Process -Name 'Bannerlord' -ErrorAction SilentlyContinue | Where-Object { try { -not $_.HasExited } catch { $false } }).Count -gt 0) {
         return $true
     }
 
     $singleplayerHost = Get-Process -Name 'TaleWorlds.MountAndBlade.Launcher' -ErrorAction SilentlyContinue |
         Where-Object {
+            try { if ($_.HasExited) { return $false } } catch { }
             $_.MainWindowTitle -like 'Mount and Blade II Bannerlord - Singleplayer*'
         } |
         Select-Object -First 1

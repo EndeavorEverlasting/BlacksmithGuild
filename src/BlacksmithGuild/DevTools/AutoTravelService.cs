@@ -31,6 +31,9 @@ namespace BlacksmithGuild.DevTools
         private static readonly List<AutoTravelChoice> _choices = new List<AutoTravelChoice>();
         private static string _lastFailReason;
         private static Settlement _activeDestination;
+        private static MobileParty _activeParty;
+        private static CampaignVec2 _lastPartyRouteTarget;
+        private static int _partyRouteTickCounter;
         private static int _hostileCheckTickCounter;
 
         private static AssistiveTravelExecutionResult _assistResult;
@@ -43,19 +46,31 @@ namespace BlacksmithGuild.DevTools
 
         public static string LastFailReason => _lastFailReason;
 
-        public static bool HasActiveRoute => _activeDestination != null;
+        public static bool HasActiveRoute => _activeDestination != null || _activeParty != null;
 
         // True while an assistive travel is actively driving the party with the campaign clock
         // running. Heavy diagnostic scans (e.g. faction-power posture) skip while this is set to
         // avoid touching transient parties mid-simulation.
-        public static bool IsAssistTravelActive => _assistResult != null && _activeDestination != null;
+        public static bool IsAssistTravelActive => _assistResult != null && (_activeDestination != null || _activeParty != null);
 
         public static Settlement ActiveRouteDestination => _activeDestination;
+        public static MobileParty ActiveRouteParty => _activeParty;
 
         public static void OnCampaignTick()
         {
-            if (_activeDestination == null || !GameSessionState.IsCampaignMapReady || MobileParty.MainParty == null)
+            if (!GameSessionState.IsCampaignMapReady || MobileParty.MainParty == null)
             {
+                return;
+            }
+
+            if (_activeDestination == null && _activeParty == null)
+            {
+                return;
+            }
+
+            if (_activeParty != null)
+            {
+                OnPartyRouteCampaignTick();
                 return;
             }
 
@@ -134,6 +149,115 @@ namespace BlacksmithGuild.DevTools
             return StartTravel(choice.Settlement, $"choice {number}");
         }
 
+        private static void OnPartyRouteCampaignTick()
+        {
+            var main = MobileParty.MainParty;
+            var target = _activeParty;
+            if (main == null || target == null)
+            {
+                _activeParty = null;
+                _assistResult = null;
+                return;
+            }
+
+            var targetName = target.Name?.ToString() ?? target.StringId ?? "party";
+            if (!target.IsActive || (target.LeaderHero != null && !target.LeaderHero.IsAlive))
+            {
+                _activeParty = null;
+                _assistResult = null;
+                _lastFailReason = "rescue target party is no longer active";
+                DebugLogger.Test("[TBG TRAVEL] party route ended: " + _lastFailReason, showInGame: false);
+                return;
+            }
+
+            if (main.MapEvent != null && target.MapEvent != null && ReferenceEquals(main.MapEvent, target.MapEvent))
+            {
+                _activeParty = null;
+                FinalizeAssistArrival();
+                InGameNotice.Success($"TBG TRAVEL: joined the fight near {targetName}.");
+                DebugLogger.Test($"[TBG TRAVEL] joined the fight near {targetName}.", showInGame: false);
+                return;
+            }
+
+            if (main.GetPosition2D.Distance(target.GetPosition2D) <= 2.5f)
+            {
+                _activeParty = null;
+                FinalizeAssistArrival();
+                InGameNotice.Success($"TBG TRAVEL: arrived near {targetName}.");
+                DebugLogger.Test($"[TBG TRAVEL] arrived near {targetName}.", showInGame: false);
+                return;
+            }
+
+            _partyRouteTickCounter++;
+            var moved = !_lastPartyRouteTarget.IsValid()
+                || _lastPartyRouteTarget.ToVec2().Distance(target.GetPosition2D) > 1.5f;
+            if (moved || _partyRouteTickCounter % 8 == 0)
+            {
+                if (TryInvokeMoveToParty(main, target))
+                {
+                    _lastPartyRouteTarget = target.Position;
+                    try
+                    {
+                        CampaignClockResumeHelper.EnsureClockRunning("AutoTravelService.party");
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+        }
+
+        public static bool TryStartTravelToParty(MobileParty destinationParty, string selector, out string detail)
+        {
+            detail = null;
+            if (!GameSessionState.IsCampaignMapReady || MobileParty.MainParty == null)
+            {
+                detail = GameSessionState.GetCampaignMapBlockDetail();
+                return false;
+            }
+
+            if (destinationParty == null || ReferenceEquals(destinationParty, MobileParty.MainParty) || !destinationParty.IsActive)
+            {
+                detail = "destination party is not available";
+                return false;
+            }
+
+            if (!TryInvokeMoveToParty(MobileParty.MainParty, destinationParty))
+            {
+                detail = "travel_api_unavailable";
+                AutomationRuntimeEventEmitter.Emit(AutomationRuntimeEventEmitter.TravelBlocked, reason: detail);
+                return false;
+            }
+
+            _activeDestination = null;
+            _activeParty = destinationParty;
+            _lastPartyRouteTarget = destinationParty.Position;
+            _partyRouteTickCounter = 0;
+            _hostileCheckTickCounter = 0;
+            var name = destinationParty.Name?.ToString() ?? destinationParty.StringId ?? "party";
+            detail = $"SetMoveGoToPoint ok via {selector} to party {name}";
+            AutomationRuntimeEventEmitter.Emit(
+                AutomationRuntimeEventEmitter.TravelStarted,
+                reason: selector,
+                payloadJson: "{\"destination\":\"" + EscapeJson(name) + "\"}");
+            DebugLogger.Test($"[TBG TRAVEL] party route started to {name} via {selector}.", showInGame: false);
+            return true;
+        }
+
+        public static bool CancelPartyRoute(MobileParty party)
+        {
+            if (_activeParty == null || party == null || !ReferenceEquals(_activeParty, party))
+            {
+                return false;
+            }
+
+            _activeParty = null;
+            _assistResult = null;
+            _lastPartyRouteTarget = default(CampaignVec2);
+            _partyRouteTickCounter = 0;
+            return true;
+        }
+
         public static bool TryStartTravelToSettlement(
             Settlement destination,
             string selector,
@@ -175,6 +299,7 @@ namespace BlacksmithGuild.DevTools
             }
 
             _activeDestination = destination;
+            _activeParty = null;
             _hostileCheckTickCounter = 0;
             if (assistResult != null)
             {
@@ -275,8 +400,23 @@ namespace BlacksmithGuild.DevTools
                 result.Arrived = true;
                 changed = true;
             }
+            else if (_activeParty != null)
+            {
+                var targetParty = _activeParty;
+                var arrived = !targetParty.IsActive
+                    || pos.Distance(targetParty.GetPosition2D) <= 2.5f
+                    || (MobileParty.MainParty != null
+                        && MobileParty.MainParty.MapEvent != null
+                        && targetParty.MapEvent != null
+                        && ReferenceEquals(MobileParty.MainParty.MapEvent, targetParty.MapEvent));
+                if (arrived)
+                {
+                    result.Arrived = true;
+                    changed = true;
+                }
+            }
 
-            if (!result.Arrived && _activeDestination != null)
+            if (!result.Arrived && (_activeDestination != null || _activeParty != null))
             {
                 ReassertRunningClock();
             }
@@ -435,14 +575,17 @@ namespace BlacksmithGuild.DevTools
 
         public static bool AbortNow()
         {
-            if (_activeDestination == null)
+            if (_activeDestination == null && _activeParty == null)
             {
                 return false;
             }
 
-            var destination = _activeDestination.Name?.ToString() ?? _activeDestination.StringId;
+            var destination = _activeDestination != null
+                ? _activeDestination.Name?.ToString() ?? _activeDestination.StringId
+                : _activeParty.Name?.ToString() ?? _activeParty.StringId ?? "party";
             TryInvokeHold(MobileParty.MainParty);
             _activeDestination = null;
+            _activeParty = null;
             _assistResult = null;
             _lastFailReason = "Aborted by command";
             InGameNotice.Blocked($"TBG TRAVEL: route to {destination} aborted.");
@@ -456,15 +599,21 @@ namespace BlacksmithGuild.DevTools
         public static bool ClearStaleRouteAfterTeleport(string caller)
         {
             var destination = _activeDestination;
+            var destinationParty = _activeParty;
             _activeDestination = null;
+            _activeParty = null;
             _assistResult = null;
+            _lastPartyRouteTarget = default(CampaignVec2);
+            _partyRouteTickCounter = 0;
             _hostileCheckTickCounter = 0;
-            if (destination == null)
+            if (destination == null && destinationParty == null)
             {
                 return false;
             }
 
-            var name = destination.Name?.ToString() ?? destination.StringId;
+            var name = destination != null
+                ? destination.Name?.ToString() ?? destination.StringId
+                : destinationParty.Name?.ToString() ?? destinationParty.StringId ?? "party";
             DebugLogger.Test(
                 $"[TBG TRAVEL] cleared stale route to {name} after teleport caller={(string.IsNullOrWhiteSpace(caller) ? "unknown" : caller)}",
                 showInGame: false);
@@ -555,6 +704,7 @@ namespace BlacksmithGuild.DevTools
 
             var name = destination.Name?.ToString() ?? destination.StringId;
             _activeDestination = destination;
+            _activeParty = null;
             _hostileCheckTickCounter = 0;
             DebugLogger.Test($"[TBG TRAVEL] auto-travel started to {name} via {selector}; cautious route monitor active.", showInGame: false);
             InGameNotice.Success($"TBG TRAVEL: heading to {name}. Travel pauses if war-hostiles block the route.");
@@ -579,6 +729,36 @@ namespace BlacksmithGuild.DevTools
             }
 
             return TryInvokeParameterless(party, "SetMoveModeHold");
+        }
+
+        private static bool TryInvokeMoveToParty(MobileParty party, MobileParty target)
+        {
+            if (party == null || target == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                party.SetMoveGoToPoint(target.Position, MobileParty.NavigationType.Default);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test($"[TBG TRAVEL] direct SetMoveGoToPoint failed: {ex.Message}", showInGame: false);
+            }
+
+            try
+            {
+                party.SetMoveEscortParty(target, MobileParty.NavigationType.Default, false);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test($"[TBG TRAVEL] direct SetMoveEscortParty failed: {ex.Message}", showInGame: false);
+            }
+
+            return false;
         }
 
         private static bool TryInvokeMoveToSettlement(MobileParty party, Settlement destination)

@@ -77,7 +77,7 @@ try {
         $screenDetection = Get-BannerlordProcessDetection -BannerlordRoot $BannerlordRoot -CacheSec 0
         if ($null -ne $screenDetection) { $screenGameRunning = [bool]$screenDetection.gameProcessRunning }
     }
-    catch { $screenGameRunning = [bool](Get-Process -Name 'Bannerlord' -ErrorAction SilentlyContinue) }
+    catch { $screenGameRunning = [bool](@(Get-Process -Name 'Bannerlord' -ErrorAction SilentlyContinue | Where-Object { try { -not $_.HasExited } catch { $false } })) }
     # Launcher start consults the interop gate before any screen write or launcher action.
     $effectiveEntryPoint = if (-not [string]::IsNullOrWhiteSpace($EntryPoint)) { $EntryPoint } elseif ($LaunchIntent -eq 'continue') { 'ForgeContinue.cmd' } else { 'Forge.cmd' }
     $launchGateRequest = [pscustomobject]@{

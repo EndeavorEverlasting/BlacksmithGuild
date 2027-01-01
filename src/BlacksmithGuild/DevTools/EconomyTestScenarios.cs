@@ -5,7 +5,50 @@ namespace BlacksmithGuild.DevTools
     public static class EconomyTestScenarios
     {
         public const string RichPlayerEconomyTestName = "RichPlayerEconomyTest";
+        public const string RestoreHeroGoldCommand = "RestoreHeroGoldNow";
         public const int RichPlayerGoldDelta = 100_000;
+        public const int RestoredHeroGoldTarget = 20_000_000;
+
+        /// <summary>Restores the main hero's gold to 20,000,000 (top-up when below target).</summary>
+        public static DevCommandResult RunRestoreHeroGold()
+        {
+            LastFailReason = null;
+            Hero hero;
+            try
+            {
+                hero = Hero.MainHero;
+            }
+            catch
+            {
+                hero = null;
+            }
+
+            if (hero == null)
+            {
+                LastFailReason = "MainHero is null";
+                ForgeStatus.SetTest(RestoreHeroGoldCommand, "FAIL", LastFailReason);
+                return DevCommandResult.Failed;
+            }
+
+            var goldBefore = hero.Gold;
+            var delta = RestoredHeroGoldTarget - goldBefore;
+            if (delta > 0)
+            {
+                hero.ChangeHeroGold(delta);
+            }
+
+            var goldAfter = hero.Gold;
+            DebugLogger.Test($"RestoreHeroGold: {goldBefore:N0} -> {goldAfter:N0} (target {RestoredHeroGoldTarget:N0})");
+            if (goldAfter >= RestoredHeroGoldTarget)
+            {
+                ForgeStatus.SetTest(RestoreHeroGoldCommand, "PASS", $"hero gold {goldBefore:N0} -> {goldAfter:N0}");
+                return DevCommandResult.Success;
+            }
+
+            LastFailReason = $"hero gold {goldAfter:N0} is below target {RestoredHeroGoldTarget:N0}";
+            ForgeStatus.SetTest(RestoreHeroGoldCommand, "FAIL", LastFailReason);
+            return DevCommandResult.Failed;
+        }
 
         public static string LastFailReason { get; private set; }
 

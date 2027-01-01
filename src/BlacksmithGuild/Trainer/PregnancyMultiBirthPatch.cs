@@ -94,7 +94,12 @@ namespace BlacksmithGuild.Trainer
                     return false;
                 }
 
-                Deliver(__instance, pregnancy, mother, father, config.MultipleBirthCount);
+                if (!ShouldUseMultipleBirthForMother(mother, config))
+                {
+                    return true;
+                }
+
+                Deliver(__instance, pregnancy, mother, father, config.MultipleBirthCount, guaranteeLiveBirths: true);
                 return false;
             }
             catch (Exception ex)
@@ -185,31 +190,27 @@ namespace BlacksmithGuild.Trainer
                 }
 
                 var pregnancies = _heroPregnanciesField?.GetValue(behavior) as IList;
-                var mother = SelectPregnantMother(pregnancies);
+                var mother = SelectPregnantMother(pregnancies, config);
                 if (mother == null && allowConception)
                 {
-                    mother = SelectConceptionMother();
+                    mother = SelectConceptionMother(config);
                 }
 
                 if (mother == null)
                 {
                     detail = allowConception
-                        ? "no living spouse for the main hero, or spouse is not in the player clan"
+                        ? BuildNoConceptionDetail(config)
                         : "no pregnant spouse or clan hero found";
                     return false;
                 }
 
+                var targetedBirth = ShouldUseMultipleBirthForMother(mother, config);
+                var count = targetedBirth && config.MultipleBirthCount > 0 ? config.MultipleBirthCount : 1;
                 if (!mother.IsPregnant)
                 {
                     if (!allowConception)
                     {
                         detail = "no pregnant spouse or clan hero found";
-                        return false;
-                    }
-
-                    if (mother.Spouse == null || !mother.Spouse.IsAlive)
-                    {
-                        detail = $"target {mother.Name} has no living spouse";
                         return false;
                     }
 
@@ -219,8 +220,21 @@ namespace BlacksmithGuild.Trainer
                         return false;
                     }
 
+                    var fallbackFather = ResolveFather(mother, config);
+                    if (fallbackFather == null)
+                    {
+                        detail = $"target {mother.Name} has no living spouse";
+                        return false;
+                    }
+
                     MakePregnantAction.Apply(mother);
                     pregnancies = _heroPregnanciesField?.GetValue(behavior) as IList;
+                    if (!mother.IsPregnant && !string.IsNullOrWhiteSpace(config.PregnancyTargetName))
+                    {
+                        Deliver(behavior, null, mother, fallbackFather, count, guaranteeLiveBirths: true);
+                        detail = $"delivered {count} child(ren) directly to {mother.Name} (no active pregnancy entry)";
+                        return true;
+                    }
                 }
 
                 object pregnancy = null;
@@ -243,11 +257,11 @@ namespace BlacksmithGuild.Trainer
                     }
                 }
 
-                var father = mother.Spouse;
+                var father = ResolveFather(mother, config);
                 if (pregnancy != null)
                 {
                     var entryFather = _fatherField?.GetValue(pregnancy) as Hero;
-                    if (entryFather != null)
+                    if (entryFather != null && entryFather.IsAlive)
                     {
                         father = entryFather;
                     }
@@ -259,8 +273,7 @@ namespace BlacksmithGuild.Trainer
                     return false;
                 }
 
-                var count = config.MultipleBirthCount > 0 ? config.MultipleBirthCount : 1;
-                Deliver(behavior, pregnancy, mother, father, count);
+                Deliver(behavior, pregnancy, mother, father, count, guaranteeLiveBirths: targetedBirth);
                 detail = $"delivered {count} child(ren) to {mother.Name}";
                 return true;
             }
@@ -271,7 +284,7 @@ namespace BlacksmithGuild.Trainer
             }
         }
 
-        private static void Deliver(object behaviorInstance, object pregnancy, Hero mother, Hero father, int requestedCount)
+        private static void Deliver(object behaviorInstance, object pregnancy, Hero mother, Hero father, int requestedCount, bool guaranteeLiveBirths = false)
         {
             var model = Campaign.Current?.Models?.PregnancyModel;
             if (model == null)
@@ -283,7 +296,7 @@ namespace BlacksmithGuild.Trainer
             var stillbornCount = 0;
             for (var i = 0; i < requestedCount; i++)
             {
-                if (MBRandom.RandomFloat <= model.StillbirthProbability)
+                if (!guaranteeLiveBirths && MBRandom.RandomFloat <= model.StillbirthProbability)
                 {
                     stillbornCount++;
                     var stillbornText = new TextObject("{=pw4cUPEn}{MOTHER.LINK} has delivered stillborn.");
@@ -354,8 +367,19 @@ namespace BlacksmithGuild.Trainer
             return hero.Age >= 18f && hero.Age <= 45f;
         }
 
-        private static Hero SelectConceptionMother()
+        private static Hero SelectConceptionMother(TrainerConfig config)
         {
+            if (config != null && !string.IsNullOrWhiteSpace(config.PregnancyTargetName))
+            {
+                var target = ResolveTargetHero(config.PregnancyTargetName);
+                if (target != null && target.IsAlive && target.IsFemale)
+                {
+                    return target;
+                }
+
+                return null;
+            }
+
             var mainHero = Hero.MainHero;
             if (mainHero == null)
             {
@@ -376,8 +400,17 @@ namespace BlacksmithGuild.Trainer
             return null;
         }
 
-        private static Hero SelectPregnantMother(IList pregnancies)
+        private static Hero SelectPregnantMother(IList pregnancies, TrainerConfig config)
         {
+            if (config != null && !string.IsNullOrWhiteSpace(config.PregnancyTargetName))
+            {
+                var target = ResolveTargetHero(config.PregnancyTargetName);
+                if (target != null && target.IsAlive && target.IsPregnant)
+                {
+                    return target;
+                }
+            }
+
             var mainHero = Hero.MainHero;
             if (mainHero == null)
             {
@@ -415,6 +448,131 @@ namespace BlacksmithGuild.Trainer
             }
 
             return null;
+        }
+
+        private static Hero ResolveFather(Hero mother, TrainerConfig config)
+        {
+            if (mother == null)
+            {
+                return null;
+            }
+
+            if (mother.Spouse != null && mother.Spouse.IsAlive && !ReferenceEquals(mother.Spouse, mother))
+            {
+                return mother.Spouse;
+            }
+
+            var mainHero = Hero.MainHero;
+            if (mainHero != null && mainHero.IsAlive && !ReferenceEquals(mainHero, mother) && !mainHero.IsFemale)
+            {
+                return mainHero;
+            }
+
+            return null;
+        }
+
+        private static bool ShouldUseMultipleBirthForMother(Hero mother, TrainerConfig config)
+        {
+            if (config == null || mother == null)
+            {
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(config.PregnancyTargetName))
+            {
+                return config.MultipleBirthCount > 0;
+            }
+
+            return HeroNameMatches(mother, config.PregnancyTargetName);
+        }
+
+        private static string BuildNoConceptionDetail(TrainerConfig config)
+        {
+            if (config != null && !string.IsNullOrWhiteSpace(config.PregnancyTargetName))
+            {
+                var target = ResolveTargetHero(config.PregnancyTargetName);
+                if (target == null)
+                {
+                    return $"pregnancy target '{config.PregnancyTargetName}' was not found among living heroes";
+                }
+
+                if (!target.IsFemale)
+                {
+                    return $"pregnancy target '{target.Name}' is not female";
+                }
+
+                return $"pregnancy target '{target.Name}' is not available for conception";
+            }
+
+            return "no living spouse for the main hero, or spouse is not in the player clan";
+        }
+
+        private static Hero ResolveTargetHero(string targetName)
+        {
+            if (string.IsNullOrWhiteSpace(targetName))
+            {
+                return null;
+            }
+
+            try
+            {
+                var heroes = Hero.AllAliveHeroes;
+                if (heroes == null)
+                {
+                    return null;
+                }
+
+                Hero partial = null;
+                foreach (var hero in heroes)
+                {
+                    if (hero == null || !hero.IsAlive)
+                    {
+                        continue;
+                    }
+
+                    if (HeroNameMatches(hero, targetName))
+                    {
+                        return hero;
+                    }
+
+                    if (partial == null && hero.Name != null
+                        && hero.Name.ToString().IndexOf(targetName.Trim(), StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        partial = hero;
+                    }
+                }
+
+                return partial;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static bool HeroNameMatches(Hero hero, string targetName)
+        {
+            if (hero == null || string.IsNullOrWhiteSpace(targetName))
+            {
+                return false;
+            }
+
+            var trimmed = targetName.Trim();
+            try
+            {
+                if (string.Equals(hero.StringId, trimmed, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                var name = hero.Name?.ToString() ?? string.Empty;
+                return string.Equals(name, trimmed, StringComparison.OrdinalIgnoreCase)
+                    || name.IndexOf(trimmed, StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static void EnsurePregnancyFields(object pregnancy)

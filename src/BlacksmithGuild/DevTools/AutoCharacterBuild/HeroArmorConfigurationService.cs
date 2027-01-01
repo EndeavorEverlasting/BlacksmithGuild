@@ -399,7 +399,7 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
             var playerClan = Clan.PlayerClan ?? mainHero.Clan;
             var inParty = mainParty != null && ReferenceEquals(hero.PartyBelongedTo, mainParty);
             var inClan = playerClan != null && ReferenceEquals(hero.Clan, playerClan);
-            return inParty || inClan || SafeIsCompanion(hero);
+            return inParty || inClan || SafeIsCompanion(hero) || HeroAutoProvisionService.IsFamilyOf(hero, mainHero);
         }
 
         private static HeroArmorTargetResult ApplyToHeroCore(Hero mainHero, Hero target, string source)
@@ -526,7 +526,7 @@ namespace BlacksmithGuild.DevTools.AutoCharacterBuild
 
                 var inParty = mainParty != null && ReferenceEquals(hero.PartyBelongedTo, mainParty);
                 var inClan = playerClan != null && ReferenceEquals(hero.Clan, playerClan);
-                if (!inParty && !inClan && !SafeIsCompanion(hero))
+                if (!inParty && !inClan && !SafeIsCompanion(hero) && !HeroAutoProvisionService.IsFamilyOf(hero, mainHero))
                 {
                     return;
                 }

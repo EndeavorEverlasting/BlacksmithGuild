@@ -193,6 +193,93 @@ namespace BlacksmithGuild.MapTrade
                 }
             }
 
+            // Named ladder weapons: sell one named weapon whose ladder target fits the town's
+            // gold at face value. This is the money side of the blacksmithing/trade cycle.
+            var ladderSold = 0;
+            var ladderCandidates = new List<ItemObject>();
+            try
+            {
+                for (var i = 0; i < roster.Count; i++)
+                {
+                    var element = roster.GetElementCopyAtIndex(i);
+                    var item = element.EquipmentElement.Item;
+                    if (item == null || element.Amount <= 0)
+                    {
+                        continue;
+                    }
+
+                    if (!NamedWeaponPriceLadder.IsLadderWeaponTitle(item.Name?.ToString()))
+                    {
+                        continue;
+                    }
+
+                    if (!ladderCandidates.Contains(item))
+                    {
+                        ladderCandidates.Add(item);
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            foreach (var item in ladderCandidates)
+            {
+                if (ladderSold >= 5)
+                {
+                    break;
+                }
+
+                var ownedWeapon = roster.GetItemNumber(item);
+                if (ownedWeapon <= 0)
+                {
+                    continue;
+                }
+
+                var ladderTarget = NamedWeaponPriceLadder.ParseTargetFromTitle(item.Name?.ToString());
+                var sellPrice = ReadSellPrice(settlement, item, party);
+                var townGold = ReadTownGold(settlement);
+                if (sellPrice <= 0 || ladderTarget <= 0 || ladderTarget > townGold || sellPrice > townGold)
+                {
+                    continue;
+                }
+
+                var element = new ItemRosterElement(new EquipmentElement(item), ownedWeapon);
+                var ladderType = TradeProfitColorPolicy.GetNativeProfitType(element, sellPrice, out var averagePrice);
+                var evaluation = new TownTradeEvaluation
+                {
+                    ItemId = item.StringId,
+                    ItemName = item.Name?.ToString() ?? item.StringId,
+                    Owned = ownedWeapon,
+                    SellPrice = sellPrice,
+                    AveragePrice = averagePrice,
+                    NativeProfitTypeValue = (int)ladderType,
+                    NativeProfitType = ladderType.ToString(),
+                    RedPrice = true
+                };
+                result.Evaluated.Add(evaluation);
+                result.RedCandidates++;
+                if (!MapTradeTradeActionReflection.TryExecuteSell(
+                        settlement,
+                        item,
+                        1,
+                        out var ladderTrade,
+                        out _,
+                        itemClassification: "LadderWeapon"))
+                {
+                    continue;
+                }
+
+                evaluation.Sold++;
+                result.SoldUnits++;
+                ladderSold++;
+                result.Sold.Add(evaluation.ItemName + "@" + sellPrice + " [ladder " + ladderTarget + "]");
+                if (ladderTrade != null && ladderTrade.GoldAfter <= ladderTrade.GoldBefore)
+                {
+                    break;
+                }
+            }
+
             result.TownGoldAfter = ReadTownGold(settlement);
             result.HeroGoldAfter = hero.Gold;
             detail = "evaluated " + result.Evaluated.Count + " trade good stack(s); red " + result.RedCandidates +

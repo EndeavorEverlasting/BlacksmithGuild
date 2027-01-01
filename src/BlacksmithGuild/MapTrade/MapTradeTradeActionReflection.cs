@@ -236,14 +236,31 @@ namespace BlacksmithGuild.MapTrade
             }
 
             // Profit-only rule: never sell when the native price color is not red.
+            // Named ladder weapons are the money side of the trade lifecycle: they are sold at
+            // their native sell price to a town that can pay the ladder target at face value
+            // (the target is never above the town's gold). Every other item keeps the red gate.
             var element = new ItemRosterElement(item, quantity);
             var profitType = TradeProfitColorPolicy.GetNativeProfitType(element, sellPrice, out var averagePrice);
-            if (!TradeProfitColorPolicy.IsRedPrice(profitType))
+            var isLadderWeapon = string.Equals(itemClassification, "LadderWeapon", StringComparison.OrdinalIgnoreCase)
+                && NamedWeaponPriceLadder.IsLadderWeaponTitle(item.Name?.ToString());
+            if (!isLadderWeapon && !TradeProfitColorPolicy.IsRedPrice(profitType))
             {
                 detail = "blocked: native price color is not red (profitType=" + profitType +
                     ", averagePrice=" + averagePrice + ", sellPrice=" + sellPrice + ")";
                 AutomationRuntimeEventEmitter.Emit(AutomationRuntimeEventEmitter.TradeBlocked, reason: detail);
                 return false;
+            }
+
+            if (isLadderWeapon)
+            {
+                var ladderTarget = NamedWeaponPriceLadder.ParseTargetFromTitle(item.Name?.ToString());
+                var ladderTownGold = ReadTownGold(settlement);
+                if (ladderTarget > 0 && ladderTarget > ladderTownGold)
+                {
+                    detail = "blocked: ladder target " + ladderTarget + " is above town gold " + ladderTownGold;
+                    AutomationRuntimeEventEmitter.Emit(AutomationRuntimeEventEmitter.TradeBlocked, reason: detail);
+                    return false;
+                }
             }
 
             // Take the town's gold at face value: never sell more than the town can pay.

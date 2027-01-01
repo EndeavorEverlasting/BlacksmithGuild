@@ -58,7 +58,8 @@ function Test-TbgLauncherWindowContextFresh {
 
 function Get-TbgLauncherProcessCandidate {
     param([switch]$PreferVisibleWindow)
-    $launchers = @(Get-Process -Name 'TaleWorlds.MountAndBlade.Launcher' -ErrorAction SilentlyContinue)
+    # Ignore exited processes that still linger in teardown (HasExited).
+    $launchers = @(Get-Process -Name 'TaleWorlds.MountAndBlade.Launcher' -ErrorAction SilentlyContinue | Where-Object { try { -not $_.HasExited } catch { $false } })
     if ($launchers.Count -eq 0) { return $null }
 
     foreach ($candidate in $launchers) {
@@ -240,7 +241,7 @@ function Ensure-TbgLauncherWindowContext {
 
     $contextPath = Get-TbgLauncherWindowContextPath -BannerlordRoot $BannerlordRoot
     $baselinePath = Join-Path $BannerlordRoot 'window-snapshot-S1-pre-launch.json'
-    $gameRunning = [bool](Get-Process -Name 'Bannerlord' -ErrorAction SilentlyContinue)
+    $gameRunning = [bool](@(Get-Process -Name 'Bannerlord' -ErrorAction SilentlyContinue | Where-Object { try { -not $_.HasExited } catch { $false } }))
     $launcher = Get-TbgLauncherProcessCandidate -PreferVisibleWindow
     $existingLauncherReuse = [bool]($launcher -and -not $gameRunning)
 

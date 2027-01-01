@@ -98,7 +98,8 @@ namespace BlacksmithGuild.DevTools
                         }
 
                         var inMainParty = mainParty != null && hero.PartyBelongedTo == mainParty;
-                        if (hero.IsPlayerCompanion || hero.Clan == mainHero.Clan || inMainParty)
+                        if (hero.IsPlayerCompanion || hero.Clan == mainHero.Clan || inMainParty
+                            || HeroAutoProvisionService.IsFamilyOf(hero, mainHero))
                         {
                             TryAddHero(hero);
                         }

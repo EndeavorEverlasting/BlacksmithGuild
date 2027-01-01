@@ -747,6 +747,11 @@ namespace BlacksmithGuild.DevTools
             }
         }
 
+        public static bool TryTeleportToParty(MobileParty party, string source, out string detail)
+        {
+            return TryTeleportToMobileParty(party, string.IsNullOrWhiteSpace(source) ? TeleportToHotkeySource : source, out detail);
+        }
+
         private static bool TryTeleportToMobileParty(MobileParty party, string source, out string detail)
         {
             _lastFailReason = null;

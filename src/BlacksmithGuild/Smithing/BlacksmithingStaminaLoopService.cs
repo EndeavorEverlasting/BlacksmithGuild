@@ -55,6 +55,10 @@ namespace BlacksmithGuild.Smithing
         private const double ResupplyMinTravelIntervalSeconds = 60;
         // Order travel uses the same real-time spacing between town hops as resupply.
         private const double OrderTravelMinTravelIntervalSeconds = 60;
+        // Trade circuit travel (villages for hardwood and food, towns for tools, jewelry, wine,
+        // oil) and named ladder forge spacing.
+        private const double CircuitMinTravelIntervalSeconds = 45;
+        private const double LadderForgeMinIntervalSeconds = 20;
 
         private enum RunMode
         {
@@ -111,7 +115,10 @@ namespace BlacksmithGuild.Smithing
         private static readonly HashSet<string> _waitRosterNames = new HashSet<string>(StringComparer.Ordinal);
         private static bool _resupplyActive;
         private static bool _orderTravelActive;
+        private static bool _circuitTravelActive;
         private static DateTime _orderTravelLastUtc = DateTime.MinValue;
+        private static DateTime _circuitLastTravelUtc = DateTime.MinValue;
+        private static DateTime _ladderLastAttemptUtc = DateTime.MinValue;
         private static readonly HashSet<string> _resupplyVisited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> _tradePassVisited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly List<TownTradePassResult> _trades = new List<TownTradePassResult>();
@@ -533,8 +540,60 @@ namespace BlacksmithGuild.Smithing
             if (settlement != null)
             {
                 var menuId = GetCurrentMenuId();
+                // Trade circuit village stop: buy hardwood and missing food varieties, then
+                // leave the village and continue. This is the game's village arrival menu.
+                if (settlement.IsVillage && string.Equals(menuId, "village", StringComparison.Ordinal))
+                {
+                    _circuitTravelActive = false;
+                    try
+                    {
+                        KingdomTradeCircuitService.TryHandleStop(settlement, out var villageDetail);
+                        DebugLogger.Test("[TBG LOOP] village stop " + SafeSettlementName(settlement) + ": " + (villageDetail ?? "handled"), showInGame: false);
+                    }
+                    catch (Exception ex)
+                    {
+                        DebugLogger.Test("[TBG LOOP] village stop failed: " + ex.Message, showInGame: false);
+                    }
+
+                    try
+                    {
+                        var leaveSteps = new List<AssistiveTravelStep>();
+                        SettlementLeaveHelper.TryLeaveTown(leaveSteps, out _, out _, out _);
+                        GameSessionState.Refresh();
+                    }
+                    catch
+                    {
+                    }
+
+                    _phase = LoopPhase.Resolve;
+                    _detail = "traded at village " + SafeSettlementName(settlement);
+                    WriteLoopReport();
+                    return;
+                }
+
                 if (menuId == TownMenuId && settlement.IsTown)
                 {
+                    var arrivedForCircuit = _circuitTravelActive;
+                    _circuitTravelActive = false;
+                    if (arrivedForCircuit)
+                    {
+                        _resupplyActive = false;
+                        try
+                        {
+                            KingdomTradeCircuitService.TryHandleStop(settlement, out var townCircuitDetail);
+                            DebugLogger.Test("[TBG LOOP] circuit town stop " + SafeSettlementName(settlement) + ": " + (townCircuitDetail ?? "handled"), showInGame: false);
+                        }
+                        catch (Exception ex)
+                        {
+                            DebugLogger.Test("[TBG LOOP] circuit town stop failed: " + ex.Message, showInGame: false);
+                        }
+
+                        _phase = LoopPhase.Decide;
+                        _detail = "traded at circuit town " + SafeSettlementName(settlement);
+                        WriteLoopReport();
+                        return;
+                    }
+
                     // Settlement build management on visit: fill an empty build queue and set
                     // the daily default once per town visit (deterministic, owned towns only).
                     if (!string.Equals(_buildQueueVisitSettlementId, settlement.StringId, StringComparison.Ordinal))
@@ -982,6 +1041,30 @@ namespace BlacksmithGuild.Smithing
                 }
             }
 
+            // Named weapon price ladder: forge the next missing ladder target (3k, 5k, 10k,
+            // 20k, 30k, +10k) with a semantic title before the craft finishes. The coded loop
+            // is the Mod authority; run on a cooldown so a failed design never blocks the loop.
+            if (canAct && LadderForgeCooldownElapsed(now))
+            {
+                _ladderLastAttemptUtc = now;
+                try
+                {
+                    if (LadderWeaponForgeService.TryForgeNext(NamedWeaponPriceLadder.ProvenanceMod, out var ladderDetail))
+                    {
+                        _detail = "named ladder forge: " + ladderDetail;
+                        WriteLoopReport();
+                        DebugLogger.Test("[TBG LOOP] ladder forge: " + ladderDetail, showInGame: false);
+                        return;
+                    }
+
+                    DebugLogger.Test("[TBG LOOP] ladder forge skipped: " + (ladderDetail ?? "none"), showInGame: false);
+                }
+                catch (Exception ex)
+                {
+                    DebugLogger.Test("[TBG LOOP] ladder forge failed: " + ex.Message, showInGame: false);
+                }
+            }
+
             // Currency management comes first: when the party has no smeltable weapons at all,
             // travel to the next town to buy weapons before spending stamina on grunt work
             // (charcoal refinement) or waiting. This needs a smith who can act right now and
@@ -1008,6 +1091,26 @@ namespace BlacksmithGuild.Smithing
             {
                 DebugLogger.Test("[TBG LOOP] decide part research: " + researchDetail, showInGame: false);
                 return;
+            }
+
+            // Trade circuit: when a smith can act, visit the next village that supplies
+            // hardwood or a missing food type, or the next town that supplies tools, jewelry,
+            // wine or oil. This runs before the smithing run so the map lifecycle actually
+            // traverses the kingdom's villages and towns, not only smithy towns.
+            if (canAct && CircuitCooldownElapsed(now))
+            {
+                try
+                {
+                    if (TryStartCircuitTravel(now, out var circuitTravelDetail))
+                    {
+                        DebugLogger.Test("[TBG LOOP] circuit travel: " + circuitTravelDetail, showInGame: false);
+                        return;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    DebugLogger.Test("[TBG LOOP] circuit travel failed: " + ex.Message, showInGame: false);
+                }
             }
 
             // Use every point of usable stamina before any waiting begins.
@@ -1111,6 +1214,49 @@ namespace BlacksmithGuild.Smithing
         {
             return _resupplyLastCompletedUtc == DateTime.MinValue
                 || (now - _resupplyLastCompletedUtc).TotalSeconds >= ResupplyMinTravelIntervalSeconds;
+        }
+
+        private static bool CircuitCooldownElapsed(DateTime now)
+        {
+            return _circuitLastTravelUtc == DateTime.MinValue
+                || (now - _circuitLastTravelUtc).TotalSeconds >= CircuitMinTravelIntervalSeconds;
+        }
+
+        private static bool LadderForgeCooldownElapsed(DateTime now)
+        {
+            return _ladderLastAttemptUtc == DateTime.MinValue
+                || (now - _ladderLastAttemptUtc).TotalSeconds >= LadderForgeMinIntervalSeconds;
+        }
+
+        private static bool TryStartCircuitTravel(DateTime now, out string detail)
+        {
+            detail = null;
+            var party = MobileParty.MainParty;
+            if (party == null)
+            {
+                return false;
+            }
+
+            Settlement stop;
+            string reason;
+            if (!KingdomTradeCircuitService.TryPickNextStop(party, out stop, out reason, includeFallback: false) || stop == null)
+            {
+                return false;
+            }
+
+            if (!TryStartTravelToTown(stop, now, out detail))
+            {
+                return false;
+            }
+
+            _circuitLastTravelUtc = now;
+            _circuitTravelActive = true;
+            _resupplyActive = false;
+            _orderTravelActive = false;
+            _phase = LoopPhase.Travel;
+            _detail = "trade circuit travel to " + _targetSettlementName + " (" + reason + ")";
+            WriteLoopReport();
+            return true;
         }
 
         private static bool OrderTravelCooldownElapsed(DateTime now)
@@ -1775,8 +1921,12 @@ namespace BlacksmithGuild.Smithing
             _waitRosterNames.Clear();
             _resupplyActive = false;
             _orderTravelActive = false;
+            _circuitTravelActive = false;
             _buildQueueVisitSettlementId = null;
             _orderTravelLastUtc = DateTime.MinValue;
+            _circuitLastTravelUtc = DateTime.MinValue;
+            _ladderLastAttemptUtc = DateTime.MinValue;
+            KingdomTradeCircuitService.ResetVisited();
             _resupplyVisited.Clear();
             _tradePassVisited.Clear();
             _trades.Clear();

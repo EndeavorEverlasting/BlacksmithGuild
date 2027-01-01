@@ -133,6 +133,11 @@ namespace BlacksmithGuild.Trainer
             var failures = 0;
             ApplyGold(hero, ref failures);
             ApplyClanTier(ref failures);
+            if (!string.IsNullOrWhiteSpace(_config.PregnancyTargetName))
+            {
+                _receiptLines.Add($"Pregnancy target: {_config.PregnancyTargetName}");
+            }
+
             var targets = HeroProgressionDevTools.GetProgressionTargets(_config.IncludeCompanions);
             foreach (var targetHero in targets)
             {
@@ -161,16 +166,17 @@ namespace BlacksmithGuild.Trainer
                 $"maxSkill={_config.MaxSkillLevel}, learningRate={_config.LearningRateMultiplier}, " +
                 $"foodConsumption={_config.FoodConsumptionMultiplier}, partySizeBonus={_config.PartySizeBonus}, " +
                 $"inventoryBonus={_config.InventoryCapacityBonus}, pregnancyChance={_config.PregnancyChanceMultiplier}, " +
-                $"multipleBirth={_config.MultipleBirthCount}, deliverBirthNow={_config.DeliverBirthNow}, autoBirth={_config.AutoBirth}, " +
+                $"multipleBirth={_config.MultipleBirthCount}, pregnancyTarget={_config.PregnancyTargetName}, deliverBirthNow={_config.DeliverBirthNow}, autoBirth={_config.AutoBirth}, " +
                 $"renownTarget={_config.RenownTarget}, clanTier={_config.ClanTier}, " +
                 $"includeCompanions={_config.IncludeCompanions}, targets={targets.Count}.");
             if (_modelsRegistered)
             {
                 _receiptLines.Add($"Models: maxAttribute={_config.MaxAttribute}, maxFocus={_config.MaxFocusPerSkill}, maxSkill={_config.MaxSkillLevel}, learning={_config.LearningRateMultiplier}, food={_config.FoodConsumptionMultiplier}, party=+{_config.PartySizeBonus}, inventory=+{_config.InventoryCapacityBonus}");
-                if (Math.Abs(_config.PregnancyChanceMultiplier - 1f) >= 0.0001f || _config.MultipleBirthCount > 0)
+                if (Math.Abs(_config.PregnancyChanceMultiplier - 1f) >= 0.0001f || _config.MultipleBirthCount > 0 || !string.IsNullOrWhiteSpace(_config.PregnancyTargetName))
                 {
                     var birthSummary = _config.MultipleBirthCount > 0 ? _config.MultipleBirthCount.ToString() : "vanilla";
-                    _receiptLines.Add($"Pregnancy: chance x{_config.PregnancyChanceMultiplier}, children per birth={birthSummary}");
+                    var targetSummary = string.IsNullOrWhiteSpace(_config.PregnancyTargetName) ? string.Empty : $", target={_config.PregnancyTargetName}";
+                    _receiptLines.Add($"Pregnancy: chance x{_config.PregnancyChanceMultiplier}, children per birth={birthSummary}{targetSummary}");
                 }
             }
             if (targets.Count > 1)
@@ -222,7 +228,8 @@ namespace BlacksmithGuild.Trainer
                 if (_config.AutoBirth)
                 {
                     var count = _config.MultipleBirthCount > 0 ? _config.MultipleBirthCount : 1;
-                    _receiptLines.Add($"AutoBirth armed: next daily tick delivers once ({count} child(ren)) then disarms");
+                    var target = string.IsNullOrWhiteSpace(_config.PregnancyTargetName) ? string.Empty : $" for {_config.PregnancyTargetName}";
+                    _receiptLines.Add($"AutoBirth armed{target}: next daily tick delivers once ({count} child(ren)) then disarms");
                 }
 
                 return;
@@ -479,7 +486,7 @@ namespace BlacksmithGuild.Trainer
                     $"Trainer config enabled={_config.Enabled}, modelsRegistered={_modelsRegistered}, maxAttribute={_config.MaxAttribute}, " +
                     $"maxFocusPerSkill={_config.MaxFocusPerSkill}, maxSkillLevel={_config.MaxSkillLevel}, " +
                     $"learningRateMultiplier={_config.LearningRateMultiplier}, foodConsumptionMultiplier={_config.FoodConsumptionMultiplier}, " +
-                    $"pregnancyChanceMultiplier={_config.PregnancyChanceMultiplier}, multipleBirthCount={_config.MultipleBirthCount}, " +
+                    $"pregnancyChanceMultiplier={_config.PregnancyChanceMultiplier}, multipleBirthCount={_config.MultipleBirthCount}, pregnancyTargetName={_config.PregnancyTargetName}, " +
                     $"partySizeBonus={_config.PartySizeBonus}, inventoryCapacityBonus={_config.InventoryCapacityBonus}, " +
                     $"unlockAllPerks={_config.UnlockAllPerks}, gold={_config.Gold}, " +
                     $"addAttributePoints={_config.AddAttributePoints}, addFocusPoints={_config.AddFocusPoints}, " +

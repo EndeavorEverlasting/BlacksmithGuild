@@ -293,6 +293,16 @@ namespace BlacksmithGuild.DevTools
                 return BlacksmithGuild.DevTools.AutoCharacterBuild.HeroArmorConfigurationService.TryRunConsoleCommand(name, arguments, "console." + name, out detail);
             }
 
+            if (ClanProtectionService.IsConsoleCommand(name))
+            {
+                return ClanProtectionService.TryRunConsoleCommand(name, arguments, "console." + name, out detail);
+            }
+
+            if (PartyRescueService.IsConsoleCommand(name))
+            {
+                return PartyRescueService.TryRunConsoleCommand(name, arguments, "console." + name, out detail);
+            }
+
             if (DynastySpawnService.IsConsoleCommand(name))
             {
                 return DynastySpawnService.TryRunConsoleCommand(name, arguments, "console." + name, out detail);

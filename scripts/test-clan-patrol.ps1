@@ -1,4 +1,4 @@
-# Offline validator for the Clan Patrol and Friendly Clan command wiring.
+﻿# Offline validator for the Clan Patrol and Friendly Clan command wiring.
 # Reads source files only. Never touches the game.
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot

@@ -30,6 +30,9 @@ function Write-Usage {
         '  Smithing.cmd orders    Inspect crafting orders and the gang leader dagger mission (InspectCraftingOrdersNow)',
         '  Smithing.cmd complete-order  Craft and deliver the best dagger for the gang leader order (CompleteDaggerOrderNow)',
         '  Smithing.cmd research  Craft daggers from the best unlocked parts and smelt them to unlock locked dagger parts (ResearchDaggerPartsNow)',
+        '  Smithing.cmd ladder    Forge the next named weapon price ladder target (ForgeNamedLadderNow): 3k, 5k, 10k, 20k, 30k, +10k',
+        '  Smithing.cmd circuit   Buy needed village/town trade circuit goods here (RunKingdomTradeCircuitNow)',
+        '  Smithing.cmd caravans  Dispatch player caravans from owned safe towns deep in the kingdom (DispatchKingdomCaravansNow)',
         '  Smithing.cmd doctrine  Read the blacksmithing design and naming doctrine (sliders, part choice, pre-Done semantic naming)',
         '',
         'Loop rules (enforced in code):',
@@ -254,6 +257,9 @@ switch ($key) {
     'dagger' { Send-SmithingCommand -CommandName 'CompleteDaggerOrderNow' -Primitive 'BLACKSMITHING_LOOP' }
     'research' { Send-SmithingCommand -CommandName 'ResearchDaggerPartsNow' -Primitive 'BLACKSMITHING_LOOP' }
     'unlock-parts' { Send-SmithingCommand -CommandName 'ResearchDaggerPartsNow' -Primitive 'BLACKSMITHING_LOOP' }
+    'ladder' { Send-SmithingCommand -CommandName 'ForgeNamedLadderNow' -Primitive 'BLACKSMITHING_LOOP' }
+    'circuit' { Send-SmithingCommand -CommandName 'RunKingdomTradeCircuitNow' -Primitive 'BLACKSMITHING_LOOP' }
+    'caravans' { Send-SmithingCommand -CommandName 'DispatchKingdomCaravansNow' -Primitive 'BLACKSMITHING_LOOP' }
     'doctrine' { Show-SmithingDoctrine }
     'design-doctrine' { Show-SmithingDoctrine }
     'help' { Write-Output (Write-Usage); exit 0 }

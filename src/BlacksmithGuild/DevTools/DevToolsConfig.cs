@@ -174,6 +174,12 @@ namespace BlacksmithGuild.DevTools
         // when reinforcements arrive; in a siege assault hold fire until the force is 1/3 to
         // 1/2 inside the walls, then fire at will + charge (tbg.battle_orders on|off|status).
         public static bool WarResponseEnabled = true;
+        // Protect player clan, companions, spouse, children and caravan leaders from execution.
+        // Toggle: tbg.protect_clan on|off|toggle|status.
+        public static bool ProtectClanFromExecution = true;
+        // Auto-rescue player-owned parties and caravans under attack (teleport + auto-travel).
+        // Toggle: tbg.party_rescue on|off|toggle|status.
+        public static bool PartyRescueEnabled = true;
         public static bool BattleOrderAutomationEnabled = true;
 
         // Settlement build management on visit: fill an empty build queue with the best

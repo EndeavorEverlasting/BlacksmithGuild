@@ -26,9 +26,13 @@ namespace BlacksmithGuild.DevTools
     public static class DynastySpawnService
     {
         public const string SpawnCommand = "SpawnDynastyHero";
+        public const string SpawnFamilyCommand = "SpawnDynastyFamily";
         public const string ConsoleSpawnCommand = "tbg.spawn_dynasty_hero";
+        public const string ConsoleSpawnFamilyCommand = "tbg.spawn_dynasty_family";
         public const string ReportFileName = "BlacksmithGuild_DynastySpawn.json";
+        public const string FamilyReportFileName = "BlacksmithGuild_DynastyFamilySpawn.json";
         public const string RequestFileName = "BlacksmithGuild_DynastySpawnRequest.json";
+        public const string FamilyRequestFileName = "BlacksmithGuild_DynastyFamilySpawnRequest.json";
         public const string RenameRequestFileName = "BlacksmithGuild_DynastySpawnRename.json";
         public const string RenameResultFileName = "BlacksmithGuild_DynastySpawnRenameResult.json";
 
@@ -37,12 +41,17 @@ namespace BlacksmithGuild.DevTools
             "A full wanderer name keeps its name on the new hero. " +
             "Example: tbg.spawn_dynasty_hero spc_wanderer_empire_10 20; tbg.spawn_dynasty_hero \"Narmys the Surgeon\".";
 
+        private const string FamilyUsage =
+            "Usage: tbg.spawn_dynasty_family <count> [templateId|wandererName] [age]. " +
+            "Example: tbg.spawn_dynasty_family 8 spc_wanderer_empire_10 20.";
+
         public static string LastFailReason { get; private set; }
         public static string LastSummary { get; private set; }
 
         public static bool IsConsoleCommand(string name)
         {
-            return string.Equals(name, ConsoleSpawnCommand, StringComparison.OrdinalIgnoreCase);
+            return string.Equals(name, ConsoleSpawnCommand, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, ConsoleSpawnFamilyCommand, StringComparison.OrdinalIgnoreCase);
         }
 
         [CommandLineFunctionality.CommandLineArgumentFunction("spawn_dynasty_hero", "tbg")]
@@ -51,6 +60,55 @@ namespace BlacksmithGuild.DevTools
             return TrySpawnFromArguments(arguments, "console." + ConsoleSpawnCommand, out var detail)
                 ? detail
                 : $"Dynasty spawn failed: {detail}";
+        }
+
+        [CommandLineFunctionality.CommandLineArgumentFunction("spawn_dynasty_family", "tbg")]
+        public static string SpawnDynastyFamilyNativeConsoleCommand(List<string> arguments)
+        {
+            return TrySpawnFamilyFromArguments(arguments, "console." + ConsoleSpawnFamilyCommand, out var detail)
+                ? detail
+                : $"Dynasty family spawn failed: {detail}";
+        }
+
+        public static bool TryRunInboxFamilyCommand(string source, out string detail)
+        {
+            var arguments = new List<string>();
+            try
+            {
+                var requestPath = Path.Combine(BasePath.Name, FamilyRequestFileName);
+                if (File.Exists(requestPath))
+                {
+                    var raw = File.ReadAllText(requestPath);
+                    var countMatch = Regex.Match(raw, "\"count\"\\s*:\\s*(\\d+)", RegexOptions.IgnoreCase);
+                    if (countMatch.Success)
+                    {
+                        arguments.Add(countMatch.Groups[1].Value.Trim());
+                    }
+
+                    var templateMatch = Regex.Match(raw, "\"templateId\"\\s*:\\s*\"([^\"]+)\"", RegexOptions.IgnoreCase);
+                    if (templateMatch.Success)
+                    {
+                        arguments.Add(templateMatch.Groups[1].Value.Trim());
+                    }
+
+                    var ageMatch = Regex.Match(raw, "\"age\"\\s*:\\s*(\\d+)", RegexOptions.IgnoreCase);
+                    if (ageMatch.Success)
+                    {
+                        arguments.Add(ageMatch.Groups[1].Value.Trim());
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            if (arguments.Count == 0)
+            {
+                arguments.Add("8");
+                arguments.Add("spc_wanderer_empire_0");
+            }
+
+            return TrySpawnFamilyFromArguments(arguments, string.IsNullOrWhiteSpace(source) ? SpawnFamilyCommand : source, out detail);
         }
 
         /// <summary>Inbox command entry. Reads templateId and age from an optional request file.</summary>
@@ -96,7 +154,13 @@ namespace BlacksmithGuild.DevTools
                 return false;
             }
 
-            return TrySpawnFromArguments(arguments, string.IsNullOrWhiteSpace(source) ? "console." + name : source, out detail);
+            var effectiveSource = string.IsNullOrWhiteSpace(source) ? "console." + name : source;
+            if (string.Equals(name, ConsoleSpawnFamilyCommand, StringComparison.OrdinalIgnoreCase))
+            {
+                return TrySpawnFamilyFromArguments(arguments, effectiveSource, out detail);
+            }
+
+            return TrySpawnFromArguments(arguments, effectiveSource, out detail);
         }
 
         public static bool TrySpawnFromArguments(List<string> arguments, string source, out string detail)
@@ -233,10 +297,11 @@ namespace BlacksmithGuild.DevTools
 
                 var armor = HeroArmorConfigurationService.ApplyToHero(hero, source, recordProcessed: true);
                 var armorApplied = armor != null && armor.Errors.Count == 0;
+                var parityApplied = CompanionProgressionParityService.ApplyToHero(hero, source);
                 var name = hero.Name?.ToString() ?? hero.StringId ?? "hero";
                 LastSummary =
-                    $"spawned {name} from {templateId} (age {age}) into clan {playerClan.Name}; inClan={joinedClan}, inParty={joinedParty}, armorApplied={armorApplied}, nameApplied={nameApplied}.";
-                WriteReport(source, templateId, hero, age, joinedClan, joinedParty, armor, requestedName, nameApplied);
+                    $"spawned {name} from {templateId} (age {age}) into clan {playerClan.Name}; inClan={joinedClan}, inParty={joinedParty}, armorApplied={armorApplied}, statsApplied={parityApplied}, nameApplied={nameApplied}.";
+                WriteReport(source, templateId, hero, age, joinedClan, joinedParty, armor, requestedName, nameApplied, parityApplied);
                 DebugLogger.Test($"[TBG DYNASTY] {LastSummary}", showInGame: false);
                 if (!joinedClan)
                 {
@@ -250,6 +315,99 @@ namespace BlacksmithGuild.DevTools
             catch (Exception ex)
             {
                 return Fail(source, $"spawn failed: {ex.Message}", out detail);
+            }
+        }
+
+        public static bool TrySpawnFamilyFromArguments(List<string> arguments, string source, out string detail)
+        {
+            LastFailReason = null;
+            LastSummary = null;
+            detail = null;
+            var values = new List<string>();
+            if (arguments != null)
+            {
+                foreach (var argument in arguments)
+                {
+                    if (!string.IsNullOrWhiteSpace(argument))
+                    {
+                        values.Add(argument.Trim());
+                    }
+                }
+            }
+
+            if (values.Count == 0)
+            {
+                return Fail(source, "Missing family member count. " + FamilyUsage, out detail);
+            }
+
+            var count = 1;
+            if (int.TryParse(values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedCount))
+            {
+                if (parsedCount < 1 || parsedCount > 40)
+                {
+                    return Fail(source, $"Family member count must be 1..40 (got {parsedCount}).", out detail);
+                }
+
+                count = parsedCount;
+                values.RemoveAt(0);
+            }
+            else
+            {
+                return Fail(source, $"First argument must be a family member count (1..40). {FamilyUsage}", out detail);
+            }
+
+            if (values.Count == 0)
+            {
+                values.Add("spc_wanderer_empire_0");
+            }
+            else if (values.Count == 1
+                && int.TryParse(values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+            {
+                values.Insert(0, "spc_wanderer_empire_0");
+            }
+
+            var succeeded = 0;
+            var lastDetail = string.Empty;
+            for (var i = 0; i < count; i++)
+            {
+                var spawnArgs = new List<string>(values);
+                if (!TrySpawnFromArguments(spawnArgs, source + ":family:" + (i + 1), out lastDetail))
+                {
+                    WriteFamilyReport(source, count, succeeded, "Failed: " + lastDetail);
+                    detail = $"spawned {succeeded}/{count} family members; failed at {i + 1}: {lastDetail}";
+                    return false;
+                }
+
+                succeeded++;
+            }
+
+            var summary = $"spawned {succeeded}/{count} leveled dynasty family members from {string.Join(" ", values)}.";
+            LastSummary = summary;
+            WriteFamilyReport(source, count, succeeded, summary + " Last: " + lastDetail);
+            DebugLogger.Test($"[TBG DYNASTY] {summary}", showInGame: false);
+            InGameNotice.Success(ModDisplay.CompactLine("TBG Dynasty", summary));
+            detail = summary;
+            return true;
+        }
+
+        private static void WriteFamilyReport(string source, int requested, int succeeded, string detail)
+        {
+            try
+            {
+                var builder = new StringBuilder();
+                builder.AppendLine("{");
+                builder.AppendLine("  \"schema\": \"tbg.dynasty-family-spawn.result.v1\",");
+                builder.AppendLine($"  \"generatedUtc\": \"{DateTime.UtcNow:o}\",");
+                builder.AppendLine($"  \"source\": \"{Escape(source)}\",");
+                builder.AppendLine($"  \"requested\": {requested},");
+                builder.AppendLine($"  \"succeeded\": {succeeded},");
+                builder.AppendLine($"  \"detail\": \"{Escape(detail ?? string.Empty)}\"");
+                builder.AppendLine("}");
+                File.WriteAllText(Path.Combine(BasePath.Name, FamilyReportFileName), builder.ToString(), new UTF8Encoding(false));
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Test($"[TBG DYNASTY] could not write {FamilyReportFileName}: {ex.Message}", showInGame: false);
             }
         }
 
@@ -417,7 +575,8 @@ namespace BlacksmithGuild.DevTools
             bool joinedParty,
             HeroArmorTargetResult armor,
             string requestedName = null,
-            bool nameApplied = true)
+            bool nameApplied = true,
+            bool statsApplied = false)
         {
             try
             {
@@ -436,6 +595,7 @@ namespace BlacksmithGuild.DevTools
                 builder.AppendLine($"  \"joinedParty\": {(joinedParty ? "true" : "false")},");
                 builder.AppendLine($"  \"armorApplied\": {(armor != null && armor.Errors.Count == 0 ? "true" : "false")},");
                 builder.AppendLine($"  \"armorSlotsWritten\": {(armor != null ? armor.SlotsApplied : 0)},");
+                builder.AppendLine($"  \"statsApplied\": {(statsApplied ? "true" : "false")},");
                 builder.AppendLine($"  \"weaponsSkipped\": {(armor != null ? armor.WeaponsSkipped.Count : 0)},");
                 builder.AppendLine($"  \"detail\": \"{Escape(LastSummary ?? LastFailReason ?? string.Empty)}\"");
                 builder.AppendLine("}");

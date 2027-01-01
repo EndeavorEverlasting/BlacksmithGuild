@@ -48,6 +48,8 @@ namespace BlacksmithGuild.Behaviors
             CampaignEvents.NewCompanionAdded.AddNonSerializedListener(this, OnNewCompanionAdded);
             CampaignEvents.OnHeroJoinedPartyEvent.AddNonSerializedListener(this, OnHeroJoinedParty);
             CampaignEvents.OnHeroChangedClanEvent.AddNonSerializedListener(this, OnHeroChangedClan);
+            CampaignEvents.HeroCreated.AddNonSerializedListener(this, OnHeroCreated);
+            CampaignEvents.OnGivenBirthEvent.AddNonSerializedListener(this, OnGivenBirth);
         }
 
         private void OnNewCompanionAdded(Hero hero)
@@ -69,6 +71,16 @@ namespace BlacksmithGuild.Behaviors
         {
             BlacksmithGuild.DevTools.AutoCharacterBuild.HeroArmorConfigurationService.OnHeroJoined(hero, "event:hero-changed-clan");
             BlacksmithGuild.DevTools.AutoCharacterBuild.CompanionProgressionParityService.OnHeroJoined(hero, "event:hero-changed-clan");
+        }
+
+        private void OnHeroCreated(Hero hero, bool isInitial)
+        {
+            BlacksmithGuild.DevTools.AutoCharacterBuild.HeroAutoProvisionService.OnHeroCreated(hero, isInitial);
+        }
+
+        private void OnGivenBirth(Hero mother, System.Collections.Generic.List<Hero> children, int stillbornCount)
+        {
+            BlacksmithGuild.DevTools.AutoCharacterBuild.HeroAutoProvisionService.OnGivenBirth(mother, children, stillbornCount);
         }
 
         private void OnSettlementEntered(MobileParty party, Settlement settlement, Hero hero)

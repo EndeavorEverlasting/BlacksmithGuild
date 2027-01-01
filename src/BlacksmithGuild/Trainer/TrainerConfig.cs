@@ -18,6 +18,7 @@ namespace BlacksmithGuild.Trainer
         public float FoodConsumptionMultiplier { get; private set; } = 1f;
         public float PregnancyChanceMultiplier { get; private set; } = 1f;
         public int MultipleBirthCount { get; private set; }
+        public string PregnancyTargetName { get; private set; } = string.Empty;
         public bool DeliverBirthNow { get; private set; }
         public bool AutoBirth { get; private set; }
         public int PartySizeBonus { get; private set; }
@@ -57,6 +58,7 @@ namespace BlacksmithGuild.Trainer
                 config.FoodConsumptionMultiplier = Clamp(ReadFloat(raw, "foodConsumptionMultiplier", 1f), 0f, 1000f);
                 config.PregnancyChanceMultiplier = Clamp(ReadFloat(raw, "pregnancyChanceMultiplier", 1f), 0f, 1000f);
                 config.MultipleBirthCount = Clamp(ReadInt(raw, "multipleBirthCount", 0), 0, 16);
+                config.PregnancyTargetName = ReadString(raw, "pregnancyTargetName", string.Empty);
                 config.DeliverBirthNow = ReadBool(raw, "deliverBirthNow", false);
                 config.AutoBirth = ReadBool(raw, "autoBirth", false);
                 config.PartySizeBonus = Clamp(ReadInt(raw, "partySizeBonus", 0), 0, 100000);
@@ -109,6 +111,27 @@ namespace BlacksmithGuild.Trainer
             }
 
             return value < min ? min : value > max ? max : value;
+        }
+
+        private static string ReadString(string raw, string name, string fallback)
+        {
+            var match = Regex.Match(
+                raw ?? string.Empty,
+                "\"" + Regex.Escape(name) + "\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"",
+                RegexOptions.IgnoreCase);
+            if (!match.Success)
+            {
+                return fallback;
+            }
+
+            try
+            {
+                return Regex.Unescape(match.Groups[1].Value);
+            }
+            catch
+            {
+                return match.Groups[1].Value;
+            }
         }
 
         private static bool ReadBool(string raw, string name, bool fallback)
