@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Settlements;
 using TaleWorlds.Core;
 using TaleWorlds.Localization;
 
@@ -17,6 +19,8 @@ namespace BlacksmithGuild.Forge
     public sealed class ForgeRecipeEconomicsResult
     {
         public int Value { get; set; }
+        public int SettlementSellPrice { get; set; }
+        public string SettlementName { get; set; }
         public int MaterialCost { get; set; }
         public int RareMaterialPenalty { get; set; }
         public bool UsedExactCosts { get; set; }
@@ -82,16 +86,25 @@ namespace BlacksmithGuild.Forge
                             var materialCost = SumMaterialCost(costs, smithingModel);
                             var rarePenalty = ComputeRarePenalty(costs, smithingModel);
                             var difficulty = smithingModel.CalculateWeaponDesignDifficulty(design);
-                            var value = EstimateValueFromDesign(template, design, materialCost, difficulty);
+                            var value = EstimateValueFromDesign(
+                                template,
+                                design,
+                                materialCost,
+                                difficulty,
+                                hero,
+                                out var settlementSellPrice,
+                                out var settlementName);
                             var materialNeeds = BuildMaterialNeeds(costs, smithingModel);
 
                             return new ForgeRecipeEconomicsResult
                             {
                                 Value = value,
+                                SettlementSellPrice = settlementSellPrice,
+                                SettlementName = settlementName,
                                 MaterialCost = materialCost,
                                 RareMaterialPenalty = rarePenalty,
                                 UsedExactCosts = true,
-                                Detail = $"exact costs difficulty={difficulty}",
+                                Detail = $"exact costs difficulty={difficulty}; nativeValue={value}; settlementSell={settlementSellPrice}",
                                 MaterialNeeds = materialNeeds
                             };
                         }
@@ -267,8 +280,33 @@ namespace BlacksmithGuild.Forge
             CraftingTemplate template,
             WeaponDesign design,
             int materialCost,
-            int difficulty)
+            int difficulty,
+            Hero hero,
+            out int settlementSellPrice,
+            out string settlementName)
         {
+            settlementSellPrice = 0;
+            settlementName = null;
+
+            // Use the game's real item generator and value model first. The old heuristic
+            // added material cost, difficulty and a damage sum; it did not match the native
+            // 2.75^tierf item value curve or the settlement sell penalty.
+            var preview = TryBuildNativePreview(template, design, hero);
+            if (preview != null)
+            {
+                var nativeValue = WeaponValuationService.ReadNativeValue(preview);
+                if (nativeValue > 0)
+                {
+                    var valuation = WeaponValuationService.Describe(
+                        preview,
+                        WeaponValuationService.CurrentTown() ?? Settlement.CurrentSettlement,
+                        MobileParty.MainParty);
+                    settlementSellPrice = valuation.SellPrice;
+                    settlementName = valuation.SettlementName;
+                    return nativeValue;
+                }
+            }
+
             var statBonus = 0f;
             var weaponDescription = template.WeaponDescriptions?.FirstOrDefault();
             if (weaponDescription != null)
@@ -299,6 +337,21 @@ namespace BlacksmithGuild.Forge
             return Math.Max(
                 materialCost + 200,
                 (int)(materialCost * 1.75f + difficulty * 120f + statBonus * 35f));
+        }
+
+        private static ItemObject TryBuildNativePreview(CraftingTemplate template, WeaponDesign design, Hero hero)
+        {
+            try
+            {
+                var culture = Settlement.CurrentSettlement?.Culture ?? hero?.Culture ?? Hero.MainHero?.Culture;
+                ItemObject preview = null;
+                Crafting.GenerateItem(design, design.WeaponName, culture, template.ItemModifierGroup, ref preview, null);
+                return preview;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         private static ForgeRecipeEconomicsResult HeuristicEstimate(

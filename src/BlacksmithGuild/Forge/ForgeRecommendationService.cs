@@ -315,6 +315,7 @@ namespace BlacksmithGuild.Forge
                 report.Line("id", top.Id);
                 report.Line("name", top.DesignName);
                 report.Line("class", top.WeaponClass);
+                report.Line("sellPrice", top.EstimatedSellPrice.ToString());
                 report.Line("netProfit", top.EstimatedNetProfit.ToString());
                 report.Line("doctrineScore", top.DoctrineScore.ToString());
                 report.Line("finalScore", top.FinalScore.ToString("0"));
@@ -525,6 +526,7 @@ namespace BlacksmithGuild.Forge
             builder.AppendLine($"    \"class\": \"{Escape(candidate.WeaponClass)}\",");
             builder.AppendLine($"    \"source\": \"{Escape(candidate.Source)}\",");
             builder.AppendLine($"    \"estimatedValue\": {candidate.EstimatedValue},");
+            builder.AppendLine($"    \"estimatedSellPrice\": {candidate.EstimatedSellPrice},");
             builder.AppendLine($"    \"estimatedMaterialCost\": {candidate.EstimatedMaterialCost},");
             builder.AppendLine($"    \"rareMaterialPenalty\": {candidate.RareMaterialPenalty},");
             builder.AppendLine($"    \"netProfit\": {candidate.EstimatedNetProfit},");

@@ -170,8 +170,22 @@ namespace BlacksmithGuild.Forge
                 }
 
                 // Semantic title BEFORE the craft finishes (the naming slot before Done).
-                var appraised = bestPreview != null ? SafeValue(bestPreview) : 0;
-                var baseTitle = NamedWeaponPriceLadder.BuildSemanticTitle(target, appraised, provenance, SafeHeroName(hero), SafeCraftingSkill(hero));
+                // Worth is native base value; Sells is the real settlement quote in this town.
+                var previewValuation = WeaponValuationService.Describe(
+                    bestPreview,
+                    WeaponValuationService.CurrentTown(),
+                    MobileParty.MainParty);
+                var appraised = previewValuation.BaseValue > 0
+                    ? previewValuation.BaseValue
+                    : (bestPreview != null ? SafeValue(bestPreview) : 0);
+                var baseTitle = NamedWeaponPriceLadder.BuildSemanticTitle(
+                    target,
+                    appraised,
+                    provenance,
+                    SafeHeroName(hero),
+                    SafeCraftingSkill(hero),
+                    previewValuation.SellPrice,
+                    previewValuation.SettlementName);
                 var name = new TextObject(baseTitle);
                 var design = new WeaponDesign(best.Template, name, best.Elements, best.Template.StringId + "_ladder");
                 var logic = CreateCraftingLogic(best.Template, design, heroCulture(hero), name);
@@ -217,8 +231,15 @@ namespace BlacksmithGuild.Forge
                 }
 
                 var finalTitle = crafted.Name?.ToString() ?? baseTitle;
+                var finalValuation = WeaponValuationService.Describe(
+                    crafted,
+                    WeaponValuationService.CurrentTown(),
+                    MobileParty.MainParty);
                 detail = "forged " + NamedWeaponPriceLadder.WeaponName(target) + " (target " + target +
-                    ", appraised " + appraised + ", final " + SafeValue(crafted) + ") title=\"" + finalTitle +
+                    ", appraised " + appraised + ", final " + SafeValue(crafted) +
+                    ", settlementSell " + finalValuation.SellPrice +
+                    (finalValuation.SettlementName != null ? " at " + finalValuation.SettlementName : string.Empty) +
+                    ") title=\"" + finalTitle +
                     "\" smith=" + SafeHeroName(hero) + " (Smithing " + SafeCraftingSkill(hero) + ")" +
                     " provenance=" + NamedWeaponPriceLadder.NormalizeProvenance(provenance) +
                     " delta=" + Math.Abs(appraised - target);
@@ -229,6 +250,8 @@ namespace BlacksmithGuild.Forge
                     "Named Ladder",
                     "forged",
                     "Forged " + NamedWeaponPriceLadder.WeaponName(target) + " (worth " + SafeValue(crafted)
+                        + ", sells " + finalValuation.SellPrice
+                        + (finalValuation.SettlementName != null ? " at " + finalValuation.SettlementName : string.Empty)
                         + ") by " + SafeHeroName(hero) + ".",
                     TbgNotificationStyle.DefaultIconStyle,
                     "success");
@@ -289,8 +312,9 @@ namespace BlacksmithGuild.Forge
         }
 
         // ------------------------------------------------------------------
-        // Bounded design search: pick the unlocked design whose appraised value is closest
-        // to the ladder target. The preview item's native Value is the appraised value.
+        // Bounded design search: pick the unlocked design whose native base value is closest
+        // to the ladder target. The preview item's native Value is the base value; the town
+        // sell quote is lower and is recorded separately in the title and report.
         // ------------------------------------------------------------------
 
         private sealed class LadderDesign
@@ -708,7 +732,13 @@ namespace BlacksmithGuild.Forge
                                 continue;
                             }
 
+                            var itemValuation = WeaponValuationService.Describe(
+                                item,
+                                WeaponValuationService.CurrentTown(),
+                                MobileParty.MainParty);
                             items.Add("{ \"title\": " + J(title) + ", \"value\": " + SafeValue(item) +
+                                ", \"sellPrice\": " + itemValuation.SellPrice +
+                                ", \"sellSettlement\": " + J(itemValuation.SettlementName) +
                                 ", \"target\": " + NamedWeaponPriceLadder.ParseTargetFromTitle(title) +
                                 ", \"count\": " + element.Amount + " }");
                         }
@@ -728,7 +758,14 @@ namespace BlacksmithGuild.Forge
                 sb.AppendLine("  \"lastHero\": " + J(hero != null ? SafeHeroName(hero) : null) + ",");
                 sb.AppendLine("  \"lastHeroLevel\": " + (hero != null ? SafeCraftingSkill(hero) : 0) + ",");
                 sb.AppendLine("  \"lastCraftedTitle\": " + J(crafted?.Name?.ToString()) + ",");
+                var craftedValuation = WeaponValuationService.Describe(
+                    crafted,
+                    WeaponValuationService.CurrentTown(),
+                    MobileParty.MainParty);
                 sb.AppendLine("  \"lastCraftedValue\": " + SafeValue(crafted) + ",");
+                sb.AppendLine("  \"lastCraftedSellPrice\": " + craftedValuation.SellPrice + ",");
+                sb.AppendLine("  \"lastCraftedSettlement\": " + J(craftedValuation.SettlementName) + ",");
+                sb.AppendLine("  \"valuationRule\": " + J(WeaponValuationService.Rule) + ",");
                 sb.AppendLine("  \"targets\": [");
                 var targets = NamedWeaponPriceLadder.Targets(DefaultForgeCeiling);
                 for (var i = 0; i < targets.Count; i++)

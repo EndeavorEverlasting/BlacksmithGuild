@@ -393,7 +393,7 @@
     ]
   },
   "namedWeaponPriceLadderRules": {
-    "rule": "Named weapon price ladder for interacting with a town's available funds at face value: targets 5000, 10000, then 20000, 30000, 40000, 50000 ... stepping +10000 up to MaxTarget 1000000. Every target has a deterministic name (Guild Edge 5K, Guild Edge 10K, Guild Edge 20K, ...). SelectTargetForTownFunds(townGold) picks the highest ladder target the town can pay (target <= town gold; town funds are never modified to fit the item). SelectRedTarget(averageValue) picks the smallest ladder target in the native red band (averageValue < target * 0.8). Crafted designs that reach each target value are built from the design doctrine when the high-value formulas are pinned.",
+    "rule": "Named weapon price ladder for interacting with a town's available funds at face value: targets 5000, 10000, then 20000, 30000, 40000, 50000 ... stepping +10000 up to MaxTarget 1000000. Every target has a deterministic name (Guild Edge 5K, Guild Edge 10K, Guild Edge 20K, ...). Targets and Worth are native base value (item.Value); they are not the town offer. SelectTargetForTownFunds(townGold) is a nominal planning helper (target <= town gold; town funds are never modified). SelectRedTarget(averageValue) picks the smallest ladder target in the native red band (averageValue < target * 0.8). TownTradeService gates a ladder sale on the native sell quote fitting town gold (sellPrice <= townGold), and the semantic title records Sells with the quote and town name when known.",
     "targets": [
       5000,
       10000,
@@ -418,6 +418,24 @@
       "SelectTargetForTownFunds",
       "SelectRedTarget",
       "WeaponName"
+    ]
+  },
+  "weaponValuationRules": {
+    "rule": "Worth is native ItemObject.Value from DefaultItemValueModel: damage, speed^1.5, length, piece tiers and metal grade feed tierf, and value is 100 * 2.75^tierf * appearance modifier. Settlement sell price is Town.GetItemPrice(item, party, isSelling: true): floor(Value * BasePriceFactor / (1 + TradePenalty)). For non-trade weapon sales TradePenalty starts at 0.06 + 1.5 + max(0, tierf - 1) * 0.25, then war, village/caravan, Trade skill and perk modifiers apply; BasePriceFactor is clamped to 0.8..1.3 by the town category demand, supply and in-store value. Never treat base value as the settlement offer.",
+    "nativeValueModel": "DefaultItemValueModel.CalculateValue",
+    "settlementQuoteApi": "Town.GetItemPrice",
+    "advisorUsesSettlementSellPrice": true,
+    "ladderTitleShowsBaseAndSellPrice": true,
+    "documentation": "docs/conventions/weapon-valuation-and-settlement-prices.md",
+    "source": "src/BlacksmithGuild/Forge/WeaponValuationService.cs",
+    "sourceAnchors": [
+      "WeaponValuationService",
+      "ReadNativeValue",
+      "ReadSettlementSellPrice",
+      "ReadBaselineSellPrice",
+      "Town.GetItemPrice",
+      "2.75^tierf",
+      "1.5 + max(0, tierf - 1) * 0.25"
     ]
   },
   "smithyHeroParityRule": {

@@ -237,6 +237,9 @@ namespace BlacksmithGuild.MapTrade
             {
             }
 
+            ladderCandidates = ladderCandidates
+                .OrderByDescending(item => NamedWeaponPriceLadder.ParseTargetFromTitle(item.Name?.ToString()))
+                .ToList();
             foreach (var item in ladderCandidates)
             {
                 if (ladderSold >= 5)
@@ -253,7 +256,9 @@ namespace BlacksmithGuild.MapTrade
                 var ladderTarget = NamedWeaponPriceLadder.ParseTargetFromTitle(item.Name?.ToString());
                 var sellPrice = ReadSellPrice(settlement, item, party);
                 var townGold = ReadTownGold(settlement);
-                if (sellPrice <= 0 || ladderTarget <= 0 || ladderTarget > townGold || sellPrice > townGold)
+                // The town pays the native sell quote, not the nominal base target. A nominal
+                // 50K ladder weapon may sell for about 25K, so gate on the actual quote.
+                if (sellPrice <= 0 || ladderTarget <= 0 || sellPrice > townGold)
                 {
                     continue;
                 }

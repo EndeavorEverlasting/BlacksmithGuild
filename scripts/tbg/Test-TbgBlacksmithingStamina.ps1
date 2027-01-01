@@ -347,7 +347,8 @@ if ($contract) {
     if ($contract.continuationRules -and $contract.continuationRules.resumesAfterReload -eq $true -and [int]$contract.continuationRules.safeSurfaceSettleMs -eq 4000 -and [int]$contract.continuationRules.operatorIdleThresholdMs -eq 3000 -and [string]$contract.continuationRules.armedFlagFile -eq 'BlacksmithGuild_BlacksmithingAutopilot.json' -and [string]$contract.continuationRules.disarmsOn -match 'AbortBlacksmithingLoopNow') { Add-Pass 'contract defines coded continuation rules' } else { Add-Failure 'contract defines coded continuation rules' }
     if ([string]$contract.orderRules.loopCompletion -match 'TryRunLoopOrderCompletion' -and @($contract.orderRules.sourceAnchors) -contains 'TryStartOrderTravel') { Add-Pass 'contract defines loop order completion' } else { Add-Failure 'contract defines loop order completion' }
     if ($contract.tradingRules -and $contract.tradingRules.profitOnly -eq $true -and [string]$contract.tradingRules.redBand -match 'HighProfit' -and [string]$contract.tradingRules.townFunds -match 'face value') { Add-Pass 'contract defines native red-price profit-only trading rules' } else { Add-Failure 'contract defines native red-price profit-only trading rules' }
-    if ($contract.namedWeaponPriceLadderRules -and [int]$contract.namedWeaponPriceLadderRules.step -eq 10000 -and @($contract.namedWeaponPriceLadderRules.targets) -contains 5000 -and @($contract.namedWeaponPriceLadderRules.targets) -contains 10000 -and @($contract.namedWeaponPriceLadderRules.targets) -contains 20000) { Add-Pass 'contract defines named weapon price ladder' } else { Add-Failure 'contract defines named weapon price ladder' }
+    if ($contract.namedWeaponPriceLadderRules -and [int]$contract.namedWeaponPriceLadderRules.step -eq 10000 -and @($contract.namedWeaponPriceLadderRules.targets) -contains 5000 -and @($contract.namedWeaponPriceLadderRules.targets) -contains 10000 -and @($contract.namedWeaponPriceLadderRules.targets) -contains 20000 -and [string]$contract.namedWeaponPriceLadderRules.rule -match 'native sell quote fitting town gold') { Add-Pass 'contract defines named weapon price ladder' } else { Add-Failure 'contract defines named weapon price ladder' }
+    if ($contract.weaponValuationRules -and [string]$contract.weaponValuationRules.settlementQuoteApi -match 'GetItemPrice' -and $contract.weaponValuationRules.advisorUsesSettlementSellPrice -eq $true -and $contract.weaponValuationRules.ladderTitleShowsBaseAndSellPrice -eq $true -and @($contract.weaponValuationRules.sourceAnchors) -contains 'ReadSettlementSellPrice') { Add-Pass 'contract defines weapon valuation and settlement sale price rules' } else { Add-Failure 'contract defines weapon valuation and settlement sale price rules' }
 }
 
 # Trading lifecycle in the town traversal loop: native red price only, profit-only, town funds at face value.
@@ -355,6 +356,11 @@ $tradePolicy = Get-Text 'src/BlacksmithGuild/MapTrade/TradeProfitColorPolicy.cs'
 $townTrade = Get-Text 'src/BlacksmithGuild/MapTrade/TownTradeService.cs'
 $tradeActions = Get-Text 'src/BlacksmithGuild/MapTrade/MapTradeTradeActionReflection.cs'
 $ladder = Get-Text 'src/BlacksmithGuild/MapTrade/NamedWeaponPriceLadder.cs'
+$valuation = Get-Text 'src/BlacksmithGuild/Forge/WeaponValuationService.cs'
+$economics = Get-Text 'src/BlacksmithGuild/Forge/ForgeRecipeEconomics.cs'
+$advisor = Get-Text 'src/BlacksmithGuild/ForgeAdvisor.cs'
+$ladderService = Get-Text 'src/BlacksmithGuild/Forge/LadderWeaponForgeService.cs'
+$valuationDoc = Get-Text 'docs/conventions/weapon-valuation-and-settlement-prices.md'
 $scanner = Get-Text 'src/BlacksmithGuild/Forge/SmithingLootWeaponScanner.cs'
 $smeltApi = Get-Text 'src/BlacksmithGuild/Forge/SmithingSmeltApi.cs'
 $configSource = Get-Text 'src/BlacksmithGuild/DevTools/DevToolsConfig.cs'
@@ -383,6 +389,21 @@ Require-Match 'ladder step 10k' $ladder 'Step = 10000'
 Require-Match 'ladder selects target for town funds' $ladder 'SelectTargetForTownFunds'
 Require-Match 'ladder selects red target' $ladder 'SelectRedTarget'
 Require-Match 'ladder names weapons' $ladder 'WeaponName'
+Require-Match 'valuation service reads native item value' $valuation 'ReadNativeValue'
+Require-Match 'valuation service reads native town sell quote' $valuation 'GetItemPrice'
+Require-Match 'valuation service has native baseline quote' $valuation 'ReadBaselineSellPrice'
+Require-Match 'valuation service states non-trade penalty' $valuation '1\.5 \+ max\(0, tierf - 1\) \* 0\.25'
+Require-Match 'recipe economics builds native preview item' $economics 'Crafting\.GenerateItem'
+Require-Match 'recipe economics reads settlement sale quote' $economics 'WeaponValuationService\.Describe'
+Require-Match 'forge advisor uses settlement sell price for net profit' $advisor 'EstimatedSellPrice'
+Require-Match 'ladder title shows settlement sell quote' $ladder 'Sells '
+Require-Match 'ladder service records crafted settlement sell price' $ladderService 'lastCraftedSellPrice'
+Require-Match 'town trade gates ladder on actual sell quote' $townTrade 'sellPrice > townGold'
+if ($townTrade -notmatch 'ladderTarget > townGold') { Add-Pass 'town trade never gates ladder on nominal base target' } else { Add-Failure 'town trade never gates ladder on nominal base target' }
+Require-Match 'valuation doc states native value formula' $valuationDoc '2\.75\^clamp\(tierf'
+Require-Match 'valuation doc states settlement sell formula' $valuationDoc 'floor\(Value \* BasePriceFactor / \(1 \+ TradePenalty\)\)'
+Require-Match 'valuation doc states town price factor range' $valuationDoc '0\.8'
+Require-Match 'valuation doc states weapon sell penalty' $valuationDoc '1\.5 \+ max\(0, tierf - 1\) \* 0\.25'
 
 # Resupply buys every smeltable weapon incl. daggers, javelins and thrown/ranged column, all tiers.
 Require-Match 'scanner accepts thrown/ranged column weapons' $scanner 'ItemTypeEnum\.Thrown'

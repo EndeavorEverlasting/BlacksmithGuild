@@ -82,13 +82,32 @@ namespace BlacksmithGuild.MapTrade
 
         /// <summary>
         /// Semantic base title for a ladder weapon before the authorship postfix runs:
-        /// "Guild Edge 5K | Worth 5120 | Provenance: Mod". The worth is the appraised value
-        /// read from the design preview (the target when the appraised value is unknown).
+        /// "Guild Edge 5K | Worth 5120 | Sells 2470 at Marunath | Provenance: Mod". The target
+        /// and Worth are native base value (the target when appraised is unknown). Sells is the
+        /// native settlement sell quote when one is known; it is lower than Worth because the
+        /// game applies the weapon sell penalty and the town supply/demand price factor.
         /// </summary>
-        public static string BuildSemanticTitle(int target, int appraisedValue, string provenance, string heroName = null, int heroSmithingLevel = 0)
+        public static string BuildSemanticTitle(
+            int target,
+            int appraisedValue,
+            string provenance,
+            string heroName = null,
+            int heroSmithingLevel = 0,
+            int settlementSellPrice = 0,
+            string settlementName = null)
         {
             var worth = appraisedValue > 0 ? appraisedValue : target;
-            var title = WeaponName(target) + " | Worth " + worth + " | Provenance: " + NormalizeProvenance(provenance);
+            var title = WeaponName(target) + " | Worth " + worth;
+            if (settlementSellPrice > 0)
+            {
+                title += " | Sells " + settlementSellPrice;
+                if (!string.IsNullOrWhiteSpace(settlementName))
+                {
+                    title += " at " + settlementName.Trim();
+                }
+            }
+
+            title += " | Provenance: " + NormalizeProvenance(provenance);
             if (!string.IsNullOrWhiteSpace(heroName))
             {
                 title += " | forged by " + heroName + " (Smithing " + heroSmithingLevel + ")";
@@ -148,9 +167,10 @@ namespace BlacksmithGuild.MapTrade
         }
 
         /// <summary>
-        /// Highest ladder target the town can pay at face value: the town's gold G is never
-        /// modified to fit the item, the item is chosen to fit the town. Returns 0 when the
-        /// town has less than the 3k floor.
+        /// Highest nominal ladder target (native base value) that fits the town's gold G.
+        /// This is only a planning helper: a sale is actually allowed when the native town
+        /// sell quote fits the town gold, because the sell quote is lower than base value.
+        /// The town's gold is never modified to fit the item. Returns 0 below the 3k floor.
         /// </summary>
         public static int SelectTargetForTownFunds(int townGold, int maxTarget = MaxTarget)
         {

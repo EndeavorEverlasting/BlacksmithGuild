@@ -209,7 +209,8 @@ namespace BlacksmithGuild.Forge
                     Step = stepNum,
                     Text = AdvisoryReportText.FormatSellCraftedHint(
                         topCandidate.DesignName,
-                        topCandidate.EstimatedValue)
+                        topCandidate.EstimatedValue,
+                        topCandidate.EstimatedSellPrice)
                 });
             }
 

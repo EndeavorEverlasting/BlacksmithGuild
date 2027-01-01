@@ -44,9 +44,16 @@ namespace BlacksmithGuild
 
         private int ComputeNetProfit(ForgeCandidate candidate)
         {
-            return candidate.EstimatedValue
+            return SaleValue(candidate)
                 - candidate.EstimatedMaterialCost
                 - candidate.RareMaterialPenalty;
+        }
+
+        private static int SaleValue(ForgeCandidate candidate)
+        {
+            return candidate.EstimatedSellPrice > 0
+                ? candidate.EstimatedSellPrice
+                : candidate.EstimatedValue;
         }
 
         private int ComputeDoctrineScore(
@@ -57,7 +64,7 @@ namespace BlacksmithGuild
             switch (doctrine)
             {
                 case ForgeDoctrine.CashCrisis:
-                    return candidate.EstimatedValue / 10;
+                    return SaleValue(candidate) / 10;
 
                 case ForgeDoctrine.RareMetalConservation:
                     return _reservePolicy.PreserveRareMaterials
@@ -77,7 +84,7 @@ namespace BlacksmithGuild
                     return candidate.RareMaterialPenalty > 0 ? -candidate.RareMaterialPenalty / 2 : 100;
 
                 case ForgeDoctrine.CommissionHunter:
-                    return candidate.EstimatedValue >= 10000 ? 150 : 0;
+                    return SaleValue(candidate) >= 10000 ? 150 : 0;
 
                 default:
                     return 0;

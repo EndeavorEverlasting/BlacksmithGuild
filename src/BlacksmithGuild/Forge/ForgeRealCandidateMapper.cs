@@ -90,10 +90,13 @@ namespace BlacksmithGuild.Forge
                             WeaponClass = ResolveWeaponClass(template),
                             Source = SourceName,
                             EstimatedValue = economics.Value,
+                            EstimatedSellPrice = economics.SettlementSellPrice > 0
+                                ? economics.SettlementSellPrice
+                                : 0,
                             EstimatedMaterialCost = economics.MaterialCost,
                             RareMaterialPenalty = economics.RareMaterialPenalty,
                             MaterialNeeds = economics.MaterialNeeds?.ToList() ?? new List<RecipeMaterialNeed>(),
-                            Reason = $"economics={economics.Detail}; skill={smithingSkill}; {gateReason}"
+                            Reason = $"economics={economics.Detail}; sell={economics.SettlementSellPrice}; skill={smithingSkill}; {gateReason}"
                         });
                     }
                     catch (Exception ex)

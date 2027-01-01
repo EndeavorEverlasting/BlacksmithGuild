@@ -95,8 +95,10 @@ namespace BlacksmithGuild.DevTools.Reporting
                 ? $"Enter smithy: craft {itemName} (net +{netProfit})"
                 : $"Enter smithy: craft {itemName} (net +{netProfit}) {stubLabel}";
 
-        public static string FormatSellCraftedHint(string itemName, int estimatedValue) =>
-            $"Sell {itemName} at next town (~{estimatedValue}) or keep for orders — advisory only";
+        public static string FormatSellCraftedHint(string itemName, int estimatedValue, int estimatedSellPrice = 0) =>
+            estimatedSellPrice > 0
+                ? $"Sell {itemName} at next town (~{estimatedSellPrice} offer; base value {estimatedValue}) or keep for orders — advisory only"
+                : $"Sell {itemName} at next town (base value ~{estimatedValue}; get a town quote) or keep for orders — advisory only";
 
         public static string FormatSourceHonestyLine(SourceHonestyInfo info)
         {

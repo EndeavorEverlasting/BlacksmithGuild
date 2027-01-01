@@ -11,6 +11,7 @@ namespace BlacksmithGuild
         public string Source { get; set; }
 
         public int EstimatedValue { get; set; }
+        public int EstimatedSellPrice { get; set; }
         public int EstimatedMaterialCost { get; set; }
         public int RareMaterialPenalty { get; set; }
         public int EstimatedNetProfit { get; set; }
