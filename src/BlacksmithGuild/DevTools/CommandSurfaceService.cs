@@ -40,6 +40,7 @@ namespace BlacksmithGuild.DevTools
             BattleStartService.StartBattleHotkeyCommand,
             AutoCharacterBuild.AutoCharacterBuildService.ApplyAutoCharacterBuildCommand,
             AutoCharacterBuild.HeroGeneralConfigurationService.ApplyCommand,
+            AutoCharacterBuild.CompanionProgressionParityService.ApplyCommand,
             AutoCharacterBuild.HeroArmorConfigurationService.ApplyCommand,
             AutoCharacterBuild.HeroArmorConfigurationService.AutoOnCommand,
             AutoCharacterBuild.HeroArmorConfigurationService.AutoOffCommand,

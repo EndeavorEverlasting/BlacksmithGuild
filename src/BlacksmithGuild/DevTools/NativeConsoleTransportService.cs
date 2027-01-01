@@ -240,6 +240,11 @@ namespace BlacksmithGuild.DevTools
         private static bool TryRunTrainerCommand(string name, List<string> arguments, out string detail)
         {
             detail = null;
+            if (BlacksmithGuild.DevTools.AutoCharacterBuild.CompanionProgressionParityService.IsConsoleCommand(name))
+            {
+                return BlacksmithGuild.DevTools.AutoCharacterBuild.CompanionProgressionParityService.TryRunConsoleCommand(name, arguments, "console." + name, out detail);
+            }
+
             if (BlacksmithGuild.DevTools.AutoCharacterBuild.HeroArmorConfigurationService.IsConsoleCommand(name))
             {
                 return BlacksmithGuild.DevTools.AutoCharacterBuild.HeroArmorConfigurationService.TryRunConsoleCommand(name, arguments, "console." + name, out detail);
@@ -248,6 +253,11 @@ namespace BlacksmithGuild.DevTools
             if (DynastySpawnService.IsConsoleCommand(name))
             {
                 return DynastySpawnService.TryRunConsoleCommand(name, arguments, "console." + name, out detail);
+            }
+
+            if (SoundDeviceService.IsConsoleCommand(name))
+            {
+                return SoundDeviceService.TryRunFromArguments(arguments, "console." + name, out detail);
             }
 
             if (string.Equals(name, GrantPartyPointsCommand, StringComparison.OrdinalIgnoreCase))

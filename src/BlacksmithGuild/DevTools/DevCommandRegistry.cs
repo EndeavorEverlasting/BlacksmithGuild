@@ -86,6 +86,7 @@ namespace BlacksmithGuild.DevTools
                 AutoCharacterBuildService.ApplyAutoCharacterBuildCommand,
                 HeroGeneralConfigurationService.GenerateCommand,
                 HeroGeneralConfigurationService.ApplyCommand,
+                CompanionProgressionParityService.ApplyCommand,
                 HeroArmorConfigurationService.ApplyCommand,
                 HeroArmorConfigurationService.AutoOnCommand,
                 HeroArmorConfigurationService.AutoOffCommand,

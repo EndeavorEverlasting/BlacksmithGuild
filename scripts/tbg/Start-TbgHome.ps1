@@ -14,6 +14,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'TbgHomeStore.ps1')
 . (Join-Path $PSScriptRoot 'TbgDisplaySettings.ps1')
 . (Join-Path $PSScriptRoot 'TbgAudioSettings.ps1')
+. (Join-Path $PSScriptRoot 'TbgNativeConsoleTransport.ps1')
 . (Join-Path $RepoRoot 'scripts\bannerlord-paths.ps1')
 
 $homePaths = Initialize-TbgHomeStore
@@ -284,6 +285,96 @@ function Invoke-TbgHomeGoldTargetRequest {
     return $result
 }
 
+function Invoke-TbgAudioAutoSwitch {
+    $paths = Initialize-TbgHomeStore
+    $settings = Read-TbgHomeJsonFile -Path $paths.settings
+    $enabled = ConvertTo-TbgBool (Get-TbgObjectProperty $settings 'audioAutoSwitch' $true) $true
+    if (-not $enabled) {
+        return [ordered]@{ ok = $true; enabled = $false; changed = $false; message = 'Auto choose output is off.' }
+    }
+    $snapshot = Get-TbgAudioState -NoActivity
+    $pref = $snapshot.autoPreference
+    $desiredId = [string]$pref.recommendedDeviceId
+    if ([string]::IsNullOrWhiteSpace($desiredId)) {
+        return [ordered]@{ ok = $true; enabled = $true; changed = $false; message = [string]$pref.reason; autoPreference = $pref }
+    }
+    $target = @($snapshot.endpoints | Where-Object { [string]$_.deviceId -ieq $desiredId }) | Select-Object -First 1
+    if ($null -eq $target) {
+        return [ordered]@{ ok = $false; enabled = $true; changed = $false; message = "The preferred output device is not active: $desiredId"; autoPreference = $pref }
+    }
+    $defaultId = [string]$snapshot.defaultDeviceId
+    $defaultNeeds = ($defaultId -ine $desiredId) -or ($snapshot.aligned -ne $true) -or ([string]$snapshot.defaultCommunicationDeviceId -ine $desiredId)
+    $gameNeeds = $false
+    if (Test-TbgHomeGameRunning) {
+        $activeDevices = @($snapshot.gameAudio.activeDevices)
+        if ($activeDevices.Count -gt 0) {
+            $gameOnDesired = @($activeDevices | Where-Object { [string]$_.deviceId -ieq $desiredId })
+            $gameNeeds = ($gameOnDesired.Count -eq 0)
+        }
+        elseif ($defaultNeeds) {
+            $gameNeeds = $true
+        }
+    }
+    if (-not $defaultNeeds -and -not $gameNeeds) {
+        return [ordered]@{ ok = $true; enabled = $true; changed = $false; desiredDeviceId = $desiredId; desiredLabel = [string]$target.label; defaultDeviceId = $defaultId; message = [string]$pref.reason; autoPreference = $pref }
+    }
+    $signature = "$desiredId|$defaultNeeds|$gameNeeds"
+    $now = [DateTime]::UtcNow
+    if ($null -ne $script:TbgAudioAutoLast -and [string]$script:TbgAudioAutoLast.signature -eq $signature -and ($now - [DateTime]$script:TbgAudioAutoLast.atUtc).TotalSeconds -lt 20) {
+        return [ordered]@{ ok = $true; enabled = $true; changed = $false; pendingRetry = $true; desiredDeviceId = $desiredId; desiredLabel = [string]$target.label; message = 'Auto switch retry cooldown is active.'; autoPreference = $pref }
+    }
+    $script:TbgAudioAutoLast = @{ signature = $signature; atUtc = $now }
+    $errorText = $null
+    $gameSwitch = $null
+    try {
+        if ($defaultNeeds) {
+            $null = Set-TbgAudioSelectedDevices -DeviceIds @($desiredId)
+        }
+        if ($gameNeeds) {
+            $bannerlordRoot = Get-TbgBannerlordRootSafe
+            if ([string]::IsNullOrWhiteSpace($bannerlordRoot)) { throw 'Bannerlord folder was not found, so the running game sound device was not changed.' }
+            $gameSwitch = Set-TbgAudioGameSoundDevice -Endpoint $target -BannerlordRoot $bannerlordRoot -RepoRoot $RepoRoot
+        }
+    }
+    catch { $errorText = $_.Exception.Message }
+    $appliedOk = ($null -eq $errorText) -and ($null -eq $gameSwitch -or [bool]$gameSwitch.ok)
+    if ($appliedOk) {
+        $null = Save-TbgHomeSettings -Body @{ selectedAudioDeviceIds = @($desiredId) }
+    }
+    $parts = New-Object System.Collections.Generic.List[string]
+    if ($defaultNeeds) { $parts.Add("Windows default set to $($target.label)") | Out-Null }
+    if ($gameNeeds -and $null -ne $gameSwitch) { $parts.Add("Bannerlord sound device: $([string]$gameSwitch.detail)") | Out-Null }
+    $summary = (($parts.ToArray()) -join '. ')
+    if ($summary.Length -gt 0) { $summary += '. ' }
+    $summary += [string]$pref.reason
+    if ($errorText) { $summary += ' Error: ' + $errorText }
+    $receiptStatus = if ($appliedOk) { 'PASS' } else { 'WARN' }
+    $receipt = Add-TbgHomeReceipt -Action 'audio-auto' -Status $receiptStatus -Summary $summary -Detail @{
+        desiredDeviceId = $desiredId
+        desiredLabel    = [string]$target.label
+        defaultChanged  = [bool]$defaultNeeds
+        gameChanged     = [bool]$gameNeeds
+        gameSwitch      = $gameSwitch
+        error           = $errorText
+    }
+    Write-TbgHomeLog ("audio-auto changed default={0} game={1} device={2} ok={3}" -f $defaultNeeds, $gameNeeds, [string]$target.label, $appliedOk)
+    return [ordered]@{
+        ok               = $appliedOk
+        enabled          = $true
+        changed          = $true
+        error            = $errorText
+        desiredDeviceId  = $desiredId
+        desiredLabel     = [string]$target.label
+        defaultChanged   = [bool]$defaultNeeds
+        gameChanged      = [bool]$gameNeeds
+        gameSwitch       = $gameSwitch
+        message          = $summary
+        receipt          = $receipt
+        autoPreference   = $pref
+        audio            = Get-TbgAudioState
+    }
+}
+
 if ($Stop) {
     $info = Read-TbgHomeJsonFile -Path $homePaths.serverInfo
     if ($null -eq $info) {
@@ -455,17 +546,73 @@ try {
                     if ($ids.Count -eq 0 -and -not [string]::IsNullOrWhiteSpace($singleId)) { $ids.Add($singleId) | Out-Null }
                     if ($ids.Count -eq 0) { throw 'Pick at least one output device.' }
                     if (-not $confirm -and -not $dryRun) { throw 'confirmation required: pick one or more devices and press Apply.' }
+                    $running = Test-TbgHomeGameRunning
                     $result = Set-TbgAudioSelectedDevices -DeviceIds ([string[]]$ids.ToArray()) -DryRun:$dryRun
+                    $gameSwitch = $null
+                    if ($dryRun) {
+                        $gameSwitch = Set-TbgAudioGameSoundDevice -Endpoint $result.device -BannerlordRoot (Get-TbgBannerlordRootSafe) -RepoRoot $RepoRoot -DryRun
+                    }
+                    elseif ($running) {
+                        try {
+                            $bannerlordRoot = Get-TbgBannerlordRootSafe
+                            if ([string]::IsNullOrWhiteSpace($bannerlordRoot)) { throw 'Bannerlord folder was not found.' }
+                            $gameSwitch = Set-TbgAudioGameSoundDevice -Endpoint $result.device -BannerlordRoot $bannerlordRoot -RepoRoot $RepoRoot
+                        }
+                        catch {
+                            $gameSwitch = [ordered]@{
+                                ok        = $false
+                                dryRun    = $false
+                                attempted = $true
+                                hint      = (Get-TbgAudioGameDeviceHint -Endpoint $result.device)
+                                error     = $_.Exception.Message
+                            }
+                        }
+                    }
+                    else {
+                        $gameSwitch = [ordered]@{
+                            ok        = $true
+                            dryRun    = $false
+                            attempted = $false
+                            hint      = (Get-TbgAudioGameDeviceHint -Endpoint $result.device)
+                            detail    = 'Bannerlord is not running; only the Windows default output changed.'
+                        }
+                    }
+                    $result.gameSoundDevice = $gameSwitch
+                    if (-not $dryRun -and $result.applied) {
+                        $auxPicked = $null
+                        if (Test-TbgAudioEndpointKeyword -Endpoint $result.device -Keyword 'Yeti') { $auxPicked = $true }
+                        elseif (Test-TbgAudioEndpointKeyword -Endpoint $result.device -Keyword 'SineAudio') { $auxPicked = $false }
+                        if ($null -ne $auxPicked) { $null = Save-TbgHomeSettings -Body @{ audioAuxPlugged = [bool]$auxPicked } }
+                    }
+                    if (-not $dryRun) { $result.audio = Get-TbgAudioState }
                     $check = Get-TbgHomeProperty $result.audio 'gameAudio' $null
                     $result.soundCheck = $check
                     $checkOk = Get-TbgHomeProperty $check 'ok' $null
                     $checkMessage = [string](Get-TbgHomeProperty $check 'message' '')
+                    if ($dryRun) {
+                        $result.output = [string]$result.output + ' ' + [string](Get-TbgHomeProperty $gameSwitch 'detail' '')
+                    }
+                    elseif ([bool](Get-TbgHomeProperty $gameSwitch 'attempted' $false)) {
+                        if ([bool]$gameSwitch.ok) {
+                            $result.output = [string]$result.output + ' Bannerlord game sound device: ' + [string]$gameSwitch.detail
+                        }
+                        else {
+                            $result.output = [string]$result.output + ' Bannerlord game sound device was not changed: ' + [string](Get-TbgHomeProperty $gameSwitch 'error' 'unknown error')
+                        }
+                    }
+                    else {
+                        $result.output = [string]$result.output + ' ' + [string](Get-TbgHomeProperty $gameSwitch 'detail' '')
+                    }
                     if (-not [string]::IsNullOrWhiteSpace($checkMessage)) { $result.output = [string]$result.output + ' Game sound check: ' + $checkMessage }
                     if (-not $dryRun -and $result.applied) {
                         $null = Save-TbgHomeSettings -Body @{ selectedAudioDeviceIds = @($result.deviceIds) }
                         $labels = @($result.selectedDevices | ForEach-Object { [string]$_.label })
                         $summary = if ($result.multiple) { "Windows output set to {0}; picked {1} devices: {2}" -f [string]$result.device.label, $ids.Count, ($labels -join ', ') } else { "Windows output set to {0}" -f [string]$result.device.label }
-                        $receiptStatus = if ($checkOk -eq $false) { 'WARN' } else { 'PASS' }
+                        if ([bool](Get-TbgHomeProperty $gameSwitch 'attempted' $false)) {
+                            if ([bool]$gameSwitch.ok) { $summary = $summary + ' Bannerlord sound device: ' + [string]$gameSwitch.detail }
+                            else { $summary = $summary + ' Bannerlord sound device failed: ' + [string](Get-TbgHomeProperty $gameSwitch 'error' 'unknown error') }
+                        }
+                        $receiptStatus = if ($checkOk -eq $false -or (-not [bool]$gameSwitch.ok)) { 'WARN' } else { 'PASS' }
                         if (-not [string]::IsNullOrWhiteSpace($checkMessage)) { $summary = $summary + ' Sound check: ' + $checkMessage }
                         $result.soundOk = $checkOk
                         $result.receipt = Add-TbgHomeReceipt -Action 'audio-output' -Status $receiptStatus -Summary $summary -Detail @{
@@ -473,12 +620,18 @@ try {
                             labels          = @($labels)
                             primaryDeviceId = [string]$result.primaryDeviceId
                             aligned         = [bool]$result.aligned
+                            gameSwitch      = $gameSwitch
                             soundCheckOk    = $checkOk
                             soundCheck      = $checkMessage
                         }
                     }
-                    Write-TbgHomeLog ("audio-output dryRun={0} applied={1} device={2} picked={3} soundOk={4}" -f $dryRun, $result.applied, [string]$result.device.label, $ids.Count, $checkOk)
+                    Write-TbgHomeLog ("audio-output dryRun={0} applied={1} device={2} picked={3} gameSwitchOk={4} soundOk={5}" -f $dryRun, $result.applied, [string]$result.device.label, $ids.Count, [bool](Get-TbgHomeProperty $gameSwitch 'ok' $false), $checkOk)
                     Send-TbgHomeJson -Context $context -StatusCode 200 -Payload $result
+                }
+                '/api/audio/auto' {
+                    $result = Invoke-TbgAudioAutoSwitch
+                    $statusCode = if ($result.ok) { 200 } else { 422 }
+                    Send-TbgHomeJson -Context $context -StatusCode $statusCode -Payload $result
                 }
                 '/api/audio/config' {
                     $dryRun = ConvertTo-TbgBool (Get-TbgHomeProperty $body 'dryRun' $false) $false

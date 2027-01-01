@@ -420,10 +420,138 @@ function Get-TbgAudioEngineConfig {
     }
 }
 
+function Test-TbgAudioEndpointKeyword {
+    param($Endpoint, [string]$Keyword)
+    if ($null -eq $Endpoint -or [string]::IsNullOrWhiteSpace($Keyword)) { return $false }
+    $needle = $Keyword.Trim().ToLowerInvariant()
+    foreach ($field in @([string]$Endpoint.description, [string]$Endpoint.name, [string]$Endpoint.label)) {
+        if ($field -and $field.ToLowerInvariant().Contains($needle)) { return $true }
+    }
+    return $false
+}
+
+function Get-TbgAudioAutoPreference {
+    param(
+        [object[]]$Endpoints,
+        [bool]$AuxPlugged = $false,
+        [string]$HeadphonesKeyword = 'Yeti',
+        [string]$BluetoothKeyword = 'SineAudio'
+    )
+    $headphones = @($Endpoints | Where-Object { Test-TbgAudioEndpointKeyword -Endpoint $_ -Keyword $HeadphonesKeyword }) | Select-Object -First 1
+    $bluetooth = @($Endpoints | Where-Object { Test-TbgAudioEndpointKeyword -Endpoint $_ -Keyword $BluetoothKeyword }) | Select-Object -First 1
+    $recommended = $null
+    $reason = ''
+    if ($AuxPlugged) {
+        if ($null -ne $headphones) {
+            $recommended = $headphones
+            $reason = "AUX is marked plugged into the Yeti; use the headphones ($($headphones.label))."
+        }
+        elseif ($null -ne $bluetooth) {
+            $recommended = $bluetooth
+            $reason = "AUX is marked plugged in, but the Yeti headphones are not an active output; use the Bluetooth speaker ($($bluetooth.label))."
+        }
+        else {
+            $reason = 'AUX is marked plugged in, but neither the Yeti headphones nor the Bluetooth speaker is active.'
+        }
+    }
+    else {
+        if ($null -ne $bluetooth) {
+            $recommended = $bluetooth
+            $reason = "AUX is not marked plugged into the Yeti; use the Bluetooth speaker ($($bluetooth.label))."
+        }
+        elseif ($null -ne $headphones) {
+            $recommended = $headphones
+            $reason = "AUX is not marked plugged in and the Bluetooth speaker is not an active output; use the Yeti headphones ($($headphones.label)) instead."
+        }
+        else {
+            $reason = 'Neither the Yeti headphones nor the Bluetooth speaker is an active output.'
+        }
+    }
+    return [ordered]@{
+        auxPlugged        = [bool]$AuxPlugged
+        headphonesPresent = ($null -ne $headphones)
+        bluetoothPresent  = ($null -ne $bluetooth)
+        headphonesKeyword = $HeadphonesKeyword
+        bluetoothKeyword  = $BluetoothKeyword
+        headphonesLabel   = if ($null -ne $headphones) { [string]$headphones.label } else { '' }
+        bluetoothLabel    = if ($null -ne $bluetooth) { [string]$bluetooth.label } else { '' }
+        recommendedDeviceId = if ($null -ne $recommended) { [string]$recommended.deviceId } else { '' }
+        recommendedLabel  = if ($null -ne $recommended) { [string]$recommended.label } else { '' }
+        reason            = $reason
+    }
+}
+
+function Get-TbgAudioAuxPluggedSetting {
+    try {
+        if (Get-Command Get-TbgHomePaths -ErrorAction SilentlyContinue) {
+            $paths = Get-TbgHomePaths
+            $settings = Read-TbgHomeJsonFile -Path $paths.settings
+            if ($null -ne $settings) {
+                return (ConvertTo-TbgBool (Get-TbgObjectProperty $settings 'audioAuxPlugged' $false) $false)
+            }
+        }
+    }
+    catch { }
+    return $false
+}
+
+function Get-TbgAudioGameDeviceHint {
+    param($Endpoint)
+    if ($null -eq $Endpoint) { return '' }
+    $desc = ([string]$Endpoint.description).Trim()
+    if (-not [string]::IsNullOrWhiteSpace($desc)) { return $desc }
+    $name = ([string]$Endpoint.name).Trim()
+    if (-not [string]::IsNullOrWhiteSpace($name)) { return $name }
+    return ([string]$Endpoint.label).Trim()
+}
+
+function Set-TbgAudioGameSoundDevice {
+    param(
+        [Parameter(Mandatory = $true)]$Endpoint,
+        [Parameter(Mandatory = $true)][string]$BannerlordRoot,
+        [Parameter(Mandatory = $true)][string]$RepoRoot,
+        [switch]$DryRun
+    )
+    $hint = Get-TbgAudioGameDeviceHint -Endpoint $Endpoint
+    if ([string]::IsNullOrWhiteSpace($hint)) {
+        throw 'The picked output device has no name to match Bannerlord sound devices.'
+    }
+    $commandText = "tbg.sound_device set $hint"
+    if ($DryRun) {
+        return [ordered]@{
+            ok        = $true
+            dryRun    = $true
+            attempted = $false
+            hint      = $hint
+            command   = $commandText
+            detail    = "Preview: would send '$commandText' to the running Bannerlord mod."
+        }
+    }
+    if (-not (Get-Command Send-TbgNativeConsoleBackend -ErrorAction SilentlyContinue)) {
+        . (Join-Path $PSScriptRoot 'TbgNativeConsoleTransport.ps1')
+    }
+    $backend = Send-TbgNativeConsoleBackend -Commands @($commandText) -Source 'TBG Home audio apply' -BannerlordRoot $BannerlordRoot -RepoRoot $RepoRoot -TimeoutSec 30 -ResultGraceSec 8
+    $entry = @($backend.commands) | Select-Object -First 1
+    $detail = if ($null -ne $entry -and -not [string]::IsNullOrWhiteSpace([string]$entry.output)) { [string]$entry.output } else { [string]$backend.detail }
+    return [ordered]@{
+        ok        = $true
+        dryRun    = $false
+        attempted = $true
+        hint      = $hint
+        command   = $commandText
+        detail    = $detail
+        status    = [string]$backend.status
+    }
+}
+
 function Get-TbgAudioState {
-    param([switch]$NoActivity)
+    param(
+        [switch]$NoActivity,
+        [Nullable[bool]]$AuxPlugged = $null
+    )
     $defaults = Get-TbgAudioDefaultIds
     $endpoints = @(Get-TbgAudioEndpoints)
+    if ($null -eq $AuxPlugged) { $AuxPlugged = Get-TbgAudioAuxPluggedSetting }
     $now = [DateTime]::UtcNow
     $activity = $null
     if (-not $NoActivity) { $activity = Get-TbgAudioActivityMap -Endpoints $endpoints }
@@ -519,7 +647,7 @@ function Get-TbgAudioState {
     }
     elseif ($onMain.Count -eq 0 -and $offMain.Count -gt 0) {
         $ok = $false; $code = 'GAME_ON_OTHER_DEVICE'
-        $message = "Bannerlord sends sound to $($sendToLabels -join ', '), not to your main output $mainLabel. Windows does not move a running game to a new output. In Bannerlord open Options > Audio > Sound Device and pick your device, or close and open the game again after you apply the output."
+        $message = "Bannerlord sends sound to $($sendToLabels -join ', '), not to your main output $mainLabel. Press Apply to move the running game with the TBG sound device command, or pick the device in Bannerlord Options > Audio > Sound Device."
     }
     elseif ($onMain.Count -gt 0 -and $mutedOnMain.Count -gt 0) {
         $ok = $false; $code = 'GAME_MUTED'
@@ -553,6 +681,7 @@ function Get-TbgAudioState {
         aligned                  = ($null -ne $defaults.console -and $defaults.console -ieq $defaults.communications)
         playingNow               = @($playing | ForEach-Object { [string]$_.label })
         multiplePlaying          = ($playing.Count -gt 1)
+        autoPreference           = Get-TbgAudioAutoPreference -Endpoints $endpoints -AuxPlugged ([bool]$AuxPlugged)
         activityWindowMs         = if ($NoActivity) { 0 } else { 480 }
         gameAudio                = [ordered]@{
             running                   = [bool]$running

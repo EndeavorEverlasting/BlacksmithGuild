@@ -35,8 +35,13 @@
       },
       "deployment": {
         "formationClasses": "AutoDeployFormationClasses assigns missing Infantry, Ranged, Cavalry, HorseArcher",
+        "arrangementsBeforeReady": {
+          "cavalry": "ArrangementOrderSkein (F2, F6)",
+          "rangedAndHorseArcher": "ArrangementOrderLoose",
+          "infantry": "ArrangementOrderShieldWall"
+        },
         "arrangementOnDeploymentFinished": {
-          "all": "ArrangementOrderSkein (F2, F6), horse archers included"
+          "sameAsBeforeReady": "Cavalry Skein, Ranged/HorseArcher Loose, Infantry ShieldWall"
         },
         "charge": "OrderController.SelectAllFormations(false) + SetOrder(OrderType.Charge)"
       },
@@ -50,7 +55,7 @@
         "contactCircleSwitch": "skipped in siege assault; siege defense keeps the normal orders"
       },
       "onFirstEnemyContact": {
-        "trigger": "open battle only; any active player-team agent within 6.0 m of an active enemy-team agent, checked every 250 ms after deployment finish",
+        "trigger": "open battle only; any active player-team agent within 6.0 m of an active enemy-team agent, OR kill fallback: 3 enemy kills counted in OnAgentRemoved when proximity is not detected; checked every 250 ms after deployment finish",
         "action": "every formation SetArrangementOrder(ArrangementOrderCircle) + SelectAllFormations(false) + SetOrder(OrderType.Charge)"
       },
       "reinforcements": {

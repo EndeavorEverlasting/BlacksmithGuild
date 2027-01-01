@@ -611,6 +611,11 @@ namespace BlacksmithGuild.DevTools
                 return AutoCharacterBuild.HeroArmorConfigurationService.LastFailReason ?? "hero armor command failed";
             }
 
+            if (commandName == AutoCharacterBuild.CompanionProgressionParityService.ApplyCommand)
+            {
+                return AutoCharacterBuild.CompanionProgressionParityService.LastFailReason ?? "companion progression parity failed";
+            }
+
             if (commandName == DynastySpawnService.SpawnCommand)
             {
                 return DynastySpawnService.LastFailReason ?? "dynasty spawn failed";
@@ -640,6 +645,7 @@ namespace BlacksmithGuild.DevTools
                 || commandName == CharacterProgressionTestScenarios.GrantProgressionPointsCommand
                 || commandName == AutoCharacterBuildService.ApplyAutoCharacterBuildCommand
                 || commandName == AutoCharacterBuild.HeroGeneralConfigurationService.ApplyCommand
+                || commandName == AutoCharacterBuild.CompanionProgressionParityService.ApplyCommand
                 || commandName == AutoCharacterBuild.HeroArmorConfigurationService.ApplyCommand
                 || commandName == AutoCharacterBuild.HeroArmorConfigurationService.AutoOnCommand
                 || commandName == AutoCharacterBuild.HeroArmorConfigurationService.AutoOffCommand
@@ -685,6 +691,7 @@ namespace BlacksmithGuild.DevTools
                 || commandName == HeroNamingService.ApplyCommand
                 || commandName == AutoCharacterBuildService.ApplyAutoCharacterBuildCommand
                 || commandName == AutoCharacterBuild.HeroGeneralConfigurationService.ApplyCommand
+                || commandName == AutoCharacterBuild.CompanionProgressionParityService.ApplyCommand
                 || commandName == AutoCharacterBuild.HeroArmorConfigurationService.ApplyCommand
                 || commandName == AutoCharacterBuild.HeroArmorConfigurationService.AutoOnCommand
                 || commandName == AutoCharacterBuild.HeroArmorConfigurationService.AutoOffCommand
@@ -826,6 +833,8 @@ namespace BlacksmithGuild.DevTools
                     return AutoCharacterBuild.HeroGeneralConfigurationService.GenerateAll();
                 case AutoCharacterBuild.HeroGeneralConfigurationService.ApplyCommand:
                     return AutoCharacterBuild.HeroGeneralConfigurationService.TryApplyFromCommand();
+                case AutoCharacterBuild.CompanionProgressionParityService.ApplyCommand:
+                    return AutoCharacterBuild.CompanionProgressionParityService.TryApplyFromCommand();
                 case AutoCharacterBuild.HeroArmorConfigurationService.ApplyCommand:
                     return AutoCharacterBuild.HeroArmorConfigurationService.ApplyMainHeroArmor(source: commandName)
                         ? DevCommandResult.Success

@@ -59,6 +59,7 @@ function Get-DevCommandNames {
         'ApplyAutoCharacterBuild',
         'GenerateHeroGeneralConfigurations',
         'ApplyHeroGeneralConfiguration',
+        'ApplyCompanionProgressionParity',
         'ApplyHeroArmorToParty',
         'AutoApplyHeroArmorOn',
         'AutoApplyHeroArmorOff',

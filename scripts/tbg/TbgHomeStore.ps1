@@ -105,6 +105,8 @@ function Get-TbgHomeSettingsDefaults {
         preferredSettlement       = ''
         preferredGameScreen       = ''
         selectedAudioDeviceIds    = @()
+        audioAutoSwitch           = $true
+        audioAuxPlugged           = $false
         updatedUtc                = [DateTime]::UtcNow.ToString('o')
     }
 }
@@ -257,6 +259,8 @@ function Save-TbgHomeSettings {
         preferredSettlement     = $settlement
         preferredGameScreen     = $gameScreen
         selectedAudioDeviceIds  = @($selectedAudio)
+        audioAutoSwitch         = ConvertTo-TbgBool (Get-TbgObjectProperty $Body 'audioAutoSwitch' (Get-TbgObjectProperty $existing 'audioAutoSwitch' $true)) $true
+        audioAuxPlugged         = ConvertTo-TbgBool (Get-TbgObjectProperty $Body 'audioAuxPlugged' (Get-TbgObjectProperty $existing 'audioAuxPlugged' $false)) $false
         updatedUtc              = [DateTime]::UtcNow.ToString('o')
     }
     Write-TbgHomeJsonFile -Path $paths.settings -Value $settings

@@ -447,7 +447,7 @@ namespace BlacksmithGuild.DevTools
             }
         }
 
-        private static PerkObject FindPerkById(string perkId)
+        public static PerkObject FindPerkById(string perkId)
         {
             if (string.IsNullOrWhiteSpace(perkId))
             {

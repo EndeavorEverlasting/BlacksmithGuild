@@ -25,26 +25,27 @@ The operator's own menus are never touched. The life cycle is on by default and 
 turned on or off in game with the native console: `tbg.war_response on | off | toggle | status`.
 Report: `BlacksmithGuild_WarResponse.json` (`phase`, `targetName`, `threats`, `events`).
 
-## 2. Battle orders — skein charge, contact switch to circle, reinforcements, siege fire hold
+## 2. Battle orders — per-type formations before Ready, circle on contact or kills, reinforcements, siege fire hold
 
 `BattleOrderService` + `BattleOrderMissionBehavior`
 (`src/BlacksmithGuild/Deployment/BattleOrderService.cs`), added to every mission from
 `SubModule.OnMissionBehaviorInitialize`:
 - On the deployment screen, `AutoDeployFormationClasses` fills missing formation classes
-  (Infantry, Ranged, Cavalry, HorseArcher) so Ready unlocks. When Ready is enabled and the
-  formation classes are complete, the mod presses Ready automatically after 750 ms (the
-  native `ExecuteBeginMission` action), so the pre-battle configuration finishes and the
-  battle begins at once. `tbg.battle_orders off` stops this auto start.
-- When the operator presses Ready or Enter (`OnDeploymentFinished`), the mod sets every
-  formation to the Skein arrangement (`ArrangementOrderSkein`, the F2, F6 skein order).
-  The horse archers are included.
+  (Infantry, Ranged, Cavalry, HorseArcher) so Ready unlocks. It then sets each formation
+  arrangement by troop type before Ready: Cavalry takes Skein (`ArrangementOrderSkein`,
+  the F2, F6 skein order), Ranged and HorseArcher (archery) take Loose
+  (`ArrangementOrderLoose`), and Infantry takes Shield Wall (`ArrangementOrderShieldWall`).
+- When Ready is enabled and the formation classes are complete, the mod presses Ready automatically after 750 ms (the native `ExecuteBeginMission` action), so the pre-battle configuration finishes and the battle begins at once. `tbg.battle_orders off` stops this auto start and the arrangements.
+- When the operator presses Ready or Enter (`OnDeploymentFinished`), the mod applies the
+  same per-type arrangements again (fallback for a manual Ready or no deployment screen).
 - Then it selects all formations and gives Charge (`SelectAllFormations` +
   `SetOrder(Charge)`, the same effect as the F1, F1 charge order). The units charge at
   once, so the battle can auto-start while the men are already charging.
-- When player units make contact with the enemy (any active player-team agent within 6.0 m
-  of an active enemy-team agent, checked every 250 ms after deployment finish), the mod
-  switches every formation from Skein to Circle (`ArrangementOrderCircle`) and gives
-  Charge again, so the units encircle the enemy after the Skein contact.
+- In an open battle, the mod switches every formation to Circle (`ArrangementOrderCircle`)
+  and gives Charge again when the units engage. It detects engagement two ways, checked
+  every 250 ms after deployment finish: proximity (any active player-team agent within
+  6.0 m of an active enemy-team agent), or a kill fallback (3 enemy kills when proximity
+  is not detected, inside the 3 to 5 range). The units then encircle the enemy.
 - When reinforcements arrive (player team unit count grows by 3 or more), it selects all
   formations again and gives Charge again, so new units engage at once.
 - **Siege assault** (`Mission.IsSiegeBattle` and the player team is the attacker): at

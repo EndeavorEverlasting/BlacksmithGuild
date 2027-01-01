@@ -77,6 +77,7 @@ namespace BlacksmithGuild.Behaviors
             GoodsPriceWatchService.OnDailyTick();
             SettlementDefenseService.OnDailyTick();
             BlacksmithGuild.DevTools.AutoCharacterBuild.HeroArmorConfigurationService.OnDailyTick();
+            BlacksmithGuild.DevTools.AutoCharacterBuild.CompanionProgressionParityService.OnDailyTick();
 
             if (!DevToolsConfig.AutoRunGoldTestOnDailyTick || _hasRunGoldTest)
             {

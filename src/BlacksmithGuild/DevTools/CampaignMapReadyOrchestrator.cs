@@ -412,6 +412,7 @@ namespace BlacksmithGuild.DevTools
             });
             RunHook(MapReadyHookFlags.AgentAutoLoop, "AgentAutoLoop", TryRunAgentAutoLoopOnce);
             RunHook(MapReadyHookFlags.SettlementDefense, "SettlementDefense", SettlementDefenseService.OnPostReloadReady);
+            RunHook(MapReadyHookFlags.CompanionProgressionParity, "CompanionProgressionParity", AutoCharacterBuild.CompanionProgressionParityService.OnCampaignMapReady);
 
             RuntimeTrace.RunSafe("MapReady", "SyncForgeStatusDeferred", () => GameSessionState.SyncForgeStatus());
             DebugLogger.Test("[TBG MAPREADY] deferred hooks complete", showInGame: false);

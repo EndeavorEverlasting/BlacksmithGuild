@@ -43,6 +43,7 @@ namespace BlacksmithGuild.Deployment
 
         private static object _pendingVm;
         private static object _lastProcessedVm;
+        private static object _deploymentArrangedVm;
         private static object _autoReadyVm;
         private static DateTime _readySinceUtc = DateTime.MinValue;
         private static bool _ctrlAltEWasDown;
@@ -115,6 +116,7 @@ namespace BlacksmithGuild.Deployment
             if (Mission.Current == null)
             {
                 _lastProcessedVm = null;
+                _deploymentArrangedVm = null;
                 _autoReadyVm = null;
                 _readySinceUtc = DateTime.MinValue;
                 _ctrlAltEWasDown = false;
@@ -155,8 +157,49 @@ namespace BlacksmithGuild.Deployment
 
             if (_lastProcessedVm != null)
             {
+                EnsureDeploymentArrangements(_lastProcessedVm);
                 PollDeploymentReadyHotkey(_lastProcessedVm);
                 PollAutoReady(_lastProcessedVm);
+            }
+        }
+
+        /// <summary>
+        /// Applies the per-type battle formations (Cavalry Skein, Ranged/HorseArcher Loose,
+        /// Infantry ShieldWall) on the deployment screen before Ready is pressed.
+        /// </summary>
+        private static void EnsureDeploymentArrangements(object vm)
+        {
+            if (!DevToolsConfig.BattleOrderAutomationEnabled
+                || ReferenceEquals(vm, _deploymentArrangedVm))
+            {
+                return;
+            }
+
+            try
+            {
+                if (Mission.Current == null || Mission.Current.PlayerTeam == null)
+                {
+                    return;
+                }
+
+                var summary = BattleOrderService.ApplyDeploymentArrangementsForMission();
+                if (string.IsNullOrEmpty(summary))
+                {
+                    return;
+                }
+
+                _deploymentArrangedVm = vm;
+                BattleOrderService.NoteOrderIssued(
+                    "deployment_configured_before_ready; arrangements " + summary);
+                GuildLog.Info(
+                    "[TBG DEPLOY] pre-battle arrangements set: " + summary,
+                    showInGame: false);
+            }
+            catch (Exception ex)
+            {
+                GuildLog.Info(
+                    $"[TBG DEPLOY] pre-battle arrangement failed: {ex.Message}",
+                    showInGame: false);
             }
         }
 

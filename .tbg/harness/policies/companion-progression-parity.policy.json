@@ -1,0 +1,27 @@
+{
+  "schema": "tbg.companion-progression-parity.v1",
+  "policyVersion": 1,
+  "status": "codified",
+  "purpose": "Raise companion attribute values and per-skill focus points to at least the main hero's values, and auto-select the codified preferred perks for every reached milestone up to each hero's current skill level. Leave a timed receipt whenever state changes.",
+  "rule": "Deterministic code. The main hero is the reference. Companions are raised, never lowered. Perk choices come from character-perk-preferences.policy.json (preferred perk only; never both alternatives). No agent judgement and no manual picking.",
+  "referenceHero": "main hero",
+  "targets": "every hero returned by HeroProgressionDevTools.GetPartyProgressionTargets (main hero and every companion or player-clan hero, including away heroes). Attribute and focus parity applies to companions; preferred-perk auto-pick applies to every target.",
+  "perkPolicy": ".tbg/harness/policies/character-perk-preferences.policy.json",
+  "autoApply": {
+    "enabledByDefault": true,
+    "hooks": ["campaign-map-ready", "daily-tick"],
+    "idempotent": true,
+    "receiptOnlyWhenChanged": true
+  },
+  "commands": {
+    "inbox": "ApplyCompanionProgressionParity",
+    "console": "tbg.match_companions"
+  },
+  "receipt": {
+    "resultFile": "BlacksmithGuild_CompanionProgressionParity.json",
+    "ledgerFile": "BlacksmithGuild_CompanionProgressionParity.receipt.jsonl",
+    "resultSchema": "tbg.companion-progression-parity/v1",
+    "fields": ["generatedUtc", "source", "attributesRaised", "focusRaised", "perksPicked"]
+  },
+  "proofCeiling": "LOCAL_POLICY_RULES_AND_SOURCE_MIRROR_NOT_LIVE_RUN"
+}
