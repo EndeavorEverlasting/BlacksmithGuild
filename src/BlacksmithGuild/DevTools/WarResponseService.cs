@@ -32,6 +32,7 @@ namespace BlacksmithGuild.DevTools
         private const int TickIntervalMs = 1000;
         private const int AttemptIntervalMs = 1200;
         private const int TravelTimeoutMs = 30000;
+        private const int RetryCooldownMs = 60000;
 
         private static DateTime _lastTickUtc = DateTime.MinValue;
         private static Settlement _target;
@@ -40,6 +41,8 @@ namespace BlacksmithGuild.DevTools
         private static bool _teleportIssued;
         private static DateTime _travelStartedUtc = DateTime.MinValue;
         private static DateTime _lastAttemptUtc = DateTime.MinValue;
+        private static string _cooldownSettlementId;
+        private static DateTime _cooldownUntilUtc = DateTime.MinValue;
         private static string _detail = "idle";
         private static string _buildQueueVisitSettlementId;
         private static readonly List<string> _events = new List<string>();
@@ -153,6 +156,15 @@ namespace BlacksmithGuild.DevTools
 
             if (menuId != null)
             {
+                // A menu can stay open after the threat ends (for example the village menu
+                // after a raid event is finalized). Drop the stale target so it never
+                // draws the party back to that settlement.
+                if (_target != null && !StillThreatened(_target, _targetType))
+                {
+                    RecordEvent("threat_ended:" + _targetType + ":" + SafeName(_target) + " while at menu " + menuId);
+                    ResetTarget("threat ended while at settlement menu");
+                }
+
                 if (TownTargetGuard.IsSiegeArrivalMenu(menuId))
                 {
                     var besiegedOwn = FindOwnBesiegedSettlement();
@@ -209,7 +221,7 @@ namespace BlacksmithGuild.DevTools
 
             if (_target == null)
             {
-                var threat = FindThreat();
+                var threat = FindThreat(now);
                 if (threat == null)
                 {
                     _phase = "idle";
@@ -230,13 +242,6 @@ namespace BlacksmithGuild.DevTools
                 return;
             }
 
-            if (party.CurrentSettlement == _target)
-            {
-                // Arrived; the game opens the arrival menu on the next tick and the menu
-                // branch above chooses defense or attack.
-                return;
-            }
-
             if (!StillThreatened(_target, _targetType))
             {
                 RecordEvent("threat_ended:" + _targetType + ":" + SafeName(_target));
@@ -244,10 +249,20 @@ namespace BlacksmithGuild.DevTools
                 return;
             }
 
+            if (party.CurrentSettlement == _target)
+            {
+                // Arrived; the game opens the arrival menu on the next tick and the menu
+                // branch above chooses defense or attack.
+                return;
+            }
+
             if ((now - _travelStartedUtc).TotalMilliseconds > TravelTimeoutMs)
             {
-                RecordEvent("travel_timeout:" + SafeName(_target));
-                ResetTarget("travel to " + SafeName(_target) + " timed out");
+                var timeoutName = SafeName(_target);
+                var timeoutId = _target.StringId;
+                RecordEvent("travel_timeout:" + timeoutName);
+                SuppressSettlement(timeoutId, now);
+                ResetTarget("travel to " + timeoutName + " timed out");
                 return;
             }
 
@@ -339,13 +354,47 @@ namespace BlacksmithGuild.DevTools
             return FindRaidEvent(settlement) != null;
         }
 
+        private static bool IsLiveRaid(MapEvent mapEvent)
+        {
+            try
+            {
+                return mapEvent != null
+                    && mapEvent.IsRaid
+                    && !mapEvent.IsFinalized
+                    && mapEvent.State != MapEventState.WaitingRemoval;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void SuppressSettlement(string settlementId, DateTime now)
+        {
+            if (string.IsNullOrEmpty(settlementId))
+            {
+                return;
+            }
+
+            _cooldownSettlementId = settlementId;
+            _cooldownUntilUtc = now.AddMilliseconds(RetryCooldownMs);
+        }
+
+        private static bool IsCoolingDown(Settlement settlement, DateTime now)
+        {
+            return settlement != null
+                && !string.IsNullOrEmpty(_cooldownSettlementId)
+                && string.Equals(settlement.StringId, _cooldownSettlementId, StringComparison.Ordinal)
+                && now < _cooldownUntilUtc;
+        }
+
         private struct ThreatInfo
         {
             public Settlement Settlement;
             public string Type;
         }
 
-        private static ThreatInfo? FindThreat()
+        private static ThreatInfo? FindThreat(DateTime now)
         {
             _lastThreats.Clear();
             ThreatInfo? raid = null;
@@ -355,7 +404,7 @@ namespace BlacksmithGuild.DevTools
             {
                 foreach (var settlement in Settlement.All)
                 {
-                    if (settlement == null || !IsOwnedByPlayerFaction(settlement))
+                    if (settlement == null || !IsOwnedByPlayerFaction(settlement) || IsCoolingDown(settlement, now))
                     {
                         continue;
                     }
@@ -379,13 +428,13 @@ namespace BlacksmithGuild.DevTools
             {
                 foreach (var mapEvent in Campaign.Current.MapEventManager.MapEvents)
                 {
-                    if (mapEvent == null || !mapEvent.IsRaid)
+                    if (!IsLiveRaid(mapEvent))
                     {
                         continue;
                     }
 
                     var village = mapEvent.MapEventSettlement;
-                    if (village == null || !village.IsVillage || !IsOwnedByPlayerFaction(village))
+                    if (village == null || !village.IsVillage || !IsOwnedByPlayerFaction(village) || IsCoolingDown(village, now))
                     {
                         continue;
                     }
@@ -417,8 +466,7 @@ namespace BlacksmithGuild.DevTools
             {
                 foreach (var mapEvent in Campaign.Current.MapEventManager.MapEvents)
                 {
-                    if (mapEvent != null
-                        && mapEvent.IsRaid
+                    if (IsLiveRaid(mapEvent)
                         && ReferenceEquals(mapEvent.MapEventSettlement, village))
                     {
                         return mapEvent;
