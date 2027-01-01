@@ -186,18 +186,37 @@ function Test-TbgWindowFillsMonitor {
     return (($iw * $ih * 100) -ge ($mw * $mh * $MinCoveragePercent))
 }
 
-function Find-TbgOtherFullscreenAppWindow {
-    # Another game or app that fills a non-leftmost display in true fullscreen (for example
-    # The Sims 4 on the main right screen, or a Teams meeting in fullscreen). A visible,
-    # non-minimized, activatable top-level window of another process whose title is set and
-    # whose visible part fills at least 98% of a non-leftmost monitor counts. When this
-    # returns nothing, the other display is free and Bannerlord uses the main display.
-    param($Topology, [int]$MinCoveragePercent = 98)
-    if ($null -eq $Topology -or -not $Topology.hasMultipleDisplays) { return $null }
+function Get-TbgCoexistenceBusyMonitors {
+    # Displays that count as "occupied by another fullscreen game or meeting". The game's
+    # preferred display is the Windows primary display; the leftmost display is the least
+    # desirable and is used only when another fullscreen app fills the primary display.
+    # So the busy display is the primary display only. With three displays, a fullscreen
+    # app on the far right does not push Bannerlord to the leftmost display. When the
+    # topology has no primary flag, every non-leftmost display is a busy candidate.
+    param($Topology)
+    if ($null -eq $Topology -or -not $Topology.hasMultipleDisplays) { return @() }
     $leftmost = $Topology.leftmost
-    $monitors = @($Topology.monitors | Where-Object {
+    $primary = $Topology.primary
+    if ($null -ne $primary -and $null -ne $leftmost -and
+        $primary.left -eq $leftmost.left -and $primary.top -eq $leftmost.top -and
+        $primary.right -eq $leftmost.right -and $primary.bottom -eq $leftmost.bottom) {
+        return @()
+    }
+    if ($null -ne $primary) { return @($primary) }
+    return @($Topology.monitors | Where-Object {
         $null -eq $leftmost -or $_.left -ne $leftmost.left -or $_.top -ne $leftmost.top -or $_.right -ne $leftmost.right -or $_.bottom -ne $leftmost.bottom
     })
+}
+
+function Find-TbgOtherFullscreenAppWindow {
+    # Another game or app that fills the Windows primary display in true fullscreen (for
+    # example The Sims 4 on the main right screen, or a Teams meeting in fullscreen). A
+    # visible, non-minimized, activatable top-level window of another process whose title is
+    # set and whose visible part fills at least 98% of the busy display counts. When this
+    # returns nothing, the primary display is free and Bannerlord uses the primary display.
+    param($Topology, [int]$MinCoveragePercent = 98)
+    if ($null -eq $Topology -or -not $Topology.hasMultipleDisplays) { return $null }
+    $monitors = @(Get-TbgCoexistenceBusyMonitors -Topology $Topology)
     if ($monitors.Count -eq 0) { return $null }
     $selfPid = $PID
     $shellClasses = @('Progman', 'WorkerW', 'Shell_TrayWnd', 'Shell_SecondaryTrayWnd', 'Windows.UI.Core.CoreWindow')
@@ -273,10 +292,10 @@ function Find-TbgOperatorWindow {
 }
 
 function Resolve-TbgBannerlordTargetDisplay {
-    # Target display depends on another fullscreen app or game being present on a
-    # non-leftmost display. With one present the target is the leftmost display; with none
-    # the target is the Windows primary display. Pure function: used by placement and by
-    # the synthetic validator checks.
+    # Target display depends on another fullscreen app or game filling the Windows primary
+    # display. With one present the target is the leftmost display (least desirable); with
+    # none the target is the Windows primary display. Pure function: used by placement and
+    # by the synthetic validator checks.
     param($Topology, $OtherApp)
     $leftmost = $Topology.leftmost
     $primary = if ($null -ne $Topology.primary) { $Topology.primary } else { $leftmost }

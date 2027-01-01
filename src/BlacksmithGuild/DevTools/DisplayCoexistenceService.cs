@@ -212,7 +212,7 @@ namespace BlacksmithGuild.DevTools
                 // Leftmost coexistence is needed only while another game or app fills a
                 // non-leftmost display (the operator's main screen). With no game there,
                 // Bannerlord uses the Windows main display instead of the leftmost display.
-                _otherGameProcess = FindOtherFullscreenAppWindow(monitors, leftmost);
+                _otherGameProcess = FindOtherFullscreenAppWindow(monitors, leftmost, primary, hasPrimary);
                 _otherGameDetected = !string.IsNullOrEmpty(_otherGameProcess);
                 var target = _otherGameDetected ? leftmost : (hasPrimary ? primary : leftmost);
                 _hasTarget = true;
@@ -332,24 +332,37 @@ namespace BlacksmithGuild.DevTools
             return FindGameWindow();
         }
 
-        private static string FindOtherFullscreenAppWindow(List<RECT> monitors, RECT leftmost)
+        private static string FindOtherFullscreenAppWindow(List<RECT> monitors, RECT leftmost, RECT primary, bool hasPrimary)
         {
-            // Another game or app that fills a non-leftmost display in true fullscreen (for example
-            // The Sims 4 on the main right screen, or a Teams meeting in fullscreen). A visible,
-            // non-minimized, activatable top-level window of another process with a title whose
-            // visible part fills at least 98% of a non-leftmost monitor counts. A maximized or
-            // nearly full window leaves the taskbar and border exposed and does not count.
-            // Returns the process name, or an empty string when the other display is free.
+            // Another game or app that fills the Windows primary display in true fullscreen (for
+            // example The Sims 4 on the main right screen, or a Teams meeting in fullscreen). The
+            // preferred display for Bannerlord is the primary display; the leftmost display is the
+            // least desirable and is used only while another fullscreen app fills the primary
+            // display. With three displays, a fullscreen app on the far right does not push
+            // Bannerlord to the leftmost display. A visible, non-minimized, activatable top-level
+            // window of another process with a title whose visible part fills at least 98% of the
+            // primary monitor counts. A maximized or nearly full window leaves the taskbar and
+            // border exposed and does not count. Returns the process name, or an empty string
+            // when the primary display is free.
             uint currentPid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
             var others = new List<RECT>(2);
-            foreach (var m in monitors)
+            bool primaryDiffersFromLeftmost = !(primary.Left == leftmost.Left && primary.Top == leftmost.Top &&
+                                                 primary.Right == leftmost.Right && primary.Bottom == leftmost.Bottom);
+            if (hasPrimary && primaryDiffersFromLeftmost)
             {
-                if (m.Left == leftmost.Left && m.Top == leftmost.Top && m.Right == leftmost.Right && m.Bottom == leftmost.Bottom)
+                others.Add(primary);
+            }
+            else
+            {
+                foreach (var m in monitors)
                 {
-                    continue;
-                }
+                    if (m.Left == leftmost.Left && m.Top == leftmost.Top && m.Right == leftmost.Right && m.Bottom == leftmost.Bottom)
+                    {
+                        continue;
+                    }
 
-                others.Add(m);
+                    others.Add(m);
+                }
             }
 
             if (others.Count == 0)

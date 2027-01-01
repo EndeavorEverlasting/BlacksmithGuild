@@ -1181,6 +1181,32 @@ Assert-True 'cli: malformed request exits 1 with HOLD_INVALID_REQUEST' ($cli.Exi
     Assert-True 'synthetic: maximized chat window is not a fullscreen game or meeting' (-not (Test-TbgWindowFillsMonitor -Rect $synthMaximizedChat -Monitor $primaryMonitor)) ''
     Assert-True 'synthetic: maximized window with taskbar is not a fullscreen game or meeting' (-not (Test-TbgWindowFillsMonitor -Rect $synthMaximizedTaskbar -Monitor $primaryMonitor)) ''
     Assert-True 'synthetic: fullscreen on the leftmost monitor fills that monitor' (Test-TbgWindowFillsMonitor -Rect $synthLeftRect -Monitor $synthTopology.leftmost) ''
+    # The busy display is the Windows primary display only. With three displays (left,
+    # middle, right) the middle display is primary; a fullscreen app on the far right
+    # must not push Bannerlord to the least desirable leftmost display.
+    $busyTwo = @(Get-TbgCoexistenceBusyMonitors -Topology $synthTopology)
+    Assert-True 'synthetic: two displays: busy display is the primary (right/main) monitor' ($busyTwo.Count -eq 1 -and $busyTwo[0].left -eq 0) ("count=$($busyTwo.Count)")
+    $synthThreeTopology = [pscustomobject]@{
+        monitorCount = 3
+        hasMultipleDisplays = $true
+        leftmost = [pscustomobject]@{ left = -1920; top = 0; right = 0; bottom = 1080; primary = $false }
+        primary = [pscustomobject]@{ left = 0; top = 0; right = 1920; bottom = 1080; primary = $true }
+        monitors = @(
+            [pscustomobject]@{ left = -1920; top = 0; right = 0; bottom = 1080; primary = $false },
+            [pscustomobject]@{ left = 0; top = 0; right = 1920; bottom = 1080; primary = $true },
+            [pscustomobject]@{ left = 1920; top = 0; right = 3840; bottom = 1080; primary = $false }
+        )
+    }
+    $busyThree = @(Get-TbgCoexistenceBusyMonitors -Topology $synthThreeTopology)
+    Assert-True 'synthetic: three displays: busy display is the primary middle monitor only' ($busyThree.Count -eq 1 -and $busyThree[0].left -eq 0) ("count=$($busyThree.Count)")
+    Assert-True 'synthetic: three displays: far-right monitor is not a busy display' (@($busyThree | Where-Object { $_.left -eq 1920 }).Count -eq 0) ''
+    Assert-True 'synthetic: three displays: leftmost monitor is never a busy display' (@($busyThree | Where-Object { $_.left -eq -1920 }).Count -eq 0) ''
+    $synthThreeFree = Resolve-TbgBannerlordTargetDisplay -Topology $synthThreeTopology -OtherApp $null
+    Assert-True 'synthetic: three displays: with the primary free the target is the primary middle display' ($synthThreeFree.required -eq $false -and $synthThreeFree.target.left -eq 0) ''
+    $synthThreeBusy = Resolve-TbgBannerlordTargetDisplay -Topology $synthThreeTopology -OtherApp ([pscustomobject]@{ processName = 'ts4'; title = 'The Sims 4' })
+    Assert-True 'synthetic: three displays: with the primary filled the target is the least desirable leftmost display' ($synthThreeBusy.required -eq $true -and $synthThreeBusy.target.left -eq -1920) ''
+    Require-Match 'leftmost helper selects the primary display as the busy display' (Get-Text 'scripts/tbg/TbgBannerlordDisplay.ps1') 'function Get-TbgCoexistenceBusyMonitors'
+    Require-Match 'mod selects the primary display as the busy display' (Get-Text 'src/BlacksmithGuild/DevTools/DisplayCoexistenceService.cs') 'if \(hasPrimary && primaryDiffersFromLeftmost\)'
     Require-Match 'leftmost helper ignores the automation cursor overlay as another game' (Get-Text 'scripts/tbg/TbgBannerlordDisplay.ps1') 'Cua\.AgentCursorOverlay'
     Require-Match 'leftmost helper ignores click-through overlays as another game' (Get-Text 'scripts/tbg/TbgBannerlordDisplay.ps1') '\$exStyle -band 0x20'
     Require-Match 'doc states the automation cursor overlay is not another game' (Get-Text 'docs/conventions/interoperability-enforcement.md') 'automation cursor overlay is \*\*not\*\* another game or app'
