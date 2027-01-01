@@ -139,14 +139,15 @@ namespace BlacksmithGuild.DevTools
 
         public static void ShowConsoleLine(string domain, string step, string detail)
         {
-            InGameNotice.Info(ModDisplay.CompactLine("TBG " + domain, step + ": " + detail));
+            // Granular steps belong in the trace, receipts and native console, not the in-game feed.
+            Trace("console", step, domain + ": " + detail);
         }
 
         public static void Notify(
             string domain,
             string step,
             string detail,
-            string iconStyle = "newborn",
+            string iconStyle = TbgNotificationStyle.DefaultIconStyle,
             string severity = "info",
             CampaignVec2? position = null)
         {
@@ -185,23 +186,21 @@ namespace BlacksmithGuild.DevTools
             TbgMapNotificationService.Show(
                 "Blacksmith Guild — " + domain,
                 detail ?? string.Empty,
-                string.IsNullOrWhiteSpace(iconStyle) ? "newborn" : iconStyle,
+                string.IsNullOrWhiteSpace(iconStyle) ? TbgNotificationStyle.DefaultIconStyle : iconStyle,
                 position);
         }
 
         private static bool ShouldShowInGameNotice(string domain, string step, string severity)
         {
             var level = (severity ?? "info").Trim().ToLowerInvariant();
-            if (level == "warn" || level == "warning" || level == "critical" || level == "fail")
-            {
-                return true;
-            }
-
             var area = (domain ?? string.Empty).Trim();
             var action = (step ?? string.Empty).Trim().ToLowerInvariant();
+
+            // Routine forge, rest, trade and route steps stay in the trace, receipts and
+            // native console. Only rare outcomes reach the map notification edge.
             if (string.Equals(area, "Party Rescue", StringComparison.OrdinalIgnoreCase))
             {
-                return true;
+                return action == "resolved" || action == "helper_lost" || action == "timeout";
             }
 
             if (string.Equals(area, "Named Ladder", StringComparison.OrdinalIgnoreCase)
@@ -210,14 +209,13 @@ namespace BlacksmithGuild.DevTools
                 return true;
             }
 
-            if (string.Equals(area, "Blacksmithing", StringComparison.OrdinalIgnoreCase)
-                && (action == "forged" || action == "run_failed"))
+            if (string.Equals(area, "Trade Route", StringComparison.OrdinalIgnoreCase)
+                && action == "mission_done")
             {
                 return true;
             }
 
-            if (string.Equals(area, "Trade Route", StringComparison.OrdinalIgnoreCase)
-                && action == "mission_done")
+            if (level == "critical" || level == "fail")
             {
                 return true;
             }

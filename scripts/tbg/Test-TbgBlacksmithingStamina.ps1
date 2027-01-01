@@ -216,6 +216,7 @@ if ($contract) {
     if ($contract.smithyHeroParityRule -and $contract.smithyHeroParityRule.helper -eq 'CompanionSmithingQueueService.GetSmithyAvailableHeroes') { Add-Pass 'contract defines smithy hero parity rule' } else { Add-Failure 'contract defines smithy hero parity rule' }
 }
 $loopSource = Get-Text 'src/BlacksmithGuild/Smithing/BlacksmithingStaminaLoopService.cs'
+$operatorMode = Get-Text 'src/BlacksmithGuild/DevTools/OperatorModeService.cs'
 $queueSource = Get-Text 'src/BlacksmithGuild/Forge/CompanionSmithingQueueService.cs'
 $stateSource = Get-Text 'src/BlacksmithGuild/Smithing/BlacksmithingStateBuilder.cs'
 Require-Match 'loop uses the smithy hero list helper' $loopSource 'GetSmithyAvailableHeroes'
@@ -226,7 +227,11 @@ if ($ensureWaitBody -and $ensureWaitBody -notmatch 'SwitchToMenu') { Add-Pass 'l
 Require-Match 'wait interrupted by operator pauses instead of fighting' $loopSource 'wait interrupted: " \+ \(waitDetail \?\? "operator input"\)'
 Require-Match 'loop pauses on operator input' $loopSource 'PauseLoopForOperator\("operator input active; paused and waiting for idle"\)'
 Require-Match 'loop resumes after operator idle' $loopSource 'ResumeLoopAfterOperator'
-Require-Match 'loop has tandem mode' $loopSource 'LifecycleMode\.Tandem'
+Require-Match 'operator mode service has tandem mode' $operatorMode 'LifecycleMode\.Tandem'
+Require-Match 'operator mode service defaults to tandem' $operatorMode '_mode = LifecycleMode\.Tandem'
+Require-Match 'operator mode service exposes auto traverse gate' $operatorMode 'AutoTraverseAllowed => Mode == LifecycleMode\.AutoTraverse && !GameForeground'
+Require-Match 'operator mode service exposes operator driven travel gate' $operatorMode 'OperatorDrivenTravel => Mode == LifecycleMode\.Tandem \|\| GameForeground'
+Require-Match 'loop uses operator driven travel gate' $loopSource 'OperatorModeService\.IsOperatorDrivenTravel\(\)'
 Require-Match 'loop has tandem wait tick' $loopSource 'TickTandemWait'
 Require-Match 'abort always stops town wait and fast-forward' $loopSource 'no loop active; town wait and fast-forward stopped'
 $docYield = Get-Text 'docs/conventions/blacksmithing-algorithm.md'
@@ -237,7 +242,7 @@ Require-Match 'shared operator mode service exposes native console toggle' $oper
 Require-Match 'shared operator mode service writes mode file' $operatorMode 'BlacksmithGuild_LifecycleMode\.json'
 Require-Match 'entry script supports mode action' (Get-Text 'scripts/tbg/Invoke-TbgSmithing.ps1') "'mode' \{ Set-SmithingLifecycleMode \}"
 if ($contract) {
-    if ($contract.lifecycleModeRules -and $contract.lifecycleModeRules.pauseOnOperatorInput -eq $true -and [int]$contract.lifecycleModeRules.resumeOnIdleMs -eq 3000 -and [string]$contract.lifecycleModeRules.sharedService -eq 'OperatorModeService' -and $contract.lifecycleModeRules.modes.auto -and $contract.lifecycleModeRules.modes.tandem) { Add-Pass 'contract defines two lifecycle modes and pause rule' } else { Add-Failure 'contract defines two lifecycle modes and pause rule' }
+    if ($contract.lifecycleModeRules -and $contract.lifecycleModeRules.pauseOnOperatorInput -eq $true -and [int]$contract.lifecycleModeRules.resumeOnIdleMs -eq 3000 -and [string]$contract.lifecycleModeRules.sharedService -eq 'OperatorModeService' -and [string]$contract.lifecycleModeRules.defaultMode -eq 'tandem' -and [string]$contract.lifecycleModeRules.operatorTravelRule -match 'GameForeground' -and $contract.lifecycleModeRules.modes.auto -and $contract.lifecycleModeRules.modes.tandem) { Add-Pass 'contract defines two lifecycle modes and pause rule' } else { Add-Failure 'contract defines two lifecycle modes and pause rule' }
     $modeAction = $contract.singleEntryPoint.actions.PSObject.Properties['mode']
     if ($null -ne $modeAction -and [string]$contract.singleEntryPoint.nativeConsoleLifecycleMode -match 'tbg\.lifecycle_mode') { Add-Pass 'contract exposes lifecycle mode toggle' } else { Add-Failure 'contract exposes lifecycle mode toggle' }
 }
@@ -249,18 +254,31 @@ Require-Match 'map notifications call native RemoveAllNotifications' $mapNotific
 Require-Match 'map notifications support TBG-only clear' $mapNotifications 'ClearMapNotifications\(bool tbgOnly\)'
 Require-Match 'map notifications cap visible TBG notices' $mapNotifications 'MaxVisibleTbgNotifications = 6'
 Require-Match 'map notifications suppress duplicates' $mapNotifications 'DuplicateWindowSeconds'
+Require-Match 'map notifications use neutral default icon' $mapNotifications 'DefaultIconStyle = "armycreation"'
+Require-Match 'map notifications use neutral default sound' $mapNotifications 'DefaultSoundEventPath = "event:/ui/notification/army_created"'
+if ($mapNotifications -notmatch '"newborn"' -and $mapNotifications -notmatch 'child_born') { Add-Pass 'map notifications never use newborn icon or child_born sound' } else { Add-Failure 'map notifications never use newborn icon or child_born sound' }
+if ($granularActivity -notmatch '"newborn"' -and $granularActivity -notmatch 'child_born') { Add-Pass 'granular activity never uses newborn icon or child_born sound' } else { Add-Failure 'granular activity never uses newborn icon or child_born sound' }
+if ($loopSource -notmatch '"newborn"' -and $loopSource -notmatch 'child_born') { Add-Pass 'loop never uses newborn icon or child_born sound' } else { Add-Failure 'loop never uses newborn icon or child_born sound' }
 Require-Match 'granular activity filters significant in-game notices' $granularActivity 'ShouldShowInGameNotice'
 Require-Match 'granular activity keeps Party Rescue notices' $granularActivity '"Party Rescue"'
 Require-Match 'granular activity keeps Named Ladder forged notices' $granularActivity '"Named Ladder"'
 Require-Match 'granular activity keeps trace granularity' $granularActivity 'GuildLog\.EnqueueFileLine\(path, SerializeEvent\(item\)'
+Require-Match 'granular activity drops routine Blacksmithing forged notices' $granularActivity 'return action == "resolved" \|\| action == "helper_lost" \|\| action == "timeout"'
+$blacksmithing = Get-Text 'src/BlacksmithGuild/Smithing/BlacksmithingService.cs'
+if ($blacksmithing -notmatch 'GranularActivityService\.Notify') { Add-Pass 'forge loop does not send a map notice on every run' } else { Add-Failure 'forge loop does not send a map notice on every run' }
+Require-Match 'war response uses auto traverse gate' (Get-Text 'src/BlacksmithGuild/DevTools/WarResponseService.cs') 'OperatorModeService\.IsAutoTraverseAllowed\(\)'
+Require-Match 'map trade uses auto traverse gate' (Get-Text 'src/BlacksmithGuild/MapTrade/MapTradeAutonomousService.cs') 'OperatorModeService\.IsAutoTraverseAllowed\(\)'
+Require-Match 'auto travel pauses autonomous routes for operator' (Get-Text 'src/BlacksmithGuild/DevTools/AutoTravelService.cs') 'IsRoutePausedForOperator\(\)'
+Require-Match 'auto travel cancels route for operator' (Get-Text 'src/BlacksmithGuild/DevTools/AutoTravelService.cs') 'CancelRouteForOperator'
 Require-Match 'clear-all notification hotkey is wired' $hotkeys 'TryClearNotificationsHotkey\(InputKey\.U'
 Require-Match 'clear-all notification hotkey label is Ctrl+Alt+U' $hotkeys 'Ctrl\+Alt\+U'
 if ($contract) {
-    if ($contract.notificationGovernance -and $contract.notificationGovernance.rightSideOnlySignificant -eq $true -and [int]$contract.notificationGovernance.maxVisibleTbgNotifications -eq 6 -and [string]$contract.notificationGovernance.clearAllCommand -match 'tbg\.notifications clear' -and [string]$contract.notificationGovernance.clearAllHotkey -eq 'Ctrl+Alt+U' -and [string]$contract.notificationGovernance.nativeClearMethod -match 'RemoveAllNotifications') { Add-Pass 'contract defines notification governance and clear-all' } else { Add-Failure 'contract defines notification governance and clear-all' }
+    if ($contract.notificationGovernance -and $contract.notificationGovernance.rightSideOnlySignificant -eq $true -and [int]$contract.notificationGovernance.maxVisibleTbgNotifications -eq 6 -and [string]$contract.notificationGovernance.defaultIconStyle -eq 'armycreation' -and [string]$contract.notificationGovernance.defaultSoundEventPath -eq 'event:/ui/notification/army_created' -and [string]$contract.notificationGovernance.clearAllCommand -match 'tbg\.notifications clear' -and [string]$contract.notificationGovernance.clearAllHotkey -eq 'Ctrl+Alt+U' -and [string]$contract.notificationGovernance.nativeClearMethod -match 'RemoveAllNotifications') { Add-Pass 'contract defines notification governance and clear-all' } else { Add-Failure 'contract defines notification governance and clear-all' }
 }
 $rescueSource = Get-Text 'src/BlacksmithGuild/DevTools/PartyRescueService.cs'
 Require-Match 'rescue high-risk prompt uses native center inquiry' $rescueSource 'MultiSelectionInquiryData'
 Require-Match 'rescue high-risk prompt calls ShowMultiSelectionInquiry' $rescueSource 'MBInformationManager\.ShowMultiSelectionInquiry'
+Require-Match 'rescue high-risk prompt uses trait-change sound' $rescueSource 'event:/ui/notification/trait_change'
 Require-Match 'rescue high-risk loss threshold is defined' $rescueSource 'HighRiskLossChanceThreshold = 0.60f'
 Require-Match 'rescue inquiry offers send [Y] and decline [N] choices' $rescueSource 'Send .* \[Y\]'
 Require-Match 'rescue inquiry decline choice has [N] hotkey' $rescueSource 'Leave them to their fate  \[N\]'

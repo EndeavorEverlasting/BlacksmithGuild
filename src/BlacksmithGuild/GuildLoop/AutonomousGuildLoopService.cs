@@ -116,6 +116,24 @@ namespace BlacksmithGuild.GuildLoop
                 return;
             }
 
+            // AgentAutoLoop moves the main party on its own. It waits while the operator
+            // is present; explicit operator guild-loop commands keep their own authority.
+            if (_activeReport != null
+                && _activeReport.Phase == GuildLoopPhase.TravelToTown
+                && string.Equals(_activeReport.Source, "AgentAutoLoop", StringComparison.OrdinalIgnoreCase)
+                && !OperatorModeService.IsAutoTraverseAllowed())
+            {
+                try
+                {
+                    MapTradeVisibleMovementDriver.Hold();
+                }
+                catch
+                {
+                }
+
+                return;
+            }
+
             GameSessionState.RefreshCoalesced();
             if (GameSessionState.IsMapMenuOpen)
             {

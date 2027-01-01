@@ -222,12 +222,17 @@ namespace BlacksmithGuild.Smithing
                 _gameForeground = presence.GameForeground;
                 _systemIdleMs = presence.SystemIdleMs;
                 _operatorInputActive = presence.OperatorInputActive;
-                var focusAllowed = !_operatorInputActive;
+                // Auto mode auto-traverses only while Bannerlord is unfocused. Tandem mode
+                // may auto-iterate at a settlement while the operator is present, but never travels.
+                var focusAllowed = !_operatorInputActive
+                    && (presence.Mode == LifecycleMode.Tandem || !presence.GameForeground);
                 if (!focusAllowed)
                 {
                     _lastDecision = "hold";
-                    _lastDecisionReason = "operator_active_in_foreground idleMs=" + _systemIdleMs
-                        + " mode=" + OperatorModeService.ModeKey(presence.Mode);
+                    _lastDecisionReason = presence.GameForeground && presence.Mode == LifecycleMode.AutoTraverse
+                        ? "operator_present_auto_mode_waits_for_operator_travel idleMs=" + _systemIdleMs
+                        : "operator_active_in_foreground idleMs=" + _systemIdleMs
+                            + " mode=" + OperatorModeService.ModeKey(presence.Mode);
                     WriteReportIfChanged();
                     return;
                 }
@@ -294,7 +299,7 @@ namespace BlacksmithGuild.Smithing
                 "\"safeSurfaceReason\": " + J(_surfaceReason) + ", " +
                 "\"gameForeground\": " + B(_gameForeground) + ", " +
                 "\"systemIdleMs\": " + _systemIdleMs.ToString(CultureInfo.InvariantCulture) + ", " +
-                "\"rule\": " + J("coded continuation: the armed loop restarts itself after reload/resume and transient screens on a stable safe surface under the focus rule; explicit abort disarms it") +
+                "\"rule\": " + J("coded continuation: tandem mode iterates at settlements the operator visits and never travels; auto mode auto-traverses only while Bannerlord is unfocused; explicit abort disarms it") +
                 "}";
         }
 

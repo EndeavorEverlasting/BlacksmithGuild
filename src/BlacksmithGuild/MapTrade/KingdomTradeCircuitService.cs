@@ -244,7 +244,7 @@ namespace BlacksmithGuild.MapTrade
                     "Trade Circuit",
                     "stop",
                     "Visited " + record.Kind + " " + record.Settlement + ": " + record.Detail + boughtList + ".",
-                    "newborn",
+                    TbgNotificationStyle.DefaultIconStyle,
                     "success",
                     settlement.Position);
             }

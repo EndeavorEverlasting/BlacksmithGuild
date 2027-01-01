@@ -256,12 +256,21 @@
     ]
   },
   "lifecycleModeRules": {
-    "rule": "Two operator lifecycle modes share one presence gate (OperatorModeService). Mode auto (auto-traverse) traverses towns, trades, smiths, fulfills orders and resupplies while the operator is absent (game unfocused or 3000 ms idle). Mode tandem (auto-iterate at visited settlements) never auto-travels, teleports, forces the circuit or triggers order travel; while the operator travels it waits, and at each settlement the operator visits it runs the trade pass, order completion, resupply (buy in place), ladder forge, research and smithing while the operator is idle. Both modes pause on operator input and resume after 3000 ms idle on a legal surface.",
+    "rule": "Two operator lifecycle modes share one presence gate (OperatorModeService). The default mode is tandem. World traversal belongs to the operator while Bannerlord is in the foreground, even after 3000 ms of idleness: the operator sees the parties travel, picks destinations and seizes opportunities. Mode auto (auto-traverse) travels towns, trades, smiths, fulfills orders and resupplies only while Bannerlord is unfocused (the operator is absent); while Bannerlord is foreground in auto mode, it waits for operator travel and performs only in-place work at visited settlements. Mode tandem (auto-iterate at visited settlements) never auto-travels, teleports, forces the circuit or triggers order travel; at each settlement the operator visits it runs the trade pass, order completion, resupply (buy in place), ladder forge, research and smithing while the operator is idle, and it waits for the operator to travel or rest when stamina is spent. Both modes pause on operator input and resume after 3000 ms idle on a legal surface.",
     "modes": {
-      "auto": "auto-traverse while operator absent",
-      "tandem": "auto-iterate at settlements the operator visits; operator-driven travel"
+      "auto": "auto-traverse only while Bannerlord is unfocused (operator absent); foreground is operator-driven travel",
+      "tandem": "auto-iterate at settlements the operator visits; operator-driven travel; never auto-travel"
     },
-    "defaultMode": "auto",
+    "defaultMode": "tandem",
+    "operatorTravelRule": "GameForeground always means operator-driven travel; auto-traverse requires Mode=AutoTraverse and GameForeground=false",
+    "autoTraverseServicesGatedWhileOperatorPresent": [
+      "BlacksmithingStaminaLoopService",
+      "BlacksmithingAutopilotService",
+      "WarResponseService",
+      "MapTradeAutonomousService",
+      "AutoTravelService",
+      "AutonomousGuildLoopService (AgentAutoLoop)"
+    ],
     "modeFile": "BlacksmithGuild_LifecycleMode.json",
     "schema": "tbg.lifecycle-mode/v1",
     "toggle": "Smithing.cmd mode auto|tandem|toggle|status; native console tbg.lifecycle_mode auto|tandem|toggle|status",
@@ -277,11 +286,11 @@
     ]
   },
   "continuationRules": {
-    "rule": "Strangler-coded continuation: the blacksmithing loop continues across the land and across lifecycles in code. Smithing.cmd start arms the autopilot (BlacksmithingAutopilotService); Smithing.cmd abort disarms it. While armed and not running, the autopilot restarts the loop after the finish cooldown when the game has been on a stable safe surface for at least 4000 ms (campaign map, or the town menu of a friendly town) and the focus rule allows it: Bannerlord unfocused (the operator is on another screen or app), or Bannerlord focused with 3000 ms of system input idle. The armed flag is persisted in BlacksmithGuild_BlacksmithingAutopilot.json, so the loop resumes by itself after the ForgeReload save-close, relaunch and resume. Operator-first: the autopilot never opens, closes, or forces a screen; it never starts over an operator screen, map menu, conversation, trade, smithy, battle, or mission; it waits for a stable safe surface and a cooldown after the loop yields.",
+    "rule": "Strangler-coded continuation: the blacksmithing loop continues across the land and across lifecycles in code. Smithing.cmd start arms the autopilot (BlacksmithingAutopilotService); Smithing.cmd abort disarms it. While armed and not running, the autopilot restarts the loop after the finish cooldown when the game has been on a stable safe surface for at least 4000 ms (campaign map, or the town menu of a friendly town) and the focus rule allows it: in tandem mode, Bannerlord focused with 3000 ms of system input idle (it iterates at the settlement and never travels); in auto mode, only Bannerlord unfocused (the operator is on another screen or app). The armed flag is persisted in BlacksmithGuild_BlacksmithingAutopilot.json, so the loop resumes by itself after the ForgeReload save-close, relaunch and resume. Operator-first: the autopilot never opens, closes, or forces a screen; it never starts over an operator screen, map menu, conversation, trade, smithy, battle, or mission; it waits for a stable safe surface and a cooldown after the loop yields.",
     "armedFlagFile": "BlacksmithGuild_BlacksmithingAutopilot.json",
     "armsOn": "RunBlacksmithingLoopNow (Smithing.cmd start)",
     "disarmsOn": "AbortBlacksmithingLoopNow (Smithing.cmd abort)",
-    "focusRule": "game unfocused OR system input idle >= 3000 ms; pause on operator input and wait for idle in every mode",
+    "focusRule": "tandem: foreground input idle >= 3000 ms iterates in place and never travels; auto: only game unfocused may traverse; pause on operator input and wait for idle in every mode",
     "safeSurfaceSettleMs": 4000,
     "operatorIdleThresholdMs": 3000,
     "cooldownsMs": {
@@ -311,9 +320,10 @@
     }
   },
   "highRiskRescueChoiceRule": {
-    "rule": "When a player party or caravan under attack is at high risk of losing (target loss chance >= 60%), PartyRescueService does not auto-dispatch and does not post a right-side notification for the warning. It shows a center-screen native multi-selection inquiry like a trait choice: title 'A Cry for Help', target/attacker, loss risk, attack severity CI, helper and win chance, with choices to send the idle clan party into the fray or leave them to their fate. Answer by click or hotkey: Y = send rescue (or acknowledge when no helper is available), N = decline. The inquiry does not move the main party. After send, dispatch and join continue through the existing idle-clan-party rescue path; decline suppresses the target for the retry cooldown.",
+    "rule": "When a player party or caravan under attack is at high risk of losing (target loss chance >= 60%), PartyRescueService does not auto-dispatch and does not post a right-side notification for the warning. It shows a center-screen native multi-selection inquiry like a trait choice, with the trait_change sound used for personality-ledger updates: title 'A Cry for Help', target/attacker, loss risk, attack severity CI, helper and win chance, with choices to send the idle clan party into the fray or leave them to their fate. Answer by click or hotkey: Y = send rescue (or acknowledge when no helper is available), N = decline. The inquiry does not move the main party. After send, dispatch and join continue through the existing idle-clan-party rescue path; decline suppresses the target for the retry cooldown.",
     "lossChanceThreshold": 0.6,
     "promptSurface": "center_screen_multi_selection_inquiry",
+    "promptSound": "event:/ui/notification/trait_change",
     "title": "A Cry for Help",
     "hotkeys": "Y=send,N=decline",
     "sourceAnchors": [
@@ -326,16 +336,19 @@
     ]
   },
   "notificationGovernance": {
-    "rule": "Right-side map notifications are reserved for the most significant events only. Routine rest, town trade, trade-circuit stops, route next-stop and other granular steps go to the activity trace, JSONL receipts and the native console (tbg.activity_log) without adding right-side icons or message-feed spam. Significant events are: Party Rescue, Named Ladder forged, Blacksmithing forged or failed run, Trade Route mission_done, and any warn/critical/fail notification. Duplicate right-side notifications within 10 seconds are suppressed and at most 6 TBG right-side notifications stay visible. The operator can clear all right-side map notifications in one action: native console tbg.notifications clear (all) or tbg.notifications clear tbg (mod only), or hotkey Ctrl+Alt+U (all).",
+    "rule": "Right-side map notifications are reserved for rare outcomes only. Routine forge actions and runs, rest, town trade, trade-circuit stops, route next-stop and other granular steps go to the activity trace, JSONL receipts and the native console (tbg.activity_log) without adding right-side icons or message-feed spam. Significant outcomes are: Party Rescue resolved/helper_lost/timeout, Named Ladder forged, Trade Route mission_done, and critical/fail notifications. Blacksmithing forged and run_failed are not map notifications. All TBG map notifications use a neutral icon style (armycreation default, battle for rescue) and the neutral army_created sound; the newborn icon and child_born sound are forbidden. Duplicate right-side notifications within 10 seconds are suppressed and at most 6 TBG right-side notifications stay visible. The operator can clear all right-side map notifications in one action: native console tbg.notifications clear (all) or tbg.notifications clear tbg (mod only), or hotkey Ctrl+Alt+U (all).",
     "rightSideOnlySignificant": true,
     "granularitySurface": "tbg.activity_log [tail [count] | status | help], BlacksmithGuild_ActivityTrace.jsonl, BlacksmithGuild_ActivityTrace.json and lifecycle receipt JSON files",
+    "defaultIconStyle": "armycreation",
+    "defaultSoundEventPath": "event:/ui/notification/army_created",
+    "forbiddenVisuals": "newborn icon, child_born sound",
     "significantDomains": [
-      "Party Rescue",
+      "Party Rescue:resolved",
+      "Party Rescue:helper_lost",
+      "Party Rescue:timeout",
       "Named Ladder:forged",
-      "Blacksmithing:forged",
-      "Blacksmithing:run_failed",
       "Trade Route:mission_done",
-      "severity:warn/critical/fail"
+      "severity:critical/fail"
     ],
     "maxVisibleTbgNotifications": 6,
     "duplicateWindowSeconds": 10,

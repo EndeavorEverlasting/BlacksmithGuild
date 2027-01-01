@@ -14,8 +14,7 @@ to the player faction every tick (1 s real time):
   stay in `MapEventManager.MapEvents` for a while and must never be treated as threats; this stale
   event was the cause of the Bog Beth travel loop.
 
-When the operator is not playing (3000 ms idle gate while Bannerlord is in the foreground;
-other-app activity never blocks), the service:
+Only when the lifecycle mode is `auto` and Bannerlord is unfocused (the operator is absent) does the service move the main party. While Bannerlord is in the foreground in either mode, the operator drives world travel and the service cancels any active main-party travel and drops its target. When it runs, it:
 1. picks a siege first, then a raid, and records `detected:<type>:<name>`;
 2. moves the main party to that settlement (teleport, auto-travel fallback) for at most 30 s;
 3. uses the native menu options when the arrival menu opens:

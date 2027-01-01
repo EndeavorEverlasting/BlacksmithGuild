@@ -972,7 +972,7 @@ namespace BlacksmithGuild.DevTools
                     hasHelper ? "Decline (N)" : null,
                     selected => OnInquiryAffirmative(selected),
                     selected => OnInquiryNegative(selected),
-                    "event:/ui/notification/quest_update",
+                    "event:/ui/notification/trait_change",
                     false);
                 MBInformationManager.ShowMultiSelectionInquiry(data, false, true);
                 RecordEvent("operator_prompt:" + _targetType + ":" + SafeName(_targetParty)

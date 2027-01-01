@@ -214,12 +214,7 @@ namespace BlacksmithGuild.Forge
                 $"[TBG FORGE] action=SmeltWeapon actor={result.ActorName} weapon={result.WeaponName} weaponsBefore={weaponsBefore} weaponsAfter={weaponsAfter} ironBefore={ironBefore} ironAfter={ironAfter}",
                 showInGame: false);
 
-            if (success)
-            {
-                InGameNotice.Success(
-                    ModDisplay.CompactLine("Weapon Smelt", $"{candidate.ItemName} smelted by {result.ActorName}."));
-            }
-            else
+            if (!success)
             {
                 LastBlockedReason = "smelt invoked but inventory delta not proven";
                 InGameNotice.Warn(

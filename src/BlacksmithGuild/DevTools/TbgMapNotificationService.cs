@@ -10,6 +10,13 @@ using TaleWorlds.Localization;
 
 namespace BlacksmithGuild.DevTools
 {
+    // Neutral map-notification style and sound; never reuse the birth icon or its sound.
+    public static class TbgNotificationStyle
+    {
+        public const string DefaultIconStyle = "armycreation";
+        public const string DefaultSoundEventPath = "event:/ui/notification/army_created";
+    }
+
     /// <summary>
     /// Custom right-side map notification data. It is added straight to MBInformationManager
     /// (not to CampaignInformationManager._mapNotices), so it is never written into a save.
@@ -35,7 +42,7 @@ namespace BlacksmithGuild.DevTools
         {
             TitleText = new TextObject(title ?? "Blacksmith Guild");
             NotificationIdentifier = string.IsNullOrWhiteSpace(notificationIdentifier)
-                ? "armycreation"
+                ? TbgNotificationStyle.DefaultIconStyle
                 : notificationIdentifier;
             if (position.HasValue)
             {
@@ -44,7 +51,7 @@ namespace BlacksmithGuild.DevTools
             }
 
             _soundEventPath = string.IsNullOrWhiteSpace(soundEventPath)
-                ? "event:/ui/notification/child_born"
+                ? TbgNotificationStyle.DefaultSoundEventPath
                 : soundEventPath;
         }
     }
@@ -60,7 +67,7 @@ namespace BlacksmithGuild.DevTools
             : base(data)
         {
             NotificationIdentifier = string.IsNullOrWhiteSpace(data?.NotificationIdentifier)
-                ? "armycreation"
+                ? TbgNotificationStyle.DefaultIconStyle
                 : data.NotificationIdentifier;
             if (data != null && data.HasMapPosition)
             {
@@ -174,7 +181,7 @@ namespace BlacksmithGuild.DevTools
         public static bool Show(
             string title,
             string description,
-            string iconStyle = "newborn",
+            string iconStyle = TbgNotificationStyle.DefaultIconStyle,
             CampaignVec2? position = null,
             string soundEventPath = null)
         {
@@ -234,7 +241,7 @@ namespace BlacksmithGuild.DevTools
 
                 TrimOldestTbgNotifications();
                 DebugLogger.Test(
-                    "[TBG NOTIFY] shown icon=" + (iconStyle ?? "newborn") + " title=" + (title ?? string.Empty)
+                    "[TBG NOTIFY] shown icon=" + (iconStyle ?? TbgNotificationStyle.DefaultIconStyle) + " title=" + (title ?? string.Empty)
                         + " description=" + (description ?? string.Empty),
                     showInGame: false);
                 return true;

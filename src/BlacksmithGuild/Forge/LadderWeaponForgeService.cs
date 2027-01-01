@@ -230,7 +230,7 @@ namespace BlacksmithGuild.Forge
                     "forged",
                     "Forged " + NamedWeaponPriceLadder.WeaponName(target) + " (worth " + SafeValue(crafted)
                         + ") by " + SafeHeroName(hero) + ".",
-                    "newborn",
+                    TbgNotificationStyle.DefaultIconStyle,
                     "success");
                 return true;
             }

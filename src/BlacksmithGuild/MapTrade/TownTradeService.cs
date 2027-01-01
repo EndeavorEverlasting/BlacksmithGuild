@@ -317,7 +317,7 @@ namespace BlacksmithGuild.MapTrade
                     "Sold " + result.SoldUnits + " unit(s) in " + result.Settlement + ": " + string.Join(", ", result.Sold.Take(6))
                         + (result.Sold.Count > 6 ? ", +" + (result.Sold.Count - 6) + " more" : string.Empty)
                         + ". Hero gold " + result.HeroGoldBefore + " -> " + result.HeroGoldAfter + ".",
-                    "newborn",
+                    TbgNotificationStyle.DefaultIconStyle,
                     "success",
                     settlement.Position);
             }

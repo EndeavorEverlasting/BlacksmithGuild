@@ -403,10 +403,28 @@ namespace BlacksmithGuild.MapTrade
                 return;
             }
 
+            // Autonomous MapTrade travel moves the main party. It runs only in auto-traverse
+            // mode while Bannerlord is unfocused (operator absent). Explicit operator routes
+            // keep their own source and may still pause on operator input.
+            var autonomousRoute = _activeReport == null
+                || string.Equals(_activeReport.Source, BranchRouteSource, StringComparison.Ordinal)
+                || (_activeReport.Source != null
+                    && _activeReport.Source.StartsWith("governor:", StringComparison.OrdinalIgnoreCase));
+            if (autonomousRoute && !OperatorModeService.IsAutoTraverseAllowed())
+            {
+                HoldForOperator();
+                return;
+            }
+
             if ((_activeReport == null || !IsRunning)
                 && !_abortRequested
                 && EngineToggleAuthority.IsAutomationEnabled(EngineToggleKey.MapTrade))
             {
+                if (!OperatorModeService.IsAutoTraverseAllowed())
+                {
+                    return;
+                }
+
                 TryStartFromRecursiveBranchState();
             }
 
@@ -472,6 +490,15 @@ namespace BlacksmithGuild.MapTrade
                 return;
             }
 
+            var autonomousRoute = _activeReport.Source == null
+                || string.Equals(_activeReport.Source, BranchRouteSource, StringComparison.Ordinal)
+                || _activeReport.Source.StartsWith("governor:", StringComparison.OrdinalIgnoreCase);
+            if (autonomousRoute && !OperatorModeService.IsAutoTraverseAllowed())
+            {
+                HoldForOperator();
+                return;
+            }
+
             if (!GameSessionState.IsMapMenuOpen || !IsAtTargetSettlement())
             {
                 return;
@@ -505,6 +532,12 @@ namespace BlacksmithGuild.MapTrade
                 || !EngineToggleAuthority.IsBoundedExecutionAllowed(EngineToggleKey.Governor))
             {
                 detail = "governor bounded execution is not authorized";
+                return false;
+            }
+
+            if (!OperatorModeService.IsAutoTraverseAllowed())
+            {
+                detail = "operator is present; autonomous travel is held for operator map control";
                 return false;
             }
 
@@ -773,7 +806,7 @@ namespace BlacksmithGuild.MapTrade
                 "next_stop",
                 "Next stop: " + nextStop + " for " + _activeReport.Mission.MissionType.ToString()
                     + (_activeReport.Mission.ItemName != null ? " (item " + _activeReport.Mission.ItemName + ")" : string.Empty) + ".",
-                "newborn",
+                TbgNotificationStyle.DefaultIconStyle,
                 "info",
                 _activeReport.Mission.TargetSettlement?.Position);
             InGameNotice.Info($"TBG MAP TRADE MOVE: riding toward {_activeReport.Mission.TargetSettlementName}.");
@@ -917,7 +950,7 @@ namespace BlacksmithGuild.MapTrade
                         + ": " + (_activeReport.TradeExecution?.ItemName ?? _activeReport.Mission.ItemName)
                         + ", gold delta " + (_activeReport.TradeExecution?.GoldDelta ?? 0)
                         + ", margin " + (_activeReport.TradeExecution?.MarginPercent ?? 0f).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%.",
-                    "newborn",
+                    TbgNotificationStyle.DefaultIconStyle,
                     "success",
                     _activeReport.Mission.TargetSettlement?.Position);
                 RunForgeHandoffIfConfigured();

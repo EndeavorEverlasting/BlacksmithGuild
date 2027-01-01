@@ -515,8 +515,7 @@ namespace BlacksmithGuild.Smithing
                 return;
             }
 
-            var mode = presence.Mode;
-            if (mode == LifecycleMode.Tandem)
+            if (presence.OperatorDrivenTravel)
             {
                 var tandemParty = MobileParty.MainParty;
                 var tandemMenu = GetCurrentMenuId();
@@ -718,12 +717,12 @@ namespace BlacksmithGuild.Smithing
                 return false;
             }
 
-            if (presence.Mode == LifecycleMode.Tandem)
+            if (presence.OperatorDrivenTravel)
             {
                 var party = MobileParty.MainParty;
                 if (party == null || party.CurrentSettlement == null)
                 {
-                    blockReason = "tandem mode: traveling with operator; waiting for next town";
+                    blockReason = "operator-driven travel: waiting for next town";
                     return false;
                 }
             }
@@ -799,7 +798,7 @@ namespace BlacksmithGuild.Smithing
                 return;
             }
 
-            var tandemMode = OperatorModeService.Mode == LifecycleMode.Tandem;
+            var tandemMode = OperatorModeService.IsOperatorDrivenTravel();
             var settlement = party.CurrentSettlement;
             if (settlement != null)
             {
@@ -1126,9 +1125,9 @@ namespace BlacksmithGuild.Smithing
 
         private static void TickLoopTravel(DateTime now)
         {
-            if (OperatorModeService.Mode == LifecycleMode.Tandem)
+            if (OperatorModeService.IsOperatorDrivenTravel())
             {
-                PauseLoopForOperator("tandem mode: travel is operator-driven; waiting for next town");
+                PauseLoopForOperator("operator-driven travel: waiting for next town");
                 return;
             }
 
@@ -1302,7 +1301,7 @@ namespace BlacksmithGuild.Smithing
 
             var policy = state.Policy ?? new BlacksmithingPolicy();
             _waitLockThreshold = policy.StaminaLockThreshold;
-            var tandemMode = OperatorModeService.Mode == LifecycleMode.Tandem;
+            var tandemMode = OperatorModeService.IsOperatorDrivenTravel();
             var plan = BlacksmithingAlgorithm.Plan(state, executableOnly: true);
             var canAct = state.Heroes.Any(h => h.StaminaKnown && policy.CanSpend(h.Stamina));
             var hasStep = plan.Steps.Any(IsExecutableStep);
@@ -1846,7 +1845,7 @@ namespace BlacksmithGuild.Smithing
 
         private static void StartLoopWait(int hours, DateTime now)
         {
-            if (OperatorModeService.Mode == LifecycleMode.Tandem)
+            if (OperatorModeService.IsOperatorDrivenTravel())
             {
                 _phase = LoopPhase.Wait;
                 var tandemSettlement = MobileParty.MainParty?.CurrentSettlement;
@@ -1905,13 +1904,13 @@ namespace BlacksmithGuild.Smithing
                 "rest_start",
                 "Resting in " + (GameSessionState.CurrentSettlementName ?? "town") + " for up to " + hours
                     + " in-game hour(s) to recover smithing stamina.",
-                "newborn",
+                TbgNotificationStyle.DefaultIconStyle,
                 "info");
         }
 
         private static void TickLoopWait(DateTime now)
         {
-            if (OperatorModeService.Mode == LifecycleMode.Tandem)
+            if (OperatorModeService.IsOperatorDrivenTravel())
             {
                 TickTandemWait(now);
                 return;
@@ -2004,7 +2003,7 @@ namespace BlacksmithGuild.Smithing
                 "Rest",
                 "rest_stop",
                 _detail,
-                "newborn",
+                TbgNotificationStyle.DefaultIconStyle,
                 reason == "reached_full" ? "success" : "info");
         }
 

@@ -30,7 +30,7 @@ If no idle clan party or army is available, the center prompt has one acknowledg
 
 - Toggle: `tbg.party_rescue on | off | toggle | status`
 - Report: `BlacksmithGuild_PartyRescue.json` (`schema` v2: `dispatchMode=idle_clan_party`, `mainPartyMoved=false`, `helperName`, `severity`/`severityCiLow`/`severityCiHigh`, `winProbability`/`winCiLow`/`winCiHigh`, `threats`, `events`)
-- Notifications: high-risk warning uses the center-screen choice, not a right-side icon; auto-dispatch alerts, join, timeout and resolution use significant-event notices under the notification cap and clear-all (`tbg.notifications clear` / Ctrl+Alt+U)
+- Notifications: high-risk warning uses the center-screen choice with trait-change sound, not a right-side icon; only rare outcomes (rescue resolution/lost/timeout, named ladder forged, trade route done, critical/fail) use right-side notices under the cap and clear-all (`tbg.notifications clear` / Ctrl+Alt+U)
 
 ## 2a. Granular activity log and right-side notifications
 
@@ -38,7 +38,7 @@ If no idle clan party or army is available, the center prompt has one acknowledg
 
 Trade hooks at `MapTradeTradeActionReflection` and `TownTradeService` record item name, quantity, unit price, native average price, price color, profitability margin percent, settlement and gold before/after. Route hooks record the next town, next village or smithy destination and the reason. Forge hooks record every action with hero, tab, target, result, stamina before/after and currency deltas. Rest hooks record predicted hours, elapsed hours and stop reason.
 
-`TbgMapNotificationService` registers a custom `TbgMapNotification` with the native `MapNotificationVM` and sends it directly to `MBInformationManager.AddNotice` (so it is never saved into the campaign). It uses the game's existing right-side notification styles (`newborn` for trade/forge/rest milestones, `battle` for rescue) and clicking the icon moves the camera to the event position.
+`TbgMapNotificationService` registers a custom `TbgMapNotification` with the native `MapNotificationVM` and sends it directly to `MBInformationManager.AddNotice` (so it is never saved into the campaign). It uses neutral game styles (`armycreation` default, `battle` for rescue) and the neutral `army_created` sound; the newborn icon and child_born sound are never used. The same style and sound are used only for rare outcomes under `GranularActivityService.ShouldShowInGameNotice`; routine forge, rest, trade and route steps stay in the activity trace, receipt files and native console. Clicking the icon moves the camera to the event position.
 
 - Native console: `tbg.activity_log [tail [count] | status | help]`
 - Files: `BlacksmithGuild_ActivityTrace.jsonl`, `BlacksmithGuild_ActivityTrace.json`

@@ -24,8 +24,8 @@ function Write-Usage {
         '  Smithing.cmd start     Start the blacksmithing stamina loop (RunBlacksmithingLoopNow)',
         '  Smithing.cmd abort     Abort the blacksmithing stamina loop (AbortBlacksmithingLoopNow)',
         '  Smithing.cmd status    Read the loop report (BlacksmithGuild_BlacksmithingLoop.json)',
-        '  Smithing.cmd mode auto|tandem|toggle|status  Switch lifecycle mode: auto auto-traverses',
-        '                         while absent; tandem auto-iterates at settlements you visit',
+        '  Smithing.cmd mode auto|tandem|toggle|status  Switch lifecycle mode: tandem (default)',
+        '                         auto-iterates at settlements you visit; auto auto-traverses only while absent',
         '  Smithing.cmd plan      Plan blacksmithing steps (PlanBlacksmithingNow, read-only)',
         '  Smithing.cmd run       Run one bounded smithing pass (RunBlacksmithingNow)',
         '  Smithing.cmd measure   Measure stamina recovery in town (MeasureStaminaRegenNow)',
@@ -45,7 +45,7 @@ function Write-Usage {
         '    multi-click refinement) and smelt the most expensive weapons first; that levels them up.',
         '  - Spend every usable point of stamina down to the stamina lock before waiting.',
         '  - Wait until the earliest smith reaches 100% stamina; stop the wait at once.',
-        '  - Lifecycle mode: auto auto-traverses while absent; tandem auto-iterates at settlements',
+        '  - Lifecycle mode: tandem (default) auto-iterates at settlements; auto auto-traverses while absent',
         '    the operator visits. Both modes pause on operator input and resume after 3000 ms idle.',
         '  - Stop the wait at once when a companion returns from a mission with usable stamina.',
         '  - Loop travel uses the operator teleport system first (TeleportService.TryTeleportTo)',
@@ -109,7 +109,7 @@ function Set-SmithingLifecycleMode {
     . (Join-Path $PSScriptRoot '..\bannerlord-paths.ps1')
     $root = Get-BannerlordRootFromRepo -RepoRoot $RepoRoot
     $path = Join-Path $root 'BlacksmithGuild_LifecycleMode.json'
-    $current = 'auto'
+    $current = 'tandem'
     if (Test-Path -LiteralPath $path -PathType Leaf) {
         try {
             $existing = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -ErrorAction Stop
@@ -120,9 +120,9 @@ function Set-SmithingLifecycleMode {
     $requested = $Value.Trim().ToLowerInvariant()
     if ([string]::IsNullOrWhiteSpace($requested) -or $requested -eq 'status') {
         $rule = if ($current -eq 'tandem') {
-            'tandem: auto-iterate trade, resupply and smithing at settlements the operator visits; never auto-travel; pause on operator input and wait for idle'
+            'tandem (default): operator drives world travel; auto-iterate trade, resupply and smithing at settlements the operator visits; never auto-travel; pause on operator input and wait for idle'
         } else {
-            'auto-traverse: traverse towns, trade, smith and resupply while the operator is absent; pause on operator input and wait for idle'
+            'auto-traverse: while Bannerlord is unfocused (operator absent), traverse towns, trade, smith and resupply; while Bannerlord is foreground, wait for operator travel; pause on operator input and wait for idle'
         }
         [ordered]@{ report = $path; lifecycleMode = $current; modeRule = $rule } | ConvertTo-Json -Depth 4
         exit 0
@@ -143,9 +143,9 @@ function Set-SmithingLifecycleMode {
     } | ConvertTo-Json -Depth 4
     [IO.File]::WriteAllText($path, $payload + "`n", [Text.UTF8Encoding]::new($false))
     $rule = if ($requested -eq 'tandem') {
-        'tandem: auto-iterate trade, resupply and smithing at settlements the operator visits; never auto-travel; pause on operator input and wait for idle'
+        'tandem (default): operator drives world travel; auto-iterate trade, resupply and smithing at settlements the operator visits; never auto-travel; pause on operator input and wait for idle'
     } else {
-        'auto-traverse: traverse towns, trade, smith and resupply while the operator is absent; pause on operator input and wait for idle'
+        'auto-traverse: while Bannerlord is unfocused (operator absent), traverse towns, trade, smith and resupply; while Bannerlord is foreground, wait for operator travel; pause on operator input and wait for idle'
     }
     [ordered]@{ report = $path; lifecycleMode = $requested; modeRule = $rule } | ConvertTo-Json -Depth 4
     exit 0

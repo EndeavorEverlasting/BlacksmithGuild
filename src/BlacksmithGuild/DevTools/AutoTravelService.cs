@@ -36,6 +36,7 @@ namespace BlacksmithGuild.DevTools
         private static CampaignVec2 _lastPartyRouteTarget;
         private static int _partyRouteTickCounter;
         private static int _hostileCheckTickCounter;
+        private static bool _activeRouteAutonomous;
 
         private static AssistiveTravelExecutionResult _assistResult;
         private static Vec2 _assistStartPos;
@@ -59,7 +60,7 @@ namespace BlacksmithGuild.DevTools
 
         public static void OnCampaignTick()
         {
-            if (OperatorModeService.IsOperatorInputActive())
+            if (OperatorModeService.IsOperatorInputActive() || IsRoutePausedForOperator())
             {
                 if ((_activeDestination != null || _activeParty != null) && MobileParty.MainParty != null)
                 {
@@ -243,6 +244,7 @@ namespace BlacksmithGuild.DevTools
 
             _activeDestination = null;
             _activeParty = destinationParty;
+            _activeRouteAutonomous = IsAutonomousSelector(selector);
             _lastPartyRouteTarget = destinationParty.Position;
             _partyRouteTickCounter = 0;
             _hostileCheckTickCounter = 0;
@@ -313,6 +315,7 @@ namespace BlacksmithGuild.DevTools
 
             _activeDestination = destination;
             _activeParty = null;
+            _activeRouteAutonomous = IsAutonomousSelector(selector);
             _hostileCheckTickCounter = 0;
             if (assistResult != null)
             {
@@ -430,7 +433,7 @@ namespace BlacksmithGuild.DevTools
                 }
             }
 
-            if (!result.Arrived && (_activeDestination != null || _activeParty != null))
+            if (!result.Arrived && (_activeDestination != null || _activeParty != null) && !IsRoutePausedForOperator())
             {
                 ReassertRunningClock();
             }
@@ -600,6 +603,7 @@ namespace BlacksmithGuild.DevTools
             TryInvokeHold(MobileParty.MainParty);
             _activeDestination = null;
             _activeParty = null;
+            _activeRouteAutonomous = false;
             _assistResult = null;
             _lastFailReason = "Aborted by command";
             InGameNotice.Blocked($"TBG TRAVEL: route to {destination} aborted.");
@@ -616,6 +620,7 @@ namespace BlacksmithGuild.DevTools
             var destinationParty = _activeParty;
             _activeDestination = null;
             _activeParty = null;
+            _activeRouteAutonomous = false;
             _assistResult = null;
             _lastPartyRouteTarget = default(CampaignVec2);
             _partyRouteTickCounter = 0;
@@ -632,6 +637,42 @@ namespace BlacksmithGuild.DevTools
                 $"[TBG TRAVEL] cleared stale route to {name} after teleport caller={(string.IsNullOrWhiteSpace(caller) ? "unknown" : caller)}",
                 showInGame: false);
             return true;
+        }
+
+        public static bool CancelRouteForOperator(string caller)
+        {
+            if (_activeDestination == null && _activeParty == null)
+            {
+                return false;
+            }
+
+            var destination = _activeDestination != null
+                ? _activeDestination.Name?.ToString() ?? _activeDestination.StringId
+                : _activeParty?.Name?.ToString() ?? _activeParty?.StringId ?? "party";
+            TryInvokeHold(MobileParty.MainParty);
+            _activeDestination = null;
+            _activeParty = null;
+            _activeRouteAutonomous = false;
+            _assistResult = null;
+            _lastFailReason = "operator present; main party travel left to operator";
+            DebugLogger.Test(
+                $"[TBG TRAVEL] route to {destination} held for operator caller={(string.IsNullOrWhiteSpace(caller) ? "unknown" : caller)}",
+                showInGame: false);
+            return true;
+        }
+
+        private static bool IsAutonomousSelector(string selector)
+        {
+            var value = (selector ?? string.Empty).ToLowerInvariant();
+            return value.Contains("loop")
+                || value.Contains("war_response")
+                || value.Contains("campaign_tick")
+                || value.Contains("governor");
+        }
+
+        private static bool IsRoutePausedForOperator()
+        {
+            return _activeRouteAutonomous && !OperatorModeService.GetSnapshot().AutoTraverseAllowed;
         }
 
         private static bool ShouldCheckHostilesThisTick()
@@ -719,6 +760,7 @@ namespace BlacksmithGuild.DevTools
             var name = destination.Name?.ToString() ?? destination.StringId;
             _activeDestination = destination;
             _activeParty = null;
+            _activeRouteAutonomous = IsAutonomousSelector(selector);
             _hostileCheckTickCounter = 0;
             DebugLogger.Test($"[TBG TRAVEL] auto-travel started to {name} via {selector}; cautious route monitor active.", showInGame: false);
             InGameNotice.Success($"TBG TRAVEL: heading to {name}. Travel pauses if war-hostiles block the route.");

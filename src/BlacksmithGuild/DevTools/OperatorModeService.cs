@@ -21,6 +21,9 @@ namespace BlacksmithGuild.DevTools
         public bool GameForeground { get; set; }
         public long SystemIdleMs { get; set; }
         public bool OperatorInputActive { get; set; }
+        public bool OperatorPresent => GameForeground;
+        public bool AutoTraverseAllowed => Mode == LifecycleMode.AutoTraverse && !GameForeground;
+        public bool OperatorDrivenTravel => Mode == LifecycleMode.Tandem || GameForeground;
         public bool BackgroundOnly => OperatorInputActive;
         public bool SafeForMutatingWork => !OperatorInputActive;
     }
@@ -47,7 +50,7 @@ namespace BlacksmithGuild.DevTools
         private static bool _modeLoaded;
         private static DateTime _lastModeFileCheckUtc = DateTime.MinValue;
         private static DateTime _lastModeWriteUtc = DateTime.MinValue;
-        private static LifecycleMode _mode = LifecycleMode.AutoTraverse;
+        private static LifecycleMode _mode = LifecycleMode.Tandem;
         private static OperatorPresenceSnapshot _cachedSnapshot;
         private static DateTime _cachedSnapshotUtc = DateTime.MinValue;
 
@@ -92,8 +95,8 @@ namespace BlacksmithGuild.DevTools
         public static string ModeRule(LifecycleMode mode)
         {
             return mode == LifecycleMode.Tandem
-                ? "tandem: auto-iterate trade, resupply and smithing at settlements the operator visits; never auto-travel; pause on operator input and wait for idle"
-                : "auto-traverse: traverse towns, trade, smith and resupply while the operator is absent; pause on operator input and wait for idle";
+                ? "tandem (default): operator drives world travel; auto-iterate trade, resupply and smithing at settlements the operator visits; never auto-travel; pause on operator input and wait for idle"
+                : "auto-traverse: while Bannerlord is unfocused (operator absent), traverse towns, trade, smith and resupply; while Bannerlord is foreground, wait for operator travel; pause on operator input and wait for idle";
         }
 
         public static OperatorPresenceSnapshot GetSnapshot()
@@ -128,9 +131,19 @@ namespace BlacksmithGuild.DevTools
             return !IsOperatorInputActive();
         }
 
+        public static bool IsOperatorDrivenTravel()
+        {
+            return GetSnapshot().OperatorDrivenTravel;
+        }
+
+        public static bool IsAutoTraverseAllowed()
+        {
+            return GetSnapshot().AutoTraverseAllowed;
+        }
+
         public static bool TryParseMode(string raw, out LifecycleMode mode)
         {
-            mode = LifecycleMode.AutoTraverse;
+            mode = LifecycleMode.Tandem;
             var value = (raw ?? string.Empty).Trim().ToLowerInvariant();
             if (value == "auto" || value == "auto-traverse" || value == "auto_traverse"
                 || value == "autotraverse" || value == "absent" || value == "1")
@@ -193,6 +206,9 @@ namespace BlacksmithGuild.DevTools
                     + "; foreground=" + snapshot.GameForeground
                     + "; idleMs=" + snapshot.SystemIdleMs.ToString(CultureInfo.InvariantCulture)
                     + "; operatorInput=" + (snapshot.OperatorInputActive ? "active" : "idle")
+                    + "; operatorPresent=" + (snapshot.OperatorPresent ? "true" : "false")
+                    + "; operatorDrivenTravel=" + (snapshot.OperatorDrivenTravel ? "true" : "false")
+                    + "; autoTraverseAllowed=" + (snapshot.AutoTraverseAllowed ? "true" : "false")
                     + "; rule=" + ModeRule(snapshot.Mode);
             }
 

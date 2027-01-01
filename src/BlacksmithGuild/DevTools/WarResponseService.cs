@@ -141,6 +141,27 @@ namespace BlacksmithGuild.DevTools
                     return;
                 }
 
+                // War response moves the main party. It runs only in auto-traverse mode while
+                // Bannerlord is unfocused (operator absent). While the operator is present,
+                // traversal stays in the operator's hands.
+                if (!OperatorModeService.IsAutoTraverseAllowed())
+                {
+                    if (_target != null && _phase == "traveling")
+                    {
+                        try
+                        {
+                            AutoTravelService.CancelRouteForOperator("war_response");
+                        }
+                        catch
+                        {
+                        }
+
+                        ResetTarget("operator present; main party travel left to operator");
+                    }
+
+                    return;
+                }
+
                 if (!OperatorGateOpen(out _))
                 {
                     return;

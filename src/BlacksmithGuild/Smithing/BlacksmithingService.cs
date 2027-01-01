@@ -205,28 +205,16 @@ namespace BlacksmithGuild.Smithing
                     $"planned={plan.Steps.Count} rest={plan.ShouldRest}",
                     showInGame: false);
 
-                InGameNotice.Info(
-                    ModDisplay.CompactLine(
+                if (!string.Equals(status, "Ok", StringComparison.Ordinal))
+                {
+                    InGameNotice.Warn(ModDisplay.CompactLine(
                         "Blacksmithing Run",
-                        $"executed={executed.Count} status={status} json={ReportFileName}"));
+                        $"status={status} executed={executed.Count} json={ReportFileName}"));
+                }
+
                 var runDetail = $"executed={executed.Count} status={status} rest={plan.ShouldRest} planned={plan.Steps.Count}"
                     + (string.IsNullOrWhiteSpace(detail) ? string.Empty : " detail=" + detail);
                 GranularActivityService.ForgeStep("run_done", runDetail, result: status);
-                var forgedCount = executed.Count(r =>
-                    string.Equals(r.Result, "Executed", StringComparison.Ordinal)
-                    && string.Equals(r.Tab, "Forge", StringComparison.Ordinal));
-                if (forgedCount > 0 || !string.Equals(status, "Ok", StringComparison.Ordinal))
-                {
-                    GranularActivityService.Notify(
-                        "Blacksmithing",
-                        forgedCount > 0 ? "forged" : "run_failed",
-                        forgedCount > 0
-                            ? "Forged " + forgedCount + " item(s) this run."
-                            : "Forge run " + status + ": executed " + executed.Count + " action(s)"
-                                + (plan.ShouldRest ? ", rest is required" : string.Empty) + ".",
-                        "newborn",
-                        status == "Ok" ? "success" : "warn");
-                }
 
                 ForgeStatus.SetTest(RunCommand, status == "Ok" ? "PASS" : "BLOCKED", LastFailReason ?? detail);
                 return status == "Ok";

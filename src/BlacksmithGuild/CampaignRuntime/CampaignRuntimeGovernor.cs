@@ -30,6 +30,12 @@ namespace BlacksmithGuild.CampaignRuntime
                 return;
             }
 
+            // Operator travel governance: while Bannerlord is foreground, the operator drives the map.
+            if (!OperatorModeService.IsAutoTraverseAllowed())
+            {
+                return;
+            }
+
             // The selected MapTrade activity owns the campaign-map ticks until it reaches
             // a terminal state. Do not replace its correlated governor decision mid-route.
             if (MapTradeAutonomousService.IsRunning)
