@@ -96,6 +96,13 @@ namespace BlacksmithGuild.DevTools
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern int GetClassName(IntPtr hWnd, StringBuilder text, int maxCount);
 
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+        private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
+
+        private const int GwlExStyle = -20;
+        private const long WsExTransparent = 0x00000020;
+        private const string AutomationCursorOverlayClassPrefix = "Cua.AgentCursorOverlay";
+
         private static bool _initialized;
         private static DateTime _lastCheckUtc = DateTime.MinValue;
         private static int _lastCheckTick;
@@ -385,6 +392,11 @@ namespace BlacksmithGuild.DevTools
                     return true;
                 }
 
+                if (IsAutomationOverlayWindow(hWnd, processName, className))
+                {
+                    return true;
+                }
+
                 var len = GetWindowTextLength(hWnd);
                 if (len <= 0)
                 {
@@ -419,6 +431,26 @@ namespace BlacksmithGuild.DevTools
             }, IntPtr.Zero);
 
             return bestProcess;
+        }
+
+        // The automation cursor overlay (process cua-driver, class Cua.AgentCursorOverlay*) is a
+        // click-through helper window that spans the whole desktop. Click-through windows
+        // (WS_EX_TRANSPARENT) never take input, so they are not an operator game or app.
+        private static bool IsAutomationOverlayWindow(IntPtr hWnd, string processName, string className)
+        {
+            if (string.Equals(processName, "cua-driver", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (!string.IsNullOrEmpty(className) &&
+                className.StartsWith(AutomationCursorOverlayClassPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            long exStyle = GetWindowLongPtr(hWnd, GwlExStyle).ToInt64();
+            return (exStyle & WsExTransparent) != 0;
         }
 
         private static bool IsBannerlordProcessName(string processName)
@@ -588,7 +620,7 @@ namespace BlacksmithGuild.DevTools
                    $"  \"lifecycle\": \"{Escape(_lastLifecycle)}\",\n" +
                    $"  \"hwnd\": {_hwnd.ToInt64()},\n" +
                    $"  \"windowRect\": {(_hasRect ? $"{{\"left\":{_rectLeft},\"top\":{_rectTop},\"right\":{_rectRight},\"bottom\":{_rectBottom}}}" : "null")},\n" +
-                   $"  \"mechanism\": \"Bannerlord window held on the leftmost display only while another game or app fills the other display; with no other game there Bannerlord uses the Windows main display; SWP_NOZORDER|SWP_NOACTIVATE; enforced at module load, every lifecycle hook, and every application tick\"\n" +
+                   $"  \"mechanism\": \"Bannerlord window held on the leftmost display only while another game or app fills the other display; click-through overlay windows and the automation cursor overlay (cua-driver) are not another game or app; with no other game there Bannerlord uses the Windows main display; SWP_NOZORDER|SWP_NOACTIVATE; enforced at module load, every lifecycle hook, and every application tick\"\n" +
                    "}\n";
         }
 
@@ -616,7 +648,7 @@ namespace BlacksmithGuild.DevTools
                    $"    \"windowRect\": {(_hasRect ? $"{{\"left\":{_rectLeft},\"top\":{_rectTop},\"right\":{_rectRight},\"bottom\":{_rectBottom}}}" : "null")},\n" +
                    $"    \"lastCheckedAtUtc\": {FormatUtc(_lastCheckUtc)},\n" +
                    $"    \"reportPath\": \"{Escape(FileName)}\",\n" +
-                   $"    \"mechanism\": \"Bannerlord stays on the leftmost display only while another game or app fills the other display; with no other game there Bannerlord uses the Windows main display; never activates the game when unfocused; no-op on a single display\"\n" +
+                   $"    \"mechanism\": \"Bannerlord stays on the leftmost display only while another game or app fills the other display; click-through overlay windows and the automation cursor overlay (cua-driver) are not another game or app; with no other game there Bannerlord uses the Windows main display; never activates the game when unfocused; no-op on a single display\"\n" +
                    "  },\n";
         }
 

@@ -1165,6 +1165,11 @@ Assert-True 'cli: malformed request exits 1 with HOLD_INVALID_REQUEST' ($cli.Exi
     Assert-True 'synthetic: game on the leftmost screen is not on the main target' ($synthWrongState.onLeftmostDisplay -eq $true -and $synthWrongState.onTargetDisplay -eq $false) ("onLeftmost=$($synthWrongState.onLeftmostDisplay) onTarget=$($synthWrongState.onTargetDisplay)")
     Require-Match 'helper reports onLeftmost from the leftmost display, not the target' (Get-Text 'scripts/tbg/TbgBannerlordDisplay.ps1') 'onLeftmost = \[bool\]\$state\.onLeftmostDisplay'
     Require-Match 'mod reports onLeftmost from the leftmost display, not the target' (Get-Text 'src/BlacksmithGuild/DevTools/DisplayCoexistenceService.cs') '_onLeftmost = CenterInMonitor\(before, leftmost\)'
+    Require-Match 'mod ignores the automation cursor overlay as another game' (Get-Text 'src/BlacksmithGuild/DevTools/DisplayCoexistenceService.cs') 'IsAutomationOverlayWindow'
+    Require-Match 'mod ignores click-through overlays as another game' (Get-Text 'src/BlacksmithGuild/DevTools/DisplayCoexistenceService.cs') 'WsExTransparent = 0x00000020'
+    Require-Match 'leftmost helper ignores the automation cursor overlay as another game' (Get-Text 'scripts/tbg/TbgBannerlordDisplay.ps1') 'Cua\.AgentCursorOverlay'
+    Require-Match 'leftmost helper ignores click-through overlays as another game' (Get-Text 'scripts/tbg/TbgBannerlordDisplay.ps1') '\$exStyle -band 0x20'
+    Require-Match 'doc states the automation cursor overlay is not another game' (Get-Text 'docs/conventions/interoperability-enforcement.md') 'automation cursor overlay is \*\*not\*\* another game or app'
     Require-Match 'mod tracks the target display separately' (Get-Text 'src/BlacksmithGuild/DevTools/DisplayCoexistenceService.cs') '_onTarget = CenterInMonitor\(after, target\)'
     Require-Match 'mod status exposes onTargetDisplay' (Get-Text 'src/BlacksmithGuild/DevTools/DisplayCoexistenceService.cs') 'onTargetDisplay'
 

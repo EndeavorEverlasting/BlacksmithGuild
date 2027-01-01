@@ -41,6 +41,7 @@ public static class TbgDisplayNative
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextLength(IntPtr hWnd);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int maxCount);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, StringBuilder text, int maxCount);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] public static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
     public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
     [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
@@ -198,6 +199,13 @@ function Find-TbgOtherFullscreenAppWindow {
         $className = ''
         try { $className = [TbgDisplayNative]::ReadClassName($hwnd) } catch { $className = '' }
         if ($shellClasses -contains $className) { continue }
+        # The automation cursor overlay (cua-driver, class Cua.AgentCursorOverlay*) is a
+        # click-through helper window that spans the whole desktop. Click-through windows
+        # (WS_EX_TRANSPARENT = 0x20) never take input, so they are not an operator game or app.
+        if ($procName -ieq 'cua-driver' -or $className -like 'Cua.AgentCursorOverlay*') { continue }
+        $exStyle = 0
+        try { $exStyle = [int64][TbgDisplayNative]::GetWindowLongPtr($hwnd, -20) } catch { $exStyle = 0 }
+        if (($exStyle -band 0x20) -ne 0) { continue }
         $title = [TbgDisplayNative]::ReadWindowTitle($hwnd)
         if ([string]::IsNullOrWhiteSpace($title)) { continue }
         $rect = New-Object 'TbgDisplayNative+RECT'
