@@ -23,7 +23,7 @@ namespace BlacksmithGuild.DevTools
     /// <summary>
     /// Shared gate for every autonomous auto-travel request.
     /// Natural map traversal belongs to the operator. The mod may auto-travel only when:
-    ///   1. the auto-travel setting is on (default on), and
+    ///   1. the auto-travel setting is explicitly on (default off), and
     ///   2. the operator answers YES in the center-screen trait-style inquiry for this trip.
     /// Decline or a disabled setting leaves travel to the operator and no main-party move starts.
     /// Toggle: tbg.auto_travel on|off|toggle|status or Smithing.cmd auto-travel on|off|toggle|status.
@@ -43,7 +43,7 @@ namespace BlacksmithGuild.DevTools
         private static readonly Regex EnabledRegex = new Regex("\"enabled\"\\s*:\\s*(true|false)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         private static bool _enabledLoaded;
-        private static bool _enabled = true;
+        private static bool _enabled = false;
         private static DateTime _lastSettingCheckUtc = DateTime.MinValue;
         private static DateTime _lastSettingWriteUtc = DateTime.MinValue;
 
@@ -285,7 +285,7 @@ namespace BlacksmithGuild.DevTools
             if (value.Length == 0 || value == "status")
             {
                 return "tbg.auto_travel: " + (Enabled ? "on" : "off")
-                    + " (default on); center prompt required before any auto-travel"
+                    + " (default off); center prompt required before any auto-travel"
                     + (HasPendingInquiry ? "; pending choice for " + PendingTargetName : string.Empty)
                     + "; last=" + _lastDecision + " (" + (_lastDetail ?? string.Empty) + ")";
             }
@@ -362,7 +362,7 @@ namespace BlacksmithGuild.DevTools
         public static string BuildReportJson()
         {
             return "{\"enabled\": " + (Enabled ? "true" : "false")
-                + ", \"defaultEnabled\": true"
+                + ", \"defaultEnabled\": false"
                 + ", \"settingFile\": " + J(FileName)
                 + ", \"promptSurface\": \"center_screen_multi_selection_inquiry\""
                 + ", \"promptSound\": " + J(PromptSound)
@@ -381,7 +381,7 @@ namespace BlacksmithGuild.DevTools
                 + ", \"approvedCount\": " + _approvedCount.ToString(CultureInfo.InvariantCulture)
                 + ", \"declinedCount\": " + _declinedCount.ToString(CultureInfo.InvariantCulture)
                 + ", \"disabledCount\": " + _disabledCount.ToString(CultureInfo.InvariantCulture)
-                + ", \"rule\": " + J("natural map travel is the default; auto-travel starts only when the auto-travel setting is on (default on) and the operator answers yes to the center-screen trait-style inquiry; no teleport; decline or setting off leaves travel to the operator") + "}";
+                + ", \"rule\": " + J("natural map travel is the default; auto-travel starts only when the auto-travel setting is explicitly on (default off) and the operator answers yes to the center-screen trait-style inquiry; no teleport; decline or setting off leaves travel to the operator") + "}";
         }
 
         private static bool ShowInquiry(Settlement target, string targetName, string caller, bool criticalEmergency)
@@ -413,7 +413,7 @@ namespace BlacksmithGuild.DevTools
                 }
 
                 body.Append("the mod wants to travel the main party to " + targetName + " (" + caller + ").\n");
-                body.Append("Auto-travel setting: " + (Enabled ? "on" : "off") + " (default on).\n");
+                body.Append("Auto-travel setting: " + (Enabled ? "on" : "off") + " (default off).\n");
                 body.Append("Y = auto-travel now   N = traverse the map naturally.");
                 if (criticalEmergency)
                 {
@@ -537,7 +537,7 @@ namespace BlacksmithGuild.DevTools
             {
                 if (!File.Exists(SettingPath))
                 {
-                    _enabled = true;
+                    _enabled = false;
                     _enabledLoaded = true;
                     return;
                 }
@@ -556,7 +556,7 @@ namespace BlacksmithGuild.DevTools
                 }
                 else
                 {
-                    _enabled = true;
+                    _enabled = false;
                 }
 
                 _lastSettingWriteUtc = stamp;
@@ -564,7 +564,7 @@ namespace BlacksmithGuild.DevTools
             }
             catch
             {
-                _enabled = true;
+                _enabled = false;
                 _enabledLoaded = true;
             }
         }

@@ -22,7 +22,7 @@ namespace BlacksmithGuild.DevTools
         public long SystemIdleMs { get; set; }
         public bool OperatorInputActive { get; set; }
         public bool OperatorPresent => GameForeground;
-        public bool AutoTraverseAllowed => Mode == LifecycleMode.AutoTraverse && !GameForeground;
+        public bool AutoTraverseAllowed => Mode == LifecycleMode.AutoTraverse && !GameForeground && AutoTravelConsentService.Enabled;
         public bool OperatorDrivenTravel => Mode == LifecycleMode.Tandem || GameForeground;
         public bool BackgroundOnly => OperatorInputActive;
         public bool SafeForMutatingWork => !OperatorInputActive;
@@ -33,7 +33,7 @@ namespace BlacksmithGuild.DevTools
     /// this gate so clicking around in Bannerlord pauses automation and resumes on idle.
     /// Natural map traversal is the default (tandem: auto-iterate at visited settlements).
     /// Auto mode may request auto-travel, but AutoTravelConsentService requires the
-    /// auto-travel setting on (default on) and an affirmative center-screen answer. Toggle
+    /// auto-travel setting explicitly on (default off) and an affirmative center-screen answer. Toggle
     /// from the native console with tbg.lifecycle_mode auto|tandem|toggle|status or Smithing.cmd mode.
     /// </summary>
     public static class OperatorModeService
@@ -47,6 +47,7 @@ namespace BlacksmithGuild.DevTools
         private static readonly string ModePath = Path.Combine(BasePath.Name, FileName);
         private static readonly object ModeLock = new object();
         private static readonly Regex ModeRegex = new Regex("\"mode\"\\s*:\\s*\"([^\"]+)\"", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex ExplicitAutoTraverseRegex = new Regex("\"explicitAutoTraverse\"\\s*:\\s*(true|false)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         private static bool _modeLoaded;
         private static DateTime _lastModeFileCheckUtc = DateTime.MinValue;
@@ -97,7 +98,7 @@ namespace BlacksmithGuild.DevTools
         {
             return mode == LifecycleMode.Tandem
                 ? "tandem (default): natural operator-driven map travel; auto-iterate trade, resupply and smithing at settlements the operator visits; never auto-travel; pause on operator input and wait for idle"
-                : "auto-traverse: requests auto-travel only through the center trait-style inquiry, and only when the auto-travel setting is on (default on) and the operator answers yes; otherwise waits for natural operator travel; no teleport; pause on operator input and wait for idle";
+                : "auto-traverse: requests auto-travel only through the center trait-style inquiry, and only when the auto-travel setting is explicitly on (default off) and the operator answers yes; otherwise waits for natural operator travel; no teleport; pause on operator input and wait for idle";
         }
 
         public static OperatorPresenceSnapshot GetSnapshot()
@@ -177,6 +178,7 @@ namespace BlacksmithGuild.DevTools
                     "{\n" +
                     "  \"schema\": \"" + Schema + "\",\n" +
                     "  \"mode\": \"" + ModeKey(mode) + "\",\n" +
+                    "  \"explicitAutoTraverse\": " + (mode == LifecycleMode.AutoTraverse ? "true" : "false") + ",\n" +
                     "  \"updatedUtc\": \"" + DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture) + "\"\n" +
                     "}\n";
                 File.WriteAllText(ModePath, json, new UTF8Encoding(false));
@@ -266,7 +268,15 @@ namespace BlacksmithGuild.DevTools
                     var match = ModeRegex.Match(text);
                     if (match.Success && TryParseMode(match.Groups[1].Value, out var parsed))
                     {
-                        _mode = parsed;
+                        // Fail-safe migration: an old bare "mode":"auto" file (written before
+                        // explicit opt-in existed) is treated as tandem. Auto mode needs the
+                        // explicitAutoTraverse marker written by SetMode / Smithing.cmd mode auto.
+                        var optInMatch = ExplicitAutoTraverseRegex.Match(text);
+                        var explicitAuto = optInMatch.Success
+                            && string.Equals(optInMatch.Groups[1].Value, "true", StringComparison.OrdinalIgnoreCase);
+                        _mode = parsed == LifecycleMode.AutoTraverse && !explicitAuto
+                            ? LifecycleMode.Tandem
+                            : parsed;
                     }
 
                     _lastModeWriteUtc = stamp;

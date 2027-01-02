@@ -8,6 +8,11 @@ namespace BlacksmithGuild.MapTrade
     {
         public static bool TryStartTravel(MapTradeMission mission, out string detail)
         {
+            return TryStartTravel(mission, "map_trade", out detail);
+        }
+
+        public static bool TryStartTravel(MapTradeMission mission, string source, out string detail)
+        {
             detail = null;
             if (mission?.TargetSettlement == null)
             {
@@ -15,9 +20,11 @@ namespace BlacksmithGuild.MapTrade
                 return false;
             }
 
-            return CampaignMapMovementHelper.TryMoveToSettlement(
-                MobileParty.MainParty,
+            // Every MapTrade/GuildLoop move goes through the central auto-travel gate:
+            // explicit setting on (default off), explicit auto mode, and center-prompt consent.
+            return AutoTravelService.TryStartTravelToSettlement(
                 mission.TargetSettlement,
+                string.IsNullOrWhiteSpace(source) ? "map_trade" : source,
                 out detail);
         }
 
@@ -41,7 +48,12 @@ namespace BlacksmithGuild.MapTrade
                 return false;
             }
 
-            return CampaignMapMovementHelper.TryMoveToSettlement(MobileParty.MainParty, town, out detail);
+            return AutoTravelService.TryStartTravelToSettlement(
+                town,
+                "map_trade_duck",
+                out detail,
+                null,
+                operatorApproved: true);
         }
 
         public static bool ShouldHoldForHostiles()

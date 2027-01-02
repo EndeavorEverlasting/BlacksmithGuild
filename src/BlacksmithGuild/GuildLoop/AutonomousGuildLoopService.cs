@@ -274,7 +274,7 @@ namespace BlacksmithGuild.GuildLoop
         private static bool BeginTravel(string source)
         {
             _activeReport.Phase = GuildLoopPhase.TravelToTown;
-            if (!MapTradeVisibleMovementDriver.TryStartTravel(_mission, out var detail))
+            if (!MapTradeVisibleMovementDriver.TryStartTravel(_mission, source, out var detail))
             {
                 AddStep("TravelToTown", "Blocked", detail);
                 AddGovernorHandoff(GovernorActivityHandoffFactory.Blocked(

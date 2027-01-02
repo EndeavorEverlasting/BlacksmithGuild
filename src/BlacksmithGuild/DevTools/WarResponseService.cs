@@ -18,7 +18,7 @@ namespace BlacksmithGuild.DevTools
     ///   and raids of owned villages (MapEvent.IsRaid at the village).
     /// - This is a critical emergency path. It never teleports. It asks the operator in the
     ///   center trait-style inquiry whether to auto-travel; only an affirmative answer (with
-    ///   the auto-travel setting on, default on) starts native map travel to the settlement.
+    ///   the auto-travel setting explicitly on, default off) starts native map travel to the settlement.
     ///   Then it uses the native menu options: defender side ("Break in to help the defenders")
     ///   in join_siege_event for an owned siege, or the encounter attack option for raiders.
     /// - The battle itself is handled by BattleOrderService (arrangement + advance orders).

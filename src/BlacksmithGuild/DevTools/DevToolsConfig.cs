@@ -69,7 +69,7 @@ namespace BlacksmithGuild.DevTools
         public static bool TavernHeroAllowDirectInjection = false;
         public static bool TavernHeroRequireDisposableSaveForRecruit = true;
 
-        public static bool MapTradeAutonomousMode = true;
+        public static bool MapTradeAutonomousMode = false;
         public static bool MapTradeVisibleMode = true;
         public static int MapTradeDecisionPauseMs = 500;
         public static int MapTradeMaxTradeHops = 3;
@@ -125,7 +125,7 @@ namespace BlacksmithGuild.DevTools
         public static int CohesionDecisionPauseMs = 500;
         public static CohesionDoctrineKind CohesionDefaultDoctrine = CohesionDoctrineKind.TradeForge;
 
-        public static bool GuildLoopAutonomousMode = true;
+        public static bool GuildLoopAutonomousMode = false;
         // Default 1 cycle per RunAutonomousGuildLoopNow; set 2–3 for multi-cycle cert.
         public static int GuildLoopMaxCyclesPerCommand = 1;
         public static bool GuildLoopAutoRunForgeHandoff = true;
@@ -133,8 +133,8 @@ namespace BlacksmithGuild.DevTools
         public static bool GuildLoopAllowTravelOnlyIfTradeBlocked = true;
         public static bool GuildLoopProbeWeaponSmeltOnStart = true;
         // 006C-4b: after buy at buy town, auto-ride to SellSettlement for spread missions.
-        public static bool GuildLoopAutoTravelToSellTown = true;
-        public static bool MapTradeAutoTravelToSellTown = true;
+        public static bool GuildLoopAutoTravelToSellTown = false;
+        public static bool MapTradeAutoTravelToSellTown = false;
 
         // Governor spine ships disabled for autonomous takeover until live cert proves branch policy.
         public static bool CampaignRuntimeGovernorAutonomousMode = false;

@@ -1195,7 +1195,7 @@ namespace BlacksmithGuild.Smithing
 
             // Natural map traversal is the default. Any loop auto-travel trip asks the operator
             // in the center trait-style inquiry first, and only runs when the setting is on
-            // (default on) and the operator answers yes. No teleport is used.
+            // (default off) and the operator answers yes. No teleport is used.
             var decision = AutoTravelConsentService.RequestAutoTravel(target, LoopCommand, criticalEmergency: false, out var consentDetail);
             if (decision == AutoTravelConsentDecision.AwaitingOperator)
             {
@@ -3058,7 +3058,7 @@ namespace BlacksmithGuild.Smithing
                 sb.AppendLine("  \"lastRun\": " + J(_lastRunDetail) + ",");
                 sb.AppendLine("  \"policy\": {");
                 sb.AppendLine("    \"staminaLock\": " + _waitLockThreshold + ",");
-                sb.AppendLine("    \"travelMode\": \"natural map travel is the default; no teleport; loop auto-travel only after auto-travel setting on (default on) and operator yes to the center-screen trait-style inquiry\",");
+                sb.AppendLine("    \"travelMode\": \"natural map travel is the default; no teleport; loop auto-travel only after auto-travel setting on (default off) and operator yes to the center-screen trait-style inquiry\",");
                 sb.AppendLine("    \"tradeRule\": " + J(TownTradeService.Rule) + ",");
                 sb.AppendLine("    \"restartRule\": \"currency management first: when no smeltable weapons exist, ask the operator for auto-travel to the next town and buy the most expensive affordable smeltable weapons (research-focus type first, including daggers, javelins and thrown weapons, all tiers); on every town visit sell trade goods only at the native red (HighProfit) price and never non-red; then spend every usable point of stamina down to the stamina lock; lowest-skill smiths refine hardwood into charcoal (multi-click grunt work) and smelt the highest-value weapons first; wait in the town wait menu (fast-forward) until the earliest smith reaches 100% stamina; stop the wait at once when a companion returns from a mission with usable stamina; resupply travel needs a smith who can act and waits at least 60 real seconds between resupply towns (town-hopping crash protection)\"");
                 sb.AppendLine("  },");

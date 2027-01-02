@@ -209,7 +209,7 @@ Require-Match 'doc states resupply travel and buy' $doc 'Resupply'
 Require-Match 'doc states single entry point' $doc 'Smithing\.cmd'
 Require-Match 'doc states authorship title rule' $doc 'forged by <Hero Name> \(Smithing <level>\)'
 Require-Match 'doc states quality over time' $doc 'qualityOverTime'
-Require-Match 'doc states natural travel default and consent' $doc 'Auto-travel consent: setting on'
+Require-Match 'doc states natural travel default and consent' $doc 'Auto-travel consent: setting on \(default off\)'
 if ($contract) {
     if ($contract.authorshipRules -and $contract.travelRules -and $contract.travelRules.teleportAllowed -eq $false -and $contract.singleEntryPoint.actions.authorship) { Add-Pass 'contract defines authorship and natural travel consent rules' } else { Add-Failure 'contract defines authorship and natural travel consent rules' }
     $completeOrderAction = $contract.singleEntryPoint.actions.PSObject.Properties['complete-order']
@@ -236,7 +236,9 @@ Require-Match 'clock helper pauses automation fast-forward for operator' $clockH
 Require-Match 'loop stops automation fast-forward when operator pauses' $loopSource 'CampaignClockResumeHelper\.PauseAutomationClockForOperator'
 Require-Match 'operator mode service has tandem mode' $operatorMode 'LifecycleMode\.Tandem'
 Require-Match 'operator mode service defaults to tandem' $operatorMode '_mode = LifecycleMode\.Tandem'
-Require-Match 'operator mode service exposes auto traverse gate' $operatorMode 'AutoTraverseAllowed => Mode == LifecycleMode\.AutoTraverse && !GameForeground'
+Require-Match 'operator mode service exposes auto traverse gate' $operatorMode 'AutoTraverseAllowed => Mode == LifecycleMode\.AutoTraverse && !GameForeground && AutoTravelConsentService\.Enabled'
+Require-Match 'operator mode service migrates legacy bare auto to tandem' $operatorMode 'explicitAutoTraverse'
+Require-Match 'operator mode service writes explicit auto opt-in' $operatorMode 'explicitAutoTraverse.*mode == LifecycleMode\.AutoTraverse'
 Require-Match 'operator mode service exposes operator driven travel gate' $operatorMode 'OperatorDrivenTravel => Mode == LifecycleMode\.Tandem \|\| GameForeground'
 Require-Match 'loop uses operator driven travel gate' $loopSource 'OperatorModeService\.IsOperatorDrivenTravel\(\)'
 Require-Match 'loop has tandem wait tick' $loopSource 'TickTandemWait'
@@ -253,11 +255,13 @@ if ($contract) {
     $modeAction = $contract.singleEntryPoint.actions.PSObject.Properties['mode']
     if ($null -ne $modeAction -and [string]$contract.singleEntryPoint.nativeConsoleLifecycleMode -match 'tbg\.lifecycle_mode') { Add-Pass 'contract exposes lifecycle mode toggle' } else { Add-Failure 'contract exposes lifecycle mode toggle' }
     $autoTravelAction = $contract.singleEntryPoint.actions.PSObject.Properties['auto-travel']
-    if ($contract.autoTravelConsentRule -and $contract.autoTravelConsentRule.defaultEnabled -eq $true -and [string]$contract.autoTravelConsentRule.settingFile -eq 'BlacksmithGuild_AutoTravel.json' -and [string]$contract.autoTravelConsentRule.promptSound -eq 'event:/ui/notification/trait_change' -and $null -ne $autoTravelAction -and [string]$contract.singleEntryPoint.nativeConsoleAutoTravel -match 'tbg\.auto_travel') { Add-Pass 'contract defines auto-travel consent setting and center prompt' } else { Add-Failure 'contract defines auto-travel consent setting and center prompt' }
+    if ($contract.autoTravelConsentRule -and $contract.autoTravelConsentRule.defaultEnabled -eq $false -and $contract.travelRules.defaultAutoTravelEnabled -eq $false -and [string]$contract.autoTravelConsentRule.settingFile -eq 'BlacksmithGuild_AutoTravel.json' -and [string]$contract.autoTravelConsentRule.promptSound -eq 'event:/ui/notification/trait_change' -and $null -ne $autoTravelAction -and [string]$contract.singleEntryPoint.nativeConsoleAutoTravel -match 'tbg\.auto_travel') { Add-Pass 'contract defines auto-travel consent setting and center prompt' } else { Add-Failure 'contract defines auto-travel consent setting and center prompt' }
 }
 $consentSource = Get-Text 'src/BlacksmithGuild/DevTools/AutoTravelConsentService.cs'
 Require-Match 'auto-travel consent service loads setting' $consentSource 'BlacksmithGuild_AutoTravel\.json'
-Require-Match 'auto-travel consent default enabled' $consentSource '_enabled = true'
+Require-Match 'auto-travel consent default disabled' $consentSource '_enabled = false'
+if ($consentSource -notmatch '_enabled = true') { Add-Pass 'auto-travel consent has no default-on initializer' } else { Add-Failure 'auto-travel consent still defaults on' }
+Require-Match 'auto-travel consent missing setting fails safe off' $consentSource '_enabled = false;\s*_enabledLoaded = true'
 Require-Match 'auto-travel consent uses center inquiry' $consentSource 'ShowMultiSelectionInquiry'
 Require-Match 'auto-travel consent uses trait change sound' $consentSource 'event:/ui/notification/trait_change'
 Require-Match 'auto-travel consent handles answer' $consentSource 'AnswerPendingInquiry'
@@ -288,6 +292,10 @@ $blacksmithing = Get-Text 'src/BlacksmithGuild/Smithing/BlacksmithingService.cs'
 if ($blacksmithing -notmatch 'GranularActivityService\.Notify') { Add-Pass 'forge loop does not send a map notice on every run' } else { Add-Failure 'forge loop does not send a map notice on every run' }
 Require-Match 'war response asks auto-travel consent even in tandem' (Get-Text 'src/BlacksmithGuild/DevTools/WarResponseService.cs') 'AutoTravelConsentService\.RequestAutoTravel'
 Require-Match 'map trade uses auto traverse gate' (Get-Text 'src/BlacksmithGuild/MapTrade/MapTradeAutonomousService.cs') 'OperatorModeService\.IsAutoTraverseAllowed\(\)'
+Require-Match 'auto travel requires consent for every service route' (Get-Text 'src/BlacksmithGuild/DevTools/AutoTravelService.cs') 'var autonomousRequest = IsAutonomousSelector\(selector\);\s*if \(!operatorApproved\)'
+Require-Match 'map trade movement driver uses auto travel consent gate' (Get-Text 'src/BlacksmithGuild/MapTrade/MapTradeVisibleMovementDriver.cs') 'AutoTravelService\.TryStartTravelToSettlement'
+Require-Match 'cohesion movement asks auto travel consent' (Get-Text 'src/BlacksmithGuild/Cohesion/CohesionExecutionDriver.cs') 'AutoTravelConsentService\.RequestAutoTravel'
+if ((Get-Text 'src/BlacksmithGuild/DevTools/DevToolsConfig.cs') -match 'MapTradeAutonomousMode = false' -and (Get-Text 'src/BlacksmithGuild/DevTools/DevToolsConfig.cs') -match 'GuildLoopAutonomousMode = false') { Add-Pass 'autonomous map trade and guild loop engines default off' } else { Add-Failure 'autonomous map trade and guild loop engines still default on' }
 Require-Match 'auto travel pauses autonomous routes for operator' (Get-Text 'src/BlacksmithGuild/DevTools/AutoTravelService.cs') 'IsRoutePausedForOperator\(\)'
 $autoTravelClockSource = Get-Text 'src/BlacksmithGuild/DevTools/AutoTravelService.cs'
 Require-Match 'auto travel holds party and pauses clock on operator input' $autoTravelClockSource 'PauseAutomationClockForOperator\("AutoTravelService.OnRealtimeTick"'

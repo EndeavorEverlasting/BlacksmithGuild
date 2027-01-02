@@ -14,7 +14,7 @@ to the player faction every tick (1 s real time):
   stay in `MapEventManager.MapEvents` for a while and must never be treated as threats; this stale
   event was the cause of the Bog Beth travel loop.
 
-This is a critical-emergency path. It never teleports. It runs only while the operator is idle for 3000 ms (or Bannerlord is unfocused), and it never moves the main party during active operator input. Every trip asks the operator in the center trait-style inquiry (`trait_change` sound, title `Auto-Travel?`, Y = auto-travel, N = traverse naturally) and starts native map travel only when the auto-travel setting is on (default on) and the operator answers yes. A decline or setting off leaves the main party in place. When it runs, it:
+This is a critical-emergency path. It never teleports. It runs only while the operator is idle for 3000 ms (or Bannerlord is unfocused), and it never moves the main party during active operator input. Every trip asks the operator in the center trait-style inquiry (`trait_change` sound, title `Auto-Travel?`, Y = auto-travel, N = traverse naturally) and starts native map travel only when the auto-travel setting is explicitly on (default off) and the operator answers yes. A decline or setting off leaves the main party in place. When it runs, it:
 1. picks a siege first, then a raid, and records `detected:<type>:<name>`;
 2. requests auto-travel in the center prompt and moves the main party on the native map to that settlement for at most 30 s after approval;
 3. uses the native menu options when the arrival menu opens:

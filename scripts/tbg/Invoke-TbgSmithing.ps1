@@ -26,7 +26,7 @@ function Write-Usage {
         '  Smithing.cmd status    Read the loop report (BlacksmithGuild_BlacksmithingLoop.json)',
         '  Smithing.cmd mode auto|tandem|toggle|status  Switch lifecycle mode: tandem (default)',
         '                         tandem is natural operator-driven travel; auto may request auto-travel',
-        '  Smithing.cmd auto-travel on|off|toggle|status  Auto-travel setting (default on); every auto-travel trip still asks in the center prompt',
+        '  Smithing.cmd auto-travel on|off|toggle|status  Auto-travel setting (default off); every auto-travel trip still asks in the center prompt',
         '  Smithing.cmd plan      Plan blacksmithing steps (PlanBlacksmithingNow, read-only)',
         '  Smithing.cmd run       Run one bounded smithing pass (RunBlacksmithingNow)',
         '  Smithing.cmd measure   Measure stamina recovery in town (MeasureStaminaRegenNow)',
@@ -53,7 +53,7 @@ function Write-Usage {
         '    only through the center trait-style prompt. Both modes pause on operator input and resume after 3000 ms idle.',
         '  - Stop the wait at once when a companion returns from a mission with usable stamina.',
         '  - No teleport. Auto-travel (native map travel) starts only when the auto-travel setting is on',
-        '    (default on) and the operator answers yes to the center prompt; decline waits for natural travel.',
+        '    (default off) and the operator answers yes to the center prompt; decline waits for natural travel.',
         '  - The newest unlocked parts research and unlock new parts; order crafting picks parts by order stats, not by newest.',
         '  - Every crafted weapon gets a semantic metadata title BEFORE the craft finishes (before Done), built by ForgeDesignDoctrine.',
         '  - Every smithed weapon title ends with " forged by <Hero Name> (Smithing <level>)".',
@@ -117,8 +117,10 @@ function Set-SmithingLifecycleMode {
     if (Test-Path -LiteralPath $path -PathType Leaf) {
         try {
             $existing = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -ErrorAction Stop
-            if ([string]$existing.mode -eq 'tandem') { $current = 'tandem' }
-            elseif ([string]$existing.mode -eq 'auto') { $current = 'auto' }
+            $explicit = $false
+            if ($null -ne $existing.PSObject.Properties['explicitAutoTraverse']) { $explicit = [bool]$existing.explicitAutoTraverse }
+            if ([string]$existing.mode -eq 'auto' -and $explicit) { $current = 'auto' }
+            else { $current = 'tandem' }
         } catch { }
     }
     $requested = $Value.Trim().ToLowerInvariant()
@@ -126,7 +128,7 @@ function Set-SmithingLifecycleMode {
         $rule = if ($current -eq 'tandem') {
             'tandem (default): natural operator-driven map travel; auto-iterate trade, resupply and smithing at settlements the operator visits; never auto-travel; pause on operator input and wait for idle'
         } else {
-            'auto-traverse: requests auto-travel only through the center trait-style prompt, and only when the auto-travel setting is on (default on) and the operator answers yes; otherwise waits for natural operator travel; no teleport; pause on operator input and wait for idle'
+            'auto-traverse: requests auto-travel only through the center trait-style prompt, and only when the auto-travel setting is explicitly on (default off) and the operator answers yes; otherwise waits for natural operator travel; no teleport; pause on operator input and wait for idle'
         }
         [ordered]@{ report = $path; lifecycleMode = $current; modeRule = $rule } | ConvertTo-Json -Depth 4
         exit 0
@@ -143,13 +145,14 @@ function Set-SmithingLifecycleMode {
     $payload = [ordered]@{
         schema = 'tbg.lifecycle-mode/v1'
         mode = $requested
+        explicitAutoTraverse = ($requested -eq 'auto')
         updatedUtc = [DateTime]::UtcNow.ToString('o')
     } | ConvertTo-Json -Depth 4
     [IO.File]::WriteAllText($path, $payload + "`n", [Text.UTF8Encoding]::new($false))
     $rule = if ($requested -eq 'tandem') {
         'tandem (default): natural operator-driven map travel; auto-iterate trade, resupply and smithing at settlements the operator visits; never auto-travel; pause on operator input and wait for idle'
     } else {
-        'auto-traverse: requests auto-travel only through the center trait-style prompt, and only when the auto-travel setting is on (default on) and the operator answers yes; otherwise waits for natural operator travel; no teleport; pause on operator input and wait for idle'
+        'auto-traverse: requests auto-travel only through the center trait-style prompt, and only when the auto-travel setting is explicitly on (default off) and the operator answers yes; otherwise waits for natural operator travel; no teleport; pause on operator input and wait for idle'
     }
     [ordered]@{ report = $path; lifecycleMode = $requested; modeRule = $rule } | ConvertTo-Json -Depth 4
     exit 0
@@ -159,7 +162,7 @@ function Set-SmithingAutoTravel {
     . (Join-Path $PSScriptRoot '..\bannerlord-paths.ps1')
     $root = Get-BannerlordRootFromRepo -RepoRoot $RepoRoot
     $path = Join-Path $root 'BlacksmithGuild_AutoTravel.json'
-    $enabled = $true
+    $enabled = $false
     if (Test-Path -LiteralPath $path -PathType Leaf) {
         try {
             $existing = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -ErrorAction Stop
@@ -171,8 +174,8 @@ function Set-SmithingAutoTravel {
         [ordered]@{
             report = $path
             autoTravelEnabled = $enabled
-            defaultEnabled = $true
-            rule = 'natural map travel is the default; auto-travel starts only when this setting is on (default on) and the operator answers yes to the center trait-style prompt; no teleport'
+            defaultEnabled = $false
+            rule = 'natural map travel is the default; auto-travel starts only when this setting is explicitly on (default off) and the operator answers yes to the center trait-style prompt; no teleport'
         } | ConvertTo-Json -Depth 4
         exit 0
     }
@@ -196,7 +199,7 @@ function Set-SmithingAutoTravel {
         report = $path
         autoTravelEnabled = $enabled
         rule = if ($enabled) {
-            'on (default): auto-travel still asks in the center trait-style prompt and runs only after an affirmative answer; no teleport'
+            'on (explicit opt-in): auto-travel still asks in the center trait-style prompt and runs only after an affirmative answer; no teleport'
         } else {
             'off: all travel is natural/operator-driven; auto-travel requests are left to the operator'
         }

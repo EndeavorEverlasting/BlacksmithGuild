@@ -181,6 +181,18 @@ namespace BlacksmithGuild.Cohesion
                 return false;
             }
 
+            var consent = AutoTravelConsentService.RequestAutoTravel(
+                settlement,
+                "cohesion",
+                criticalEmergency: false,
+                out var consentDetail);
+            if (consent != AutoTravelConsentDecision.Approved)
+            {
+                LastFailReason = consentDetail ?? "auto-travel not approved";
+                Finish(source, CohesionExecutionState.Blocked, "BlockedNoMovementApi", LastFailReason);
+                return false;
+            }
+
             if (!CampaignMapMovementHelper.TryMoveToSettlement(MobileParty.MainParty, settlement, out var detail))
             {
                 LastFailReason = detail;

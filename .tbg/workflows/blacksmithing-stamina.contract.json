@@ -27,7 +27,7 @@
       "abort": "AbortBlacksmithingLoopNow",
       "status": "read BlacksmithGuild_BlacksmithingLoop.json",
       "mode": "read/write BlacksmithGuild_LifecycleMode.json (Smithing.cmd mode auto|tandem|toggle|status)",
-      "auto-travel": "read/write BlacksmithGuild_AutoTravel.json (Smithing.cmd auto-travel on|off|toggle|status); default on; every auto-travel trip still asks in the center prompt",
+      "auto-travel": "read/write BlacksmithGuild_AutoTravel.json (Smithing.cmd auto-travel on|off|toggle|status); default off; every auto-travel trip still asks in the center prompt",
       "plan": "PlanBlacksmithingNow",
       "run": "RunBlacksmithingNow",
       "measure": "MeasureStaminaRegenNow",
@@ -142,7 +142,7 @@
     "partResearchCraftHero": "highest-skill party smith with enough stamina for the craft",
     "partResearchSmeltHero": "lowest-skill party smith with enough stamina for the smelt (grunt work levels the weakest smith)",
     "partResearchDelta": "BlacksmithGuild_CraftingOrders.json research block: runs, crafted, smelted, unlockedParts, satisfiableNow, queuedDaggers, lastDetail",
-    "travel": "when the order town is not the current settlement the service uses native map travel through AutoTravelService; no teleport",
+    "travel": "when the order town is not the current settlement the service uses native map travel through AutoTravelService under the same auto-travel setting (default off) plus center-prompt consent gate; no teleport",
     "report": "BlacksmithGuild_CraftingOrders.json",
     "loopCompletion": "TryRunLoopOrderCompletion: in Decide, when the party is in the order town and the unlocked parts satisfy a friendly town's dagger order (quest order first, then town dagger orders; the first satisfiable target is cached for 5 s), the loop crafts and delivers it through the native order path (TryCraftAndDeliver) as part of the loop and writes the report with mode loop-complete and the loop source (BlacksmithingAutopilot when the autopilot drives it); when the Special Weapon Order quest has all requested daggers completed, the loop returns to the quest giver's town and completes the handover in code (TryCompleteDaggerQuestTurnIn, report mode quest-turn-in); GetLoopOrderTown lets the loop travel to the order town or quest handover town first (TryStartOrderTravel, same 60 s cooldown as resupply; order travel arrives in Decide, not Resupply: _orderTravelActive). No separate agentic complete-order call is needed between loop cycles.",
     "sourceAnchors": [
@@ -186,10 +186,10 @@
     ]
   },
   "travelRules": {
-    "rule": "natural map travel is the default. The loop never uses TeleportService. When the loop must travel, it asks the operator in the center trait-style inquiry whether to auto-travel. Native map travel starts only when the auto-travel setting is on (default on) and the operator answers yes. A decline, setting off, or no answer leaves the main party in place and the operator travels the map naturally; the loop waits for the next settlement.",
+    "rule": "natural map travel is the default. The loop never uses TeleportService. When the loop must travel, it asks the operator in the center trait-style inquiry whether to auto-travel. Native map travel starts only when the auto-travel setting is explicitly on (default off) and the operator answers yes. A missing setting, decline, setting off, or no answer leaves the main party in place and the operator travels the map naturally; the loop waits for the next settlement.",
     "evidence": "the loop report records travels with method auto_travel and operator-approved detail, policy.travelMode, and autoTravelConsent",
     "autoTravelSettingFile": "BlacksmithGuild_AutoTravel.json",
-    "defaultAutoTravelEnabled": true,
+    "defaultAutoTravelEnabled": false,
     "promptSurface": "center_screen_multi_selection_inquiry",
     "promptSound": "event:/ui/notification/trait_change",
     "hotkeys": "Y=auto-travel,N=traverse naturally",
@@ -304,13 +304,14 @@
     ]
   },
   "lifecycleModeRules": {
-    "rule": "Two operator lifecycle modes share one presence gate (OperatorModeService). Natural map traversal is the default and the default mode is tandem. World traversal belongs to the operator: the operator sees the parties travel, picks destinations and seizes opportunities. Mode auto (auto-traverse) may request auto-travel while Bannerlord is unfocused, but only through AutoTravelConsentService: the auto-travel setting must be on (default on) and the operator must answer yes in the center trait-style inquiry; otherwise the loop waits for natural operator travel. Mode tandem (auto-iterate at visited settlements) never asks for or starts auto-travel; at each settlement the operator visits it runs the trade pass, order completion, resupply (buy in place), ladder forge, research and smithing while the operator is idle, and waits for the operator to travel or rest when stamina is spent. Both modes pause on operator input and resume after 3000 ms idle on a legal surface. No loop or order travel uses teleport.",
+    "rule": "Two operator lifecycle modes share one presence gate (OperatorModeService). Natural map traversal is the default and the default mode is tandem. World traversal belongs to the operator: the operator sees the parties travel, picks destinations and seizes opportunities. Mode auto (auto-traverse) requires explicit opt-in (the explicitAutoTraverse marker written by SetMode / Smithing.cmd mode auto; an old bare \"mode\":\"auto\" file is treated as tandem) and may request auto-travel while Bannerlord is unfocused, but only through AutoTravelConsentService: the auto-travel setting must be explicitly on (default off) and the operator must answer yes in the center trait-style inquiry; otherwise the loop waits for natural operator travel. Mode tandem (auto-iterate at visited settlements) never asks for or starts auto-travel; at each settlement the operator visits it runs the trade pass, order completion, resupply (buy in place), ladder forge, research and smithing while the operator is idle, and waits for the operator to travel or rest when stamina is spent. Both modes pause on operator input and resume after 3000 ms idle on a legal surface. No loop or order travel uses teleport.",
     "modes": {
-      "auto": "requests auto-travel through the center inquiry only when the auto-travel setting is on and the operator says yes; otherwise natural operator-driven travel",
+      "auto": "requests auto-travel through the center inquiry only when explicitly opted in, the auto-travel setting is on (default off), and the operator says yes; otherwise natural operator-driven travel",
       "tandem": "natural operator-driven travel; auto-iterate at settlements the operator visits; never auto-travel"
     },
     "defaultMode": "tandem",
-    "operatorTravelRule": "Natural/operator-driven travel is the default; any autonomous auto-travel requires the auto-travel setting on (default on) and an affirmative center-screen answer; no teleport",
+    "legacyBareAutoModeFailsSafe": true,
+    "operatorTravelRule": "Natural/operator-driven travel is the default; any autonomous auto-travel requires the auto-travel setting explicitly on (default off), explicit auto mode (legacy bare auto files migrate to tandem), and an affirmative center-screen answer; no teleport",
     "autoTraverseServicesGatedWhileOperatorPresent": [
       "BlacksmithingStaminaLoopService",
       "BlacksmithingAutopilotService",
@@ -334,10 +335,11 @@
     ]
   },
   "autoTravelConsentRule": {
-    "rule": "Natural map traversal is the default. Auto-travel (native map movement, never teleport) starts only when the user setting auto-travel is on (default on) and the operator answers YES in the center-screen trait-style inquiry for that trip. The inquiry uses the trait_change sound, like a personality-ledger choice, and asks 'Auto-Travel?' with Y = auto-travel now and N = traverse naturally. Decline, setting off, timeout, or no answer leaves the main party in place and the operator travels the map naturally. Critical emergency war response also asks this question and never moves without an affirmative answer; the main party is never moved during active operator input.",
+    "rule": "Natural map traversal is the default. Auto-travel (native map movement, never teleport) starts only when the user setting auto-travel is explicitly on (default off; a missing or unreadable file means off) and the operator answers YES in the center-screen trait-style inquiry for that trip. The inquiry uses the trait_change sound, like a personality-ledger choice, and asks 'Auto-Travel?' with Y = auto-travel now and N = traverse naturally. A missing setting, decline, setting off, timeout, or no answer leaves the main party in place and the operator travels the map naturally. Every autonomous mover (loop travel, war response, MapTrade, GuildLoop, Cohesion, order travel and assist travel through AutoTravelService) passes this gate; only the operator's own direct ShowAutoTravelChoices/AutoTravelChoiceN/AutoTravel:<town> commands are direct operator travel. Critical emergency war response also asks this question and never moves without an affirmative answer; the main party is never moved during active operator input.",
     "settingFile": "BlacksmithGuild_AutoTravel.json",
     "schema": "tbg.auto-travel/v1",
-    "defaultEnabled": true,
+    "defaultEnabled": false,
+    "requiresExplicitOptIn": true,
     "toggle": "Smithing.cmd auto-travel on|off|toggle|status; native console tbg.auto_travel on|off|toggle|status",
     "promptSurface": "center_screen_multi_selection_inquiry",
     "promptSound": "event:/ui/notification/trait_change",

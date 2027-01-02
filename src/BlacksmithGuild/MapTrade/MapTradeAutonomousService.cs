@@ -767,7 +767,7 @@ namespace BlacksmithGuild.MapTrade
                 "MapTradeAutonomousService.BeginTravel",
                 expectedSignal: "travel_command_issued_or_blocked",
                 preState: RuntimeStateSnapshot.Capture(source, destination: _activeReport?.Mission?.TargetSettlementName));
-            if (!MapTradeVisibleMovementDriver.TryStartTravel(_activeReport.Mission, out var detail))
+            if (!MapTradeVisibleMovementDriver.TryStartTravel(_activeReport.Mission, source, out var detail))
             {
                 Finish(MapTradeRouteState.Blocked, "BlockedNoMovementApi", detail);
                 AutomationRuntimeEventEmitter.BlockSpan(span, detail, RuntimeStateSnapshot.Capture(source, destination: _activeReport?.Mission?.TargetSettlementName));

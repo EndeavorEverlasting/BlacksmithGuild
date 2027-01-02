@@ -298,11 +298,12 @@ namespace BlacksmithGuild.DevTools
                 return false;
             }
 
-            // Central auto-travel consent for every autonomous selector that comes through this
-            // service. Natural map travel is the default; an autonomous route starts only when
-            // the auto-travel setting is on and the operator approves the center-screen choice.
+            // Central auto-travel consent for every route through this service unless the caller
+            // already obtained an affirmative center-screen answer (operatorApproved: true).
+            // Natural map travel is the default; auto-travel starts only when the auto-travel
+            // setting is explicitly on (default off) and the operator approves this trip.
             var autonomousRequest = IsAutonomousSelector(selector);
-            if (autonomousRequest && !operatorApproved)
+            if (!operatorApproved)
             {
                 var criticalEmergency = IsCriticalEmergencySelector(selector);
                 var consent = AutoTravelConsentService.RequestAutoTravel(
@@ -706,7 +707,14 @@ namespace BlacksmithGuild.DevTools
             return value.Contains("loop")
                 || value.Contains("war_response")
                 || value.Contains("campaign_tick")
-                || value.Contains("governor");
+                || value.Contains("governor")
+                || value.Contains("assist")
+                || value.Contains("complete_dagger")
+                || value.Contains("map_trade")
+                || value.Contains("guild")
+                || value.Contains("crafting")
+                || value.Contains("cohesion")
+                || value.Contains("auto_travel");
         }
 
         private static bool IsCriticalEmergencySelector(string selector)
